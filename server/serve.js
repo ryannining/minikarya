@@ -28,6 +28,7 @@ const TYPES = {
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -175,9 +176,20 @@ function parseKaryaMachineTarget(rawIp) {
 const KARYA_CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
   'Access-Control-Allow-Private-Network': 'true'
 };
+
+function getLanIpv4List() {
+  const nets = require('os').networkInterfaces();
+  const addrs = [];
+  for (const name of Object.keys(nets)) {
+    for (const n of nets[name] || []) {
+      if (n.family === 'IPv4' && !n.internal) addrs.push(n.address);
+    }
+  }
+  return addrs;
+}
 
 function sendJson(res, status, obj, extraHeaders) {
   const body = JSON.stringify(obj);
@@ -202,7 +214,7 @@ function handleKaryaCncProxy(req, res, pathname) {
   }
 
   if (pathname === '/api/karyacnc/health' && req.method === 'GET') {
-    sendJson(res, 200, { ok: true, service: 'karyacnc-proxy', port: PORT }, KARYA_CORS_HEADERS);
+    sendJson(res, 200, { ok: true, service: 'karyacnc-proxy', port: PORT, lanIps: getLanIpv4List() }, KARYA_CORS_HEADERS);
     return;
   }
 
@@ -474,7 +486,9 @@ function handler(req, res) {
 
   const extraHeaders = rel.startsWith('/marketplace/')
     ? { 'Access-Control-Allow-Origin': '*' }
-    : null;
+    : (rel === '/sw.js'
+      ? { 'Cache-Control': 'no-cache, no-store, must-revalidate', 'Service-Worker-Allowed': '/' }
+      : null);
 
   function serveResolved(activeFile, activeStat) {
     const ext = path.extname(activeFile).toLowerCase();

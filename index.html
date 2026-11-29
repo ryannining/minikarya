@@ -3,12 +3,21 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#0f1319">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="MiniSketch">
 <meta name="description" content="2D constraint sketcher with parametric CNC generator tools, nesting, image tracing, and optional BYOK AI chat">
 <meta property="og:title" content="MiniSketch - 2D constraint sketcher">
 <meta property="og:description" content="2D constraint sketcher with parametric CNC generator tools, nesting, image tracing, and optional BYOK AI chat">
 <title>MiniSketch - 2D constraint sketcher</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="icon" type="image/png" sizes="192x192" href="pwa-192x192.png">
 <link rel="stylesheet" href="styles.css">
 <script>
   // Set the theme before first paint so a dark UI never flashes light.
@@ -106,6 +115,10 @@
     </div>
 
     <div class="doc-actions">
+      <button class="btn ghost small pwa-install-btn hidden" id="btn-pwa-install" type="button" data-i18n-title="pwa.installTitle" title="Install MiniSketch as an offline app on your device">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.2v7.2M5 6.8L8 9.8l3-3M2.8 11.5v1.3a1 1 0 0 0 1 1h8.4a1 1 0 0 0 1-1v-1.3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span data-i18n="pwa.install">Install</span>
+      </button>
       <button class="btn ghost small cloud-auth-btn" id="btn-cloud-auth" type="button" title="Google Login &amp; Cloud Sync (optional — local save always works)">
         <span class="cloud-auth-dot is-guest" aria-hidden="true"></span>
         <img class="cloud-auth-avatar" hidden alt="" referrerpolicy="no-referrer">
@@ -631,6 +644,12 @@
   </section>
 </div>
 
+<div id="offline-indicator" class="offline-indicator hidden" role="status" aria-live="polite">
+  <span class="offline-dot" aria-hidden="true"></span>
+  <span data-i18n="pwa.offlineBanner">Offline Mode — using local cache</span>
+  <button type="button" class="offline-close" id="offline-indicator-close" aria-label="Dismiss">&times;</button>
+</div>
+
 <input type="file" id="file-input" accept=".svg,.sketch,.json,application/json,.dxf,.pdf,.cdr,.ai,.eps" hidden>
 <div id="toast" class="toast"></div>
 <!-- Modals (ui/modals.js) and non-boot features load on demand via loader.js -->
@@ -640,5 +659,6 @@
 <script src="ui-i18n.js"></script>
 <script src="core.js"></script>
 <script src="app.js"></script>
+<script src="app/pwa-ui.js"></script>
 </body>
 </html>

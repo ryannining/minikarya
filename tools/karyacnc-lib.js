@@ -113,6 +113,7 @@
     },
     upload: {
       machineIp: '',
+      proxyUrl: '',
       jobName: 'minisketch_job',
       compressGx: true
     },
@@ -326,6 +327,7 @@
     p.sort.ySlowRatio = num(p.sort.ySlowRatio, 1, 0.1, 10);
 
     p.upload.machineIp = String(p.upload.machineIp || '').trim();
+    p.upload.proxyUrl = String(p.upload.proxyUrl || '').trim();
     p.upload.jobName = String(p.upload.jobName || 'minisketch_job').trim().replace(/[^a-zA-Z0-9._-]/g, '_') || 'minisketch_job';
     p.upload.compressGx = p.upload.compressGx !== false;
 

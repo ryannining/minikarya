@@ -11,6 +11,7 @@
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const crypto = require('crypto');
 const esbuild = require('esbuild');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -152,6 +153,47 @@ function main() {
       min: minBytes,
       br: brotliSize(res.code)
     });
+  }
+
+  // 4. PWA manifest, Service Worker (with build-stamped CACHE_VERSION), and icon assets
+  const hashBuilder = crypto.createHash('sha1');
+  for (const key of ['index.html', 'styles.css', 'app.js', 'app/karyacnc-cam.js', 'app/pwa-ui.js']) {
+    const abs = path.join(DIST, key);
+    if (fs.existsSync(abs)) hashBuilder.update(fs.readFileSync(abs));
+  }
+  const swStamp = 'minisketch-' + hashBuilder.digest('hex').slice(0, 10);
+  if (fs.existsSync(path.join(ROOT, 'sw.js'))) {
+    const swRaw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8')
+      .replace(/const CACHE_VERSION = ['"][^'"]+['"];/, "const CACHE_VERSION = '" + swStamp + "';");
+    const swRes = esbuild.transformSync(swRaw, {
+      loader: 'js',
+      minify: true,
+      target: 'es2020',
+      charset: 'utf8',
+      legalComments: 'none'
+    });
+    const minBytes = writeDist('sw.js', swRes.code);
+    stats.set('sw.js', {
+      raw: Buffer.byteLength(swRaw, 'utf8'),
+      min: minBytes,
+      br: brotliSize(swRes.code)
+    });
+  }
+  const staticPwaAssets = [
+    'manifest.webmanifest',
+    'icon.svg',
+    'pwa-192x192.png',
+    'pwa-512x512.png',
+    'pwa-maskable-512x512.png',
+    'apple-touch-icon.png',
+    'favicon.ico'
+  ];
+  for (const rel of staticPwaAssets) {
+    const src = path.join(ROOT, rel);
+    if (!fs.existsSync(src)) continue;
+    const dst = path.join(DIST, rel);
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    fs.copyFileSync(src, dst);
   }
 
   // Summary for critical initial boot assets

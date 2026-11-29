@@ -329,6 +329,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
               <label class="cam-field cam-only-cnc"><span>Tool Down (Z=cncz)</span><input type="text" spellcheck="false" data-param="machine.toolDownGcode"></label>
               <label class="cam-field"><span>Start G-code</span><textarea rows="2" spellcheck="false" data-param="machine.startGcode"></textarea></label>
               <label class="cam-field"><span>End G-code</span><textarea rows="2" spellcheck="false" data-param="machine.endGcode"></textarea></label>
+              <label class="cam-field" title="Optional LAN Proxy URL for mobile/tablet or HTTPS upload (e.g. http://192.168.1.20:8090). Leave blank to auto-detect."><span>LAN Proxy URL</span><input type="text" id="cam-up-proxy" placeholder="http://192.168.1.20:8090" spellcheck="false" data-param="upload.proxyUrl"></label>
             </div>
           </details>
         </div>
@@ -455,6 +456,14 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
             <button type="button" class="btn small" id="cam-btn-copy" disabled>Copy</button>
             <button type="button" class="btn small" id="cam-btn-dl-gcode" disabled>Download .gcode</button>
             <button type="button" class="btn small" id="cam-btn-dl-gx" disabled>Download .gx</button>
+          </div>
+          <div class="cam-upload-fallback hidden" id="cam-upload-fallback" role="status">
+            <span class="cam-fallback-msg" id="cam-fallback-msg"></span>
+            <div class="cam-fallback-btns">
+              <button type="button" class="btn small primary" id="cam-fb-dl-gx">Download .gx</button>
+              <button type="button" class="btn small" id="cam-fb-dl-gcode">Download .gcode</button>
+              <button type="button" class="btn small" id="cam-fb-copy-url">Copy Machine URL</button>
+            </div>
           </div>
         </div>
       </div>
@@ -1891,11 +1900,39 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
   }
 
   // ---- HTTP Upload to KaryaCNC Firmware Machine ----------------------------
+  function hideUploadFallback() {
+    const box = document.getElementById('cam-upload-fallback');
+    if (box) box.classList.add('hidden');
+  }
+
+  function showUploadFallback(ip, reason) {
+    const box = document.getElementById('cam-upload-fallback');
+    const msgEl = document.getElementById('cam-fallback-msg');
+    if (!box || !msgEl) return;
+    const isHttps = typeof location !== 'undefined' && location.protocol === 'https:';
+    const lang = (window.MiniSketchI18n && window.MiniSketchI18n.getLang) ? window.MiniSketchI18n.getLang() : 'en';
+    let hint;
+    if (lang === 'id') {
+      hint = isHttps
+        ? 'Browser HTTPS memblokir upload ke http://' + ip + '. Jalankan launcher lokal / isi LAN Proxy URL, atau unduh file untuk transfer manual:'
+        : 'Mesin/proxy tidak terjangkau (' + reason + '). Unduh .gx/.gcode untuk transfer manual ke ' + (ip || 'mesin') + ':';
+    } else {
+      hint = isHttps
+        ? 'HTTPS browser blocked upload to http://' + ip + '. Run the local launcher / set LAN Proxy URL, or download manually:'
+        : 'Machine/proxy unreachable (' + reason + '). Download .gx/.gcode for manual transfer to ' + (ip || 'machine') + ':';
+    }
+    msgEl.textContent = hint;
+    const copyUrlBtn = document.getElementById('cam-fb-copy-url');
+    if (copyUrlBtn) copyUrlBtn.classList.toggle('hidden', !ip);
+    box.classList.remove('hidden');
+  }
+
   function setUploadStatus(text, kind) {
     const el = document.getElementById('cam-upload-status');
     if (!el) return;
     el.textContent = text || '';
     el.dataset.kind = kind || '';
+    if (kind === 'ok' || kind === 'busy' || !kind) hideUploadFallback();
   }
 
   function normalizeMachineIp(raw) {
@@ -1911,21 +1948,33 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     return h === 'localhost' || h === '127.0.0.1' || /^192\.168\.|^10\.|^172\.(1[6-9]|2\d|3[01])\./.test(h);
   }
 
+  function normalizeProxyUrl(raw) {
+    let s = String(raw || '').trim().replace(/\/+$/, '');
+    if (!s) return '';
+    if (!/^https?:\/\//i.test(s)) s = 'http://' + s;
+    if (/^https?:\/\/[^/:]+$/i.test(s)) s += ':8090';
+    return s;
+  }
+
   function getKaryaProxyBases() {
     if (typeof location === 'undefined') return [];
     const bases = [];
+    const curOrigin = location.origin || '';
+    const addBase = (u) => {
+      if (bases.indexOf(u) < 0) bases.push(u);
+    };
+    const custom = normalizeProxyUrl(cam.params && cam.params.upload && cam.params.upload.proxyUrl);
+    if (custom) {
+      addBase(custom === curOrigin ? '' : custom);
+    }
     const proto = location.protocol;
     const host = location.hostname || '';
     if ((proto === 'http:' || proto === 'https:') && isLocalOrLanHost(host)) {
-      bases.push('');
+      addBase('');
     }
-    if (proto === 'http:') {
-      const curOrigin = location.origin || '';
-      const addIfNew = (u) => {
-        if (u !== curOrigin && bases.indexOf(u) < 0) bases.push(u);
-      };
-      addIfNew('http://127.0.0.1:8090');
-      addIfNew('http://localhost:8090');
+    if (proto === 'http:' || proto === 'https:') {
+      if ('http://127.0.0.1:8090' !== curOrigin) addBase('http://127.0.0.1:8090');
+      if ('http://localhost:8090' !== curOrigin) addBase('http://localhost:8090');
     }
     return bases;
   }
@@ -2003,6 +2052,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     } catch (err) {
       const msg = (err && err.message) ? err.message : 'Upload failed';
       setUploadStatus(msg, 'error');
+      showUploadFallback(ip, msg);
       toast('Upload error: ' + msg);
     } finally {
       if (btn) btn.disabled = !cam.result;
@@ -2046,6 +2096,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     } catch (err) {
       const msg = (err && err.message) ? err.message : 'Start job failed';
       setUploadStatus(msg, 'error');
+      showUploadFallback(ip, msg);
       toast(msg);
     }
   }
@@ -2574,6 +2625,25 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
       });
     }
 
+    const fbDlGx = document.getElementById('cam-fb-dl-gx');
+    if (fbDlGx && dlGxBtn) fbDlGx.addEventListener('click', () => dlGxBtn.click());
+    const fbDlGcode = document.getElementById('cam-fb-dl-gcode');
+    if (fbDlGcode && dlGcodeBtn) fbDlGcode.addEventListener('click', () => dlGcodeBtn.click());
+    const fbCopyUrl = document.getElementById('cam-fb-copy-url');
+    if (fbCopyUrl) {
+      fbCopyUrl.addEventListener('click', async () => {
+        const ip = normalizeMachineIp(cam.params.upload.machineIp);
+        if (!ip) return;
+        const url = 'http://' + ip + '/';
+        try {
+          await navigator.clipboard.writeText(url);
+          toast('Copied ' + url);
+        } catch (err) {
+          toast(url);
+        }
+      });
+    }
+
     // Canvas Pan / Pinch-Zoom / Wheel-Zoom / Coordinates
     const canvas = document.getElementById('cam-canvas');
     if (canvas) {
@@ -2696,7 +2766,10 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
         const sy = ev.clientY - rect.top;
         const wx = (sx - cam.panX) / cam.zoom;
         const wy = (sy - cam.panY) / cam.zoom;
-        const factor = ev.deltaY < 0 ? 1.15 : (1 / 1.15);
+        const dy = Math.max(-120, Math.min(120, ev.deltaY || 0));
+        const factor = (ev.deltaMode === 1 || (!ev.ctrlKey && Math.abs(dy) >= 48))
+          ? (dy < 0 ? 1.15 : (1 / 1.15))
+          : Math.exp(-dy * (ev.ctrlKey ? 0.009 : 0.003));
         cam.zoom = Math.max(0.05, Math.min(120, cam.zoom * factor));
         cam.panX = sx - wx * cam.zoom;
         cam.panY = sy - wy * cam.zoom;

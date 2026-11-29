@@ -8,7 +8,7 @@
     "dev": "node server/serve.js",
     "start": "node server/serve.js",
     "build": "npm run lint && node scripts/build-dist.js",
-    "lint": "node --check server/serve.js && node --check server/ai-bridge.js && node --check scripts/build-dist.js && node --check loader.js && node --check ui/modals.js && node --check ui-i18n.js && node --check core.js && node --check tools/registry.js && node --check extensions/manager.js && node --check cloud/sync.js && node --check app.js && node --check app/docs-help.js && node --check app/cnc-cost.js && node --check app/image-trace-ui.js && node --check app/nesting-ui.js && node --check app/pdf-cdr-import.js && node --check app/boolean-engine.js && node --check app/svg-import.js && node --check app/settings-ui.js && node --check help.js && node --check ai/chat.js"
+    "lint": "node --check server/serve.js && node --check server/ai-bridge.js && node --check scripts/build-dist.js && node --check scripts/gen-pwa-icons.js && node --check sw.js && node --check loader.js && node --check ui/modals.js && node --check ui-i18n.js && node --check core.js && node --check tools/registry.js && node --check tools/karyacnc-lib.js && node --check extensions/manager.js && node --check cloud/sync.js && node --check app.js && node --check app/pwa-ui.js && node --check app/docs-help.js && node --check app/cnc-cost.js && node --check app/image-trace-ui.js && node --check app/nesting-ui.js && node --check app/pdf-cdr-import.js && node --check app/boolean-engine.js && node --check app/svg-import.js && node --check app/settings-ui.js && node --check app/karyacnc-cam.js && node --check help.js && node --check ai/chat.js"
   },
   "engines": {
     "node": ">=18"

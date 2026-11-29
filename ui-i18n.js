@@ -363,7 +363,19 @@
       'cloud.autoSyncTitle': 'When off (recommended), edits stay 100% local until you click Sync Now or Save to Cloud.',
       'cloud.saveNamePh': 'Save a named Cloud Sketch snapshot…',
       'cloud.saveCopy': 'Save to Cloud',
-      'cloud.savedSketches': 'Saved Cloud Sketches'
+      'cloud.savedSketches': 'Saved Cloud Sketches',
+
+      // PWA & Offline
+      'pwa.install': 'Install',
+      'pwa.installTitle': 'Install MiniSketch as an offline app on your device',
+      'pwa.offlineBanner': 'Offline Mode — using local cache',
+      'pwa.updateReady': 'App update ready',
+      'pwa.reload': 'Reload',
+      'pwa.iosTitle': 'Install on iPhone / iPad',
+      'pwa.iosLead': 'Add MiniSketch to your Home Screen for full-screen standalone launch and 100% offline CAD/CAM access.',
+      'pwa.iosStep1': 'Tap the Share button in Safari toolbar.',
+      'pwa.iosStep2': 'Scroll down and tap Add to Home Screen.',
+      'pwa.iosStep3': 'Tap Add, then launch MiniSketch from your Home Screen.'
     },
 
     id: {
@@ -723,7 +735,19 @@
       'cloud.autoSyncTitle': 'Saat mati (disarankan), edit tetap 100% lokal sampai Anda klik Sinkron Sekarang atau Simpan ke Cloud.',
       'cloud.saveNamePh': 'Simpan snapshot Sketsa Cloud…',
       'cloud.saveCopy': 'Simpan ke Cloud',
-      'cloud.savedSketches': 'Sketsa Cloud Tersimpan'
+      'cloud.savedSketches': 'Sketsa Cloud Tersimpan',
+
+      // PWA & Offline
+      'pwa.install': 'Pasang',
+      'pwa.installTitle': 'Pasang MiniSketch sebagai aplikasi offline di perangkat Anda',
+      'pwa.offlineBanner': 'Mode Offline — memakai cache lokal',
+      'pwa.updateReady': 'Pembaruan aplikasi siap',
+      'pwa.reload': 'Muat ulang',
+      'pwa.iosTitle': 'Pasang di iPhone / iPad',
+      'pwa.iosLead': 'Tambahkan MiniSketch ke Layar Utama agar terbuka layar penuh dan berjalan 100% offline.',
+      'pwa.iosStep1': 'Ketuk tombol Share (Bagikan) di bilah alat Safari.',
+      'pwa.iosStep2': 'Gulir ke bawah lalu ketuk Add to Home Screen (Tambah ke Layar Utama).',
+      'pwa.iosStep3': 'Ketuk Add, lalu buka MiniSketch dari Layar Utama.'
     }
   };
 

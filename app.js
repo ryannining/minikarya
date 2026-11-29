@@ -25814,7 +25814,7 @@
     // earlier move can never silently switch snapping off for this click.
     // When no modifier key is pressed, use the touch toggle state.
     ui.shiftDown = ev.shiftKey || ui.shiftToggle;
-    ui.ctrlDown = ev.ctrlKey || ui.ctrlToggle;
+    ui.ctrlDown = ev.ctrlKey || ev.metaKey || ui.ctrlToggle;
     ui.altDown = ev.altKey || ui.altToggle;
 
     if (ui.inlineText) {
@@ -26254,7 +26254,7 @@
           deferredMods: { add: addMod, sub: subMod, alt: ev.altKey || ui.altToggle },
           downAt: ui._downAt,
           mouse: ev.pointerType !== 'touch',
-          crossLayer: !!(ev.ctrlKey && ev.shiftKey)
+          crossLayer: !!((ev.ctrlKey || ev.metaKey) && ev.shiftKey)
         };
         // held press inside a loop: the "ready" moment is the dwell — after
         // PRESS_DWELL_MS a drag selects and moves the loop (before that it is
@@ -26298,7 +26298,7 @@
       // cross-layer: it reaches into every visible, unlocked layer.
       // No drag-ready flash here: this is a pure marquee (selection) gesture —
       // the flash is reserved for presses that arm an object drag.
-      ui.drag = { kind: 'rubber', start: pos, additive: addMod || subMod, subtract: ev.altKey || ui.altToggle, crossLayer: !!(ev.ctrlKey && ev.shiftKey) };
+      ui.drag = { kind: 'rubber', start: pos, additive: addMod || subMod, subtract: ev.altKey || ui.altToggle, crossLayer: !!((ev.ctrlKey || ev.metaKey) && ev.shiftKey) };
       return;
     }
 
@@ -27715,7 +27715,7 @@ function cmdSplitCurve() {
     const pos = pointerPos(ev);
     updateCoords(pos.x, pos.y);
     ui.shiftDown = ev.shiftKey || ui.shiftToggle;
-    ui.ctrlDown = ev.ctrlKey || ui.ctrlToggle;
+    ui.ctrlDown = ev.ctrlKey || ev.metaKey || ui.ctrlToggle;
     ui.altDown = ev.altKey || ui.altToggle;
 
     if (ui.pan) {
@@ -29668,7 +29668,8 @@ function cmdSplitCurve() {
       // shift+wheel pans horizontally
       view.ox -= (dv || deltaX);
     } else {
-      // plain wheel pans vertically
+      // plain wheel pans vertically; trackpad two-finger swipe carries deltaX + deltaY
+      view.ox -= deltaX;
       view.oy -= dv;
     }
     ui.lastWorld = s2w(pos.x, pos.y);
@@ -30338,6 +30339,38 @@ function cmdSplitCurve() {
       const t = btn.getAttribute('title') || '';
       if (t && t.indexOf('(' + k.key + ')') < 0) btn.setAttribute('title', t + ' (' + k.key + ')');
     }
+  }
+
+  function isMacDesktopPlatform() {
+    try {
+      const p = String((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || navigator.userAgent || '');
+      if (!/mac/i.test(p) || /iphone|ipad|ipod/i.test(p)) return false;
+      if (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) return false;
+      return true;
+    } catch (err) { return false; }
+  }
+
+  function formatShortcutForOs(raw, isChip) {
+    if (!isMacDesktopPlatform() || !raw) return raw;
+    let s = String(raw);
+    if (isChip) {
+      s = s.replace(/\bCt\+/g, '⌘').replace(/\bSh\+/g, '⇧').replace(/\bAlt\+/g, '⌥');
+    }
+    return s.replace(/Ctrl\+/g, '⌘').replace(/Alt\+/g, '⌥').replace(/Shift\+/g, '⇧');
+  }
+
+  function applyMacKeyLabels() {
+    if (!isMacDesktopPlatform()) return;
+    document.querySelectorAll('.menu-key').forEach((el) => {
+      const raw = el.dataset.origKey || el.textContent;
+      if (!el.dataset.origKey) el.dataset.origKey = raw;
+      if (/Ctrl\+|Alt\+|Shift\+/.test(raw)) el.textContent = formatShortcutForOs(raw, false);
+    });
+    document.querySelectorAll('.kbd-chip').forEach((el) => {
+      const raw = el.dataset.origKey || el.textContent;
+      if (!el.dataset.origKey) el.dataset.origKey = raw;
+      if (/Ct\+|Sh\+|Ctrl\+|Alt\+|Shift\+/.test(raw)) el.textContent = formatShortcutForOs(raw, true);
+    });
   }
 
   let pendingImportMode = 'replace';
@@ -32658,6 +32691,7 @@ function cmdSplitCurve() {
         try { docsFrame.contentWindow.postMessage({ type: 'minisketch-doc-lang', lang: want }, '*'); } catch (err) {}
       }
       updateUI();
+      applyMacKeyLabels();
       render();
     }
     window._msApplyGuideLang = setGuideLang;
@@ -35444,6 +35478,7 @@ function cmdSplitCurve() {
     mountTools();
     if (window.MiniSketchI18n && window.MiniSketchI18n.applyDom) window.MiniSketchI18n.applyDom(document);
     paintKeyChips();
+    applyMacKeyLabels();
     installGlobalErrorHandler();
     if (window.MiniSketchExtensions && !window.MiniSketchExtensions._mounted) {
       window.MiniSketchExtensions.mount(toolApi());
