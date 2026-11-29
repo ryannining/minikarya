@@ -1,0 +1,2148 @@
+// KaryaCNC CAM Library for MiniSketch (zero-DOM, browser + Node compatible)
+// Converts MiniSketch JSON Job Frame (v1) + Parameter JSON into ready-to-run
+// KaryaCNC G-code, compressed GX v1 binary, toolpath moves for overlay/simulation,
+// and realistic motion-planned machining time estimates.
+//
+// Supported operations (Router CNC & Laser):
+//   Black  #000000 : Cut (offset compensation inside/outside, multi-pass Z / laser repeat, tabs, dogbone)
+//   Purple #800080 : Pocket (concentric inward Clipper clearing with hole avoidance)
+//   Blue   #0000ff : Engrave (bidirectional scanline hatch + optional outline pass; step >50 auto-DPI)
+//   Red    #ff0000 : Mark / Score (same path handling as Cut with independent power/feed/depth/repeat)
+//   Green  #00ff00 : Guide / Material boundary (NEVER converted to G-code; gray fill flips child side)
+//   Maroon #800000 : Manual Cutting Tab crossing segments (works in BOTH CNC & Laser)
+//   Teal   #008080 : Start point marker (2-pt segment) or custom origin (>2-pt shape)
+//   Yellow #ffff00 : Stroke = engrave clip boundary; Fill = flip offset inside/outside
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory(root);
+  } else {
+    root.KaryaCNCLib = factory(root);
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : (typeof window !== 'undefined' ? window : this), function (root) {
+  'use strict';
+
+  const CLIPPER_SCALE = 1000;
+  const EPS = 1e-6;
+
+  // ---- Default Parameter Schema (JSON-serializable, no rotate90) -----------
+  const DEFAULT_PARAMS = {
+    machine: {
+      mode: 'cnc',              // 'cnc' (Router) | 'laser'
+      toolDiameter: 3.175,      // mm (endmill diameter or laser kerf)
+      safeZ: 5,                 // mm
+      finalZ: 0,                // mm (return Z at end)
+      flipX: false,             // mirror horizontally within job bounding box
+      startGcode: 'G90\nG21',
+      endGcode: '',
+      toolUpGcode: 'G0 F3000 Z=safez',
+      toolDownGcode: 'G1 F700 Z=cncz'
+    },
+    cut: {
+      feed: 12,                 // mm/s
+      travel: 80,               // mm/s
+      repeat: 3,                // number of passes
+      zDown: 3.2,               // total cut depth in mm (positive value -> negative Z)
+      firstPassFactor: 1.0,     // multiplier for first pass feed
+      powerPct: 100,            // 0..100 % (maps to S0..S255)
+      climb: false,             // climb vs conventional milling direction
+      useFinish: false,         // rough + finish allowance pass (CNC)
+      finishAllowance: 0.15,    // mm extra stock left before finish pass
+      rampDown: false,          // sloped Z entry along first segment (CNC)
+      useSlowSmall: true,       // slow down small contours
+      slowSmallLen: 30,         // perimeter threshold (mm)
+      slowSmallFactor: 0.5,     // speed multiplier for small contours
+      pauseBeforeCut: false,    // pause/dwell before each contour
+      dwellSec: 0               // dwell seconds after spindle/laser on
+    },
+    tabs: {
+      enabled: true,            // works in BOTH CNC (Z lift) AND Laser (laser-off micro-tab)
+      height: 1.2,              // mm from bottom (CNC only)
+      length: 2.5,              // mm gap/bridge length (CNC & Laser)
+      everyMm: 180,             // auto-tab spacing along perimeter (0 = manual maroon only)
+      maxTabs: 6,               // max auto-tabs per contour
+      offset: 0,                // shift along perimeter (mm)
+      insideTabs: false         // also place auto-tabs on inside cutouts
+    },
+    dogbone: {
+      mode: 'none',             // 'none' | 'line' | 'bezier'
+      overcutExtra: 0.2,        // extra mm beyond radius*(sqrt(2)-1)
+      maxAngleDeg: 110,         // corner interior angle threshold (deg)
+      minSegLen: 8              // minimum adjacent segment length (mm)
+    },
+    pocket: {
+      depth: 2.0,               // mm
+      stepoverPct: 55,          // % of toolDiameter
+      feed: 14,                 // mm/s
+      powerPct: 80,             // %
+      spiralIn: true            // inside-out clearing order
+    },
+    drill: {
+      autoConvert: true,        // convert small closed loops to center drill
+      maxLength: 7,             // max perimeter (mm) for auto drill conversion
+      depth: 3.2,               // mm
+      feed: 8,                  // mm/s
+      powerPct: 100,            // %
+      peckStep: 1.5             // mm per peck (0 = single plunge)
+    },
+    engrave: {
+      feed: 120,                // mm/s (scanline hatch)
+      powerPct: 45,             // %
+      outlinePass: true,        // also trace blue contour outline
+      outlineFeed: 40,          // mm/s
+      outlinePowerPct: 55,      // %
+      lineSpacingMm: 0.25,      // <=50: mm stepover; >50: auto-detected as DPI (25.4 / value)
+      bidirectional: true,      // zig-zag scanlines
+      depth: 0.5,               // mm (CNC engrave Z depth)
+      engraveFirst: true        // run engrave before cut
+    },
+    mark: {
+      enabled: true,            // machine red (#ff0000) mark / score paths
+      feed: 25,                 // mm/s
+      powerPct: 25,             // % (independent from black cut power)
+      depth: 0.3,               // mm (CNC)
+      repeat: 1                 // passes
+    },
+    sort: {
+      safeInsideOut: true,      // cut holes/children before parent contour
+      xWeight: 0,
+      yWeight: 0,
+      sizeWeight: 0,
+      centerWeight: 0,
+      ySlowRatio: 1
+    },
+    upload: {
+      machineIp: '',
+      jobName: 'minisketch_job',
+      compressGx: true
+    }
+  };
+
+  // ---- Built-in Material Presets (Router CNC & Laser) ----------------------
+  const MATERIAL_PRESETS = [
+    {
+      id: 'cnc-plywood-3mm',
+      name: 'CNC · Plywood 3mm (Ø3.175)',
+      patch: {
+        machine: { mode: 'cnc', toolDiameter: 3.175, safeZ: 5 },
+        cut: { feed: 16, travel: 80, repeat: 2, zDown: 3.4, powerPct: 100, climb: false },
+        tabs: { enabled: true, height: 1.2, length: 3, everyMm: 200, maxTabs: 6, insideTabs: false },
+        pocket: { depth: 1.5, stepoverPct: 55, feed: 18 },
+        drill: { autoConvert: true, maxLength: 7, depth: 3.4, feed: 8, peckStep: 1.8 }
+      }
+    },
+    {
+      id: 'cnc-mdf-6mm',
+      name: 'CNC · MDF / Triplek 6mm (Ø3.175)',
+      patch: {
+        machine: { mode: 'cnc', toolDiameter: 3.175, safeZ: 6 },
+        cut: { feed: 14, travel: 80, repeat: 3, zDown: 6.4, powerPct: 100, climb: false },
+        tabs: { enabled: true, height: 1.5, length: 3.5, everyMm: 220, maxTabs: 6, insideTabs: false },
+        pocket: { depth: 3.0, stepoverPct: 55, feed: 16 },
+        drill: { autoConvert: true, maxLength: 7, depth: 6.4, feed: 7, peckStep: 2.2 }
+      }
+    },
+    {
+      id: 'cnc-acrylic-3mm',
+      name: 'CNC · Akrilik 3mm (Ø2.0)',
+      patch: {
+        machine: { mode: 'cnc', toolDiameter: 2.0, safeZ: 5 },
+        cut: { feed: 10, travel: 70, repeat: 3, zDown: 3.3, powerPct: 100, climb: true, rampDown: true },
+        tabs: { enabled: true, height: 1.0, length: 2.5, everyMm: 160, maxTabs: 6, insideTabs: false },
+        pocket: { depth: 1.2, stepoverPct: 45, feed: 10 },
+        drill: { autoConvert: true, maxLength: 5, depth: 3.3, feed: 5, peckStep: 1.0 }
+      }
+    },
+    {
+      id: 'cnc-acp-4mm',
+      name: 'CNC · ACP 4mm (Ø3.175)',
+      patch: {
+        machine: { mode: 'cnc', toolDiameter: 3.175, safeZ: 6 },
+        cut: { feed: 15, travel: 90, repeat: 2, zDown: 4.3, powerPct: 100, climb: false },
+        tabs: { enabled: true, height: 1.2, length: 4.0, everyMm: 280, maxTabs: 6, insideTabs: false },
+        pocket: { depth: 2.2, stepoverPct: 55, feed: 16 },
+        drill: { autoConvert: true, maxLength: 7, depth: 4.3, feed: 7, peckStep: 2.0 }
+      }
+    },
+    {
+      id: 'laser-plywood-3mm',
+      name: 'Laser · Plywood 3mm (Cut + Micro-Tab)',
+      patch: {
+        machine: { mode: 'laser', toolDiameter: 0.15, safeZ: 0 },
+        cut: { feed: 12, travel: 150, repeat: 1, zDown: 0, powerPct: 90 },
+        tabs: { enabled: true, height: 0, length: 0.6, everyMm: 140, maxTabs: 6, insideTabs: false },
+        engrave: { feed: 180, powerPct: 35, outlinePass: true, outlineFeed: 50, outlinePowerPct: 45, lineSpacingMm: 0.2, bidirectional: true, engraveFirst: true },
+        mark: { enabled: true, feed: 45, powerPct: 20 }
+      }
+    },
+    {
+      id: 'laser-acrylic-3mm',
+      name: 'Laser · Akrilik 3mm (CO2)',
+      patch: {
+        machine: { mode: 'laser', toolDiameter: 0.2, safeZ: 0 },
+        cut: { feed: 10, travel: 180, repeat: 1, zDown: 0, powerPct: 85 },
+        tabs: { enabled: false, height: 0, length: 0.5, everyMm: 160, maxTabs: 4, insideTabs: false },
+        engrave: { feed: 220, powerPct: 30, outlinePass: true, outlineFeed: 60, outlinePowerPct: 35, lineSpacingMm: 0.18, bidirectional: true, engraveFirst: true },
+        mark: { enabled: true, feed: 60, powerPct: 18 }
+      }
+    },
+    {
+      id: 'laser-paper-card',
+      name: 'Laser · Kertas / Karton (Micro-Tab)',
+      patch: {
+        machine: { mode: 'laser', toolDiameter: 0.1, safeZ: 0 },
+        cut: { feed: 35, travel: 200, repeat: 1, zDown: 0, powerPct: 45 },
+        tabs: { enabled: true, height: 0, length: 0.4, everyMm: 80, maxTabs: 6, insideTabs: false },
+        engrave: { feed: 200, powerPct: 20, outlinePass: false, lineSpacingMm: 0.2, bidirectional: true, engraveFirst: true },
+        mark: { enabled: true, feed: 80, powerPct: 15 }
+      }
+    }
+  ];
+
+  // ---- Utility Helpers -----------------------------------------------------
+  function deepClone(obj) {
+    return JSON.parse(JSON.stringify(obj));
+  }
+
+  function deepMerge(base, patch) {
+    const out = deepClone(base);
+    if (!patch || typeof patch !== 'object') return out;
+    for (const k of Object.keys(patch)) {
+      const v = patch[k];
+      if (v && typeof v === 'object' && !Array.isArray(v) && out[k] && typeof out[k] === 'object' && !Array.isArray(out[k])) {
+        out[k] = deepMerge(out[k], v);
+      } else if (v !== undefined) {
+        out[k] = v;
+      }
+    }
+    return out;
+  }
+
+  function num(v, fallback, min, max) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return fallback;
+    let r = n;
+    if (min !== undefined && r < min) r = min;
+    if (max !== undefined && r > max) r = max;
+    return r;
+  }
+
+  function r2(x) { return Number(x).toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1'); }
+  function r3(x) { return Number(x).toFixed(3).replace(/\.?0+$/, '') || '0'; }
+
+  // Line step auto-detection: <= 50 is mm stepover; > 50 is DPI (25.4 / value)
+  function resolveEngraveStepMm(rawVal) {
+    const v = Number(rawVal);
+    if (!Number.isFinite(v) || v <= 0) return 0.25;
+    if (v > 50) return Math.max(0.01, 25.4 / v);
+    return Math.max(0.02, v);
+  }
+
+  function normalizeParams(raw) {
+    const p = deepMerge(DEFAULT_PARAMS, raw || {});
+    p.machine.mode = p.machine.mode === 'laser' ? 'laser' : 'cnc';
+    p.machine.toolDiameter = num(p.machine.toolDiameter, 3.175, 0, 50);
+    p.machine.safeZ = num(p.machine.safeZ, 5, 0, 100);
+    p.machine.finalZ = num(p.machine.finalZ, 0, -50, 100);
+    p.machine.flipX = !!p.machine.flipX;
+    delete p.machine.rotate90;
+
+    p.cut.feed = num(p.cut.feed, 12, 0.5, 1000);
+    p.cut.travel = num(p.cut.travel, 80, 1, 2000);
+    p.cut.repeat = Math.max(1, Math.round(num(p.cut.repeat, 3, 1, 50)));
+    p.cut.zDown = num(p.cut.zDown, 3.2, 0, 100);
+    p.cut.firstPassFactor = num(p.cut.firstPassFactor, 1, 0.1, 3);
+    p.cut.powerPct = num(p.cut.powerPct, 100, 0, 100);
+    p.cut.climb = !!p.cut.climb;
+    p.cut.useFinish = !!p.cut.useFinish;
+    p.cut.finishAllowance = num(p.cut.finishAllowance, 0.15, 0, 5);
+    p.cut.rampDown = !!p.cut.rampDown;
+    p.cut.useSlowSmall = !!p.cut.useSlowSmall;
+    p.cut.slowSmallLen = num(p.cut.slowSmallLen, 30, 0, 500);
+    p.cut.slowSmallFactor = num(p.cut.slowSmallFactor, 0.5, 0.1, 1);
+    p.cut.pauseBeforeCut = !!p.cut.pauseBeforeCut;
+    p.cut.dwellSec = num(p.cut.dwellSec, 0, 0, 30);
+
+    p.tabs.enabled = !!p.tabs.enabled;
+    p.tabs.height = num(p.tabs.height, 1.2, 0, 50);
+    p.tabs.length = num(p.tabs.length, 2.5, 0.1, 50);
+    p.tabs.everyMm = num(p.tabs.everyMm, 180, 0, 5000);
+    p.tabs.maxTabs = Math.max(0, Math.round(num(p.tabs.maxTabs, 6, 0, 40)));
+    p.tabs.offset = num(p.tabs.offset, 0, -500, 500);
+    p.tabs.insideTabs = !!p.tabs.insideTabs;
+
+    if (p.dogbone.mode !== 'line' && p.dogbone.mode !== 'bezier') p.dogbone.mode = 'none';
+    p.dogbone.overcutExtra = num(p.dogbone.overcutExtra, 0.2, 0, 10);
+    p.dogbone.maxAngleDeg = num(p.dogbone.maxAngleDeg, 110, 10, 175);
+    p.dogbone.minSegLen = num(p.dogbone.minSegLen, 8, 0.5, 500);
+
+    p.pocket.depth = num(p.pocket.depth, 2.0, 0, 100);
+    p.pocket.stepoverPct = num(p.pocket.stepoverPct, 55, 10, 95);
+    p.pocket.feed = num(p.pocket.feed, 14, 0.5, 1000);
+    p.pocket.powerPct = num(p.pocket.powerPct, 80, 0, 100);
+    p.pocket.spiralIn = p.pocket.spiralIn !== false;
+
+    p.drill.autoConvert = !!p.drill.autoConvert;
+    p.drill.maxLength = num(p.drill.maxLength, 7, 0, 200);
+    p.drill.depth = num(p.drill.depth, 3.2, 0, 100);
+    p.drill.feed = num(p.drill.feed, 8, 0.5, 500);
+    p.drill.powerPct = num(p.drill.powerPct, 100, 0, 100);
+    p.drill.peckStep = num(p.drill.peckStep, 1.5, 0, 50);
+
+    p.engrave.feed = num(p.engrave.feed, 120, 1, 2000);
+    p.engrave.powerPct = num(p.engrave.powerPct, 45, 0, 100);
+    p.engrave.outlinePass = !!p.engrave.outlinePass;
+    p.engrave.outlineFeed = num(p.engrave.outlineFeed, 40, 1, 1000);
+    p.engrave.outlinePowerPct = num(p.engrave.outlinePowerPct, 55, 0, 100);
+    p.engrave.lineSpacingMm = num(p.engrave.lineSpacingMm, 0.25, 0.02, 2540);
+    p.engrave.bidirectional = p.engrave.bidirectional !== false;
+    p.engrave.depth = num(p.engrave.depth, 0.5, 0, 50);
+    p.engrave.engraveFirst = p.engrave.engraveFirst !== false;
+
+    p.mark.enabled = p.mark.enabled !== false;
+    p.mark.feed = num(p.mark.feed, 25, 1, 1000);
+    p.mark.powerPct = num(p.mark.powerPct, 25, 0, 100);
+    p.mark.depth = num(p.mark.depth, 0.3, 0, 50);
+    p.mark.repeat = Math.max(1, Math.round(num(p.mark.repeat, 1, 1, 50)));
+
+    p.sort.safeInsideOut = p.sort.safeInsideOut !== false;
+    p.sort.xWeight = num(p.sort.xWeight, 0, -100, 100);
+    p.sort.yWeight = num(p.sort.yWeight, 0, -100, 100);
+    p.sort.sizeWeight = num(p.sort.sizeWeight, 0, -100, 100);
+    p.sort.centerWeight = num(p.sort.centerWeight, 0, -100, 100);
+    p.sort.ySlowRatio = num(p.sort.ySlowRatio, 1, 0.1, 10);
+
+    p.upload.machineIp = String(p.upload.machineIp || '').trim();
+    p.upload.jobName = String(p.upload.jobName || 'minisketch_job').trim().replace(/[^a-zA-Z0-9._-]/g, '_') || 'minisketch_job';
+    p.upload.compressGx = p.upload.compressGx !== false;
+
+    return p;
+  }
+
+  function resolveClipper(opts) {
+    if (opts && opts.ClipperLib) return opts.ClipperLib;
+    if (root && root.ClipperLib) return root.ClipperLib;
+    if (typeof require === 'function') {
+      try {
+        const loaded = require('./clipper.js');
+        if (loaded && loaded.Clipper) return loaded;
+        if (typeof global !== 'undefined' && global.ClipperLib) return global.ClipperLib;
+      } catch (err) { /* fallback */ }
+    }
+    return null;
+  }
+
+  // ---- Color Classification (KaryaCNC semantics) ---------------------------
+  function normHex(c, fallback) {
+    const s = String(c || '').trim().toLowerCase();
+    if (/^#[0-9a-f]{6}$/.test(s)) return s;
+    if (/^#[0-9a-f]{3}$/.test(s)) return '#' + s[1] + s[1] + s[2] + s[2] + s[3] + s[3];
+    return fallback || '#000000';
+  }
+
+  function parseRgb(hex) {
+    const h = normHex(hex, '#000000');
+    return [
+      parseInt(h.slice(1, 3), 16),
+      parseInt(h.slice(3, 5), 16),
+      parseInt(h.slice(5, 7), 16)
+    ];
+  }
+
+  function classifyStroke(hex) {
+    const h = normHex(hex, '#000000');
+    if (h === '#800000') return 'cuttab';
+    if (h === '#008080') return 'startpoint';
+    if (h === '#ffff00') return 'engravebound';
+    const [r, g, b] = parseRgb(h);
+    // KaryaCNC color semantics:
+    //   Red    #ff0000 : Mark / Score (same as black cut with its own power/feed/depth)
+    //   Blue   #0000ff : Engrave (scanline + optional outline)
+    //   Purple #800080 : Pocket
+    //   Green  #00ff00 : Material / Construction guide (NEVER converted to G-code)
+    //   Black  #000000 : Cut
+    if (r >= 180 && b <= 60 && g <= 100) return 'mark';       // Red (#ff0000) -> Mark / Score
+    if (b >= 180 && r <= 60 && g <= 100) return 'engrave';    // Blue (#0000ff)
+    if (r >= 90 && b >= 90 && g <= 80) return 'pocket';       // Purple (#800080)
+    if (g >= 110 && r <= 60 && b <= 60) return 'guide';       // Green (#00ff00 / #008000) -> Guide (ignored)
+    if (b >= 180 && g >= 180 && r <= 60) return 'engrave';    // Cyan fallback -> engrave
+    if (r >= 90 && r <= 160 && g <= 40 && b <= 40) return 'cuttab';
+    return 'cut';                                             // Black (#000000) or default
+  }
+
+  function isYellowFill(fill) {
+    const f = String(fill || '').trim().toLowerCase();
+    return f === '#ffff00' || f === 'yellow';
+  }
+
+  function isGrayFill(fill) {
+    const f = String(fill || '').trim().toLowerCase();
+    return f === '#808000' || f === '#808080' || f === 'gray' || f === 'grey';
+  }
+
+  // ---- Geometry Primitives -------------------------------------------------
+  function dist2(a, b) {
+    const dx = a[0] - b[0], dy = a[1] - b[1];
+    return dx * dx + dy * dy;
+  }
+
+  function dist(a, b) {
+    return Math.hypot(a[0] - b[0], a[1] - b[1]);
+  }
+
+  function polyBounds(pts) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      if (p[0] < minX) minX = p[0];
+      if (p[0] > maxX) maxX = p[0];
+      if (p[1] < minY) minY = p[1];
+      if (p[1] > maxY) maxY = p[1];
+    }
+    return { minX, minY, maxX, maxY, w: maxX - minX, h: maxY - minY, cx: (minX + maxX) * 0.5, cy: (minY + maxY) * 0.5 };
+  }
+
+  function cleanPolyline(rawPts, closed) {
+    const out = [];
+    for (let i = 0; i < rawPts.length; i++) {
+      const q = rawPts[i];
+      if (!q || !Number.isFinite(+q[0]) || !Number.isFinite(+q[1])) continue;
+      const x = +q[0], y = +q[1];
+      const prev = out[out.length - 1];
+      if (prev && Math.abs(prev[0] - x) < 1e-5 && Math.abs(prev[1] - y) < 1e-5) continue;
+      out.push([x, y]);
+    }
+    if (closed && out.length > 2) {
+      const f = out[0], l = out[out.length - 1];
+      if (Math.abs(f[0] - l[0]) < 1e-4 && Math.abs(f[1] - l[1]) < 1e-4) {
+        out.pop();
+      }
+    }
+    return out;
+  }
+
+  // Signed area in Y-up coordinates: >0 = CCW, <0 = CW
+  function signedArea(pts) {
+    let a = 0;
+    const n = pts.length;
+    for (let i = 0; i < n; i++) {
+      const p = pts[i], q = pts[(i + 1) % n];
+      a += p[0] * q[1] - q[0] * p[1];
+    }
+    return a * 0.5;
+  }
+
+  function polyLength(pts, closed) {
+    let len = 0;
+    const n = pts.length;
+    if (n < 2) return 0;
+    for (let i = 1; i < n; i++) len += dist(pts[i - 1], pts[i]);
+    if (closed && n > 2) len += dist(pts[n - 1], pts[0]);
+    return len;
+  }
+
+  function pointInPoly(pt, poly) {
+    const x = pt[0], y = pt[1];
+    let inside = false;
+    const n = poly.length;
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const xi = poly[i][0], yi = poly[i][1];
+      const xj = poly[j][0], yj = poly[j][1];
+      const intersect = ((yi > y) !== (yj > y)) && (x < ((xj - xi) * (y - yi)) / ((yj - yi) || 1e-12) + xi);
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
+  function segIntersect(a, b, c, d) {
+    const dx1 = b[0] - a[0], dy1 = b[1] - a[1];
+    const dx2 = d[0] - c[0], dy2 = d[1] - c[1];
+    const denom = dx1 * dy2 - dy1 * dx2;
+    if (Math.abs(denom) < 1e-9) return null;
+    const t = ((c[0] - a[0]) * dy2 - (c[1] - a[1]) * dx2) / denom;
+    const u = ((c[0] - a[0]) * dy1 - (c[1] - a[1]) * dx1) / denom;
+    if (t >= -1e-6 && t <= 1 + 1e-6 && u >= -1e-6 && u <= 1 + 1e-6) {
+      const tc = Math.max(0, Math.min(1, t));
+      return { x: a[0] + dx1 * tc, y: a[1] + dy1 * tc, t: tc };
+    }
+    return null;
+  }
+
+  // ---- Clipper Offset & Boolean Wrappers -----------------------------------
+  function toClipperPath(pts) {
+    const out = new Array(pts.length);
+    for (let i = 0; i < pts.length; i++) {
+      out[i] = { X: Math.round(pts[i][0] * CLIPPER_SCALE), Y: Math.round(pts[i][1] * CLIPPER_SCALE) };
+    }
+    return out;
+  }
+
+  function fromClipperPath(cpath) {
+    const out = new Array(cpath.length);
+    for (let i = 0; i < cpath.length; i++) {
+      out[i] = [cpath[i].X / CLIPPER_SCALE, cpath[i].Y / CLIPPER_SCALE];
+    }
+    return cleanPolyline(out, true);
+  }
+
+  function offsetClosedPoly(pts, deltaMm, ClipperLib) {
+    if (!ClipperLib || Math.abs(deltaMm) < 1e-5 || pts.length < 3) {
+      return [pts.slice()];
+    }
+    try {
+      // Ensure positive orientation (CCW in Y-up) so +delta always expands outward
+      // and -delta always shrinks inward.
+      const orientPts = signedArea(pts) >= 0 ? pts : pts.slice().reverse();
+      const cpath = toClipperPath(orientPts);
+      const co = new ClipperLib.ClipperOffset(2.0, 0.02 * CLIPPER_SCALE);
+      co.AddPath(cpath, ClipperLib.JoinType.jtRound, ClipperLib.EndType.etClosedPolygon);
+      const sol = new ClipperLib.Paths();
+      co.Execute(sol, deltaMm * CLIPPER_SCALE);
+      const results = [];
+      for (let i = 0; i < sol.length; i++) {
+        let simp = sol[i];
+        if (ClipperLib.JS && typeof ClipperLib.JS.Lighten === 'function') {
+          simp = ClipperLib.JS.Lighten(simp, 0.015 * CLIPPER_SCALE);
+        }
+        const poly = fromClipperPath(simp);
+        if (poly.length >= 3 && Math.abs(signedArea(poly)) > 1e-4) {
+          results.push(poly);
+        }
+      }
+      return results;
+    } catch (err) {
+      return [pts.slice()];
+    }
+  }
+
+  // ---- Dogbone / Overcut Insertion -----------------------------------------
+  // Detects concave/inner corners on a compensated closed contour where the
+  // round endmill leaves a fillet and inserts a Line or Bezier overcut notch.
+  function applyDogbone(pts, closed, isInside, toolRadius, cfg, markers) {
+    if (!closed || cfg.mode === 'none' || toolRadius <= 0.05 || pts.length < 3) return pts;
+    const n = pts.length;
+    const areaSign = signedArea(pts) >= 0 ? 1 : -1;
+    // Target corners:
+    // - Inside cutout (pocket/hole): tool is inside, sharp material corners are convex vertices of the hole
+    // - Outside perimeter: tool is outside, sharp material corners are concave (re-entrant) vertices
+    const targetCrossSign = isInside ? areaSign : -areaSign;
+    const maxAngleRad = (cfg.maxAngleDeg * Math.PI) / 180;
+    const minSeg = Math.max(0.5, cfg.minSegLen);
+    const out = [];
+
+    for (let i = 0; i < n; i++) {
+      const prev = pts[(i - 1 + n) % n];
+      const curr = pts[i];
+      const next = pts[(i + 1) % n];
+      const v1x = prev[0] - curr[0], v1y = prev[1] - curr[1];
+      const v2x = next[0] - curr[0], v2y = next[1] - curr[1];
+      const len1 = Math.hypot(v1x, v1y);
+      const len2 = Math.hypot(v2x, v2y);
+
+      if (len1 >= minSeg && len2 >= minSeg) {
+        const u1x = v1x / len1, u1y = v1y / len1;
+        const u2x = v2x / len2, u2y = v2y / len2;
+        // Cross of incoming direction (curr - prev) and outgoing (next - curr)
+        const inX = -u1x, inY = -u1y;
+        const cross = inX * u2y - inY * u2x;
+        const dot = Math.max(-1, Math.min(1, u1x * u2x + u1y * u2y));
+        const interiorAngle = Math.acos(dot);
+
+        if (cross * targetCrossSign > 1e-4 && interiorAngle > 0.15 && interiorAngle < maxAngleRad) {
+          // Bisector pointing INTO the corner apex (away from the interior of the pocket/slot)
+          let bx = -(u1x + u2x), by = -(u1y + u2y);
+          const blen = Math.hypot(bx, by);
+          if (blen > 1e-6) {
+            bx /= blen;
+            by /= blen;
+            const halfSin = Math.max(0.25, Math.sin(interiorAngle * 0.5));
+            const depth = toolRadius * (1 / halfSin - 1) + cfg.overcutExtra;
+            const tip = [curr[0] + bx * depth, curr[1] + by * depth];
+            if (markers) markers.push({ x: tip[0], y: tip[1], cx: curr[0], cy: curr[1], mode: cfg.mode });
+
+            if (cfg.mode === 'bezier') {
+              // Smooth rounded dogbone loop: enter slightly before corner, curve to tip, exit slightly after
+              const back = Math.min(toolRadius * 0.45, len1 * 0.25, len2 * 0.25);
+              const pIn = [curr[0] + u1x * back, curr[1] + u1y * back];
+              const pOut = [curr[0] + u2x * back, curr[1] + u2y * back];
+              const px = -by, py = bx;
+              const sideW = Math.min(toolRadius * 0.22, depth * 0.45);
+              const c1 = [tip[0] + px * sideW, tip[1] + py * sideW];
+              const c2 = [tip[0] - px * sideW, tip[1] - py * sideW];
+              // Orient loop consistently with pIn -> tip -> pOut
+              const d1 = dist2(pIn, c1) + dist2(pOut, c2);
+              const d2 = dist2(pIn, c2) + dist2(pOut, c1);
+              const ctrlA = d1 <= d2 ? c1 : c2;
+              const ctrlB = d1 <= d2 ? c2 : c1;
+              out.push(pIn);
+              for (let s = 1; s <= 5; s++) {
+                const t = s / 6;
+                const mt = 1 - t;
+                const qx = mt * mt * mt * pIn[0] + 3 * mt * mt * t * ctrlA[0] + 3 * mt * t * t * ctrlB[0] + t * t * t * pOut[0];
+                const qy = mt * mt * mt * pIn[1] + 3 * mt * mt * t * ctrlA[1] + 3 * mt * t * t * ctrlB[1] + t * t * t * pOut[1];
+                out.push([qx, qy]);
+              }
+              out.push(pOut);
+              continue;
+            } else {
+              // Classic Line dogbone: corner -> tip -> corner
+              out.push(curr, tip, curr);
+              continue;
+            }
+          }
+        }
+      }
+      out.push(curr);
+    }
+    return out;
+  }
+
+  // ---- Start Point Rotation (Teal #008080 markers) -------------------------
+  function rotateContourStart(pts, closed, startTabs) {
+    if (!closed || !startTabs || !startTabs.length || pts.length < 3) return pts;
+    const n = pts.length;
+    for (let s = 0; s < startTabs.length; s++) {
+      const seg = startTabs[s];
+      for (let i = 0; i < n; i++) {
+        const a = pts[i], b = pts[(i + 1) % n];
+        const hit = segIntersect(a, b, seg[0], seg[1]);
+        if (hit) {
+          const rotated = [[hit.x, hit.y]];
+          for (let k = 1; k <= n; k++) rotated.push(pts[(i + k) % n]);
+          return cleanPolyline(rotated, true);
+        }
+      }
+    }
+    return pts;
+  }
+
+  // ---- Cutting Tabs Computation (CNC Z-lift AND Laser OFF micro-tabs!) -----
+  // Returns sorted merged arc-length intervals [{ s0, s1, x0, y0, x1, y1 }]
+  function computeTabsForContour(pts, closed, isInside, tabCfg, manualCutTabs) {
+    if (!closed || !tabCfg.enabled || pts.length < 3) return [];
+    const totalLen = polyLength(pts, true);
+    const tabLen = Math.max(0.1, tabCfg.length);
+    if (totalLen <= tabLen * 2.2) return [];
+
+    // Build cumulative distances along closed loop (pts[0]..pts[n-1]..pts[0])
+    const n = pts.length;
+    const segStarts = new Float64Array(n + 1);
+    let acc = 0;
+    for (let i = 0; i < n; i++) {
+      segStarts[i] = acc;
+      acc += dist(pts[i], pts[(i + 1) % n]);
+    }
+    segStarts[n] = acc;
+
+    const centers = [];
+
+    // 1. Manual Maroon (#800000) crossing segments
+    if (manualCutTabs && manualCutTabs.length) {
+      for (let t = 0; t < manualCutTabs.length; t++) {
+        const mseg = manualCutTabs[t];
+        for (let i = 0; i < n; i++) {
+          const a = pts[i], b = pts[(i + 1) % n];
+          const hit = segIntersect(a, b, mseg[0], mseg[1]);
+          if (hit) {
+            const edgeLen = segStarts[i + 1] - segStarts[i];
+            centers.push(segStarts[i] + hit.t * edgeLen);
+          }
+        }
+      }
+    }
+
+    // 2. Auto-Tabs when no manual tabs hit this contour (or combined)
+    const allowAuto = !isInside || tabCfg.insideTabs;
+    if (centers.length === 0 && allowAuto && tabCfg.everyMm > 0 && tabCfg.maxTabs > 0) {
+      let count = Math.floor(totalLen / tabCfg.everyMm);
+      if (count < 1 && totalLen >= tabCfg.everyMm * 0.5) count = 1;
+      count = Math.min(count, tabCfg.maxTabs);
+      if (count > 0) {
+        const step = totalLen / count;
+        const baseOfs = ((tabCfg.offset % totalLen) + totalLen) % totalLen;
+        for (let k = 0; k < count; k++) {
+          let c = (baseOfs + (k + 0.5) * step) % totalLen;
+          // Keep slightly away from start seam (s=0) for cleaner entry/exit
+          if (c < tabLen) c = tabLen;
+          if (c > totalLen - tabLen) c = totalLen - tabLen;
+          centers.push(c);
+        }
+      }
+    }
+
+    if (!centers.length) return [];
+
+    // Convert center positions into non-overlapping [s0, s1] intervals clamped to [0, totalLen]
+    const half = tabLen * 0.5;
+    const rawIntervals = centers
+      .map(c => ({ s0: Math.max(0.05, c - half), s1: Math.min(totalLen - 0.05, c + half) }))
+      .filter(iv => iv.s1 - iv.s0 > 0.05)
+      .sort((a, b) => a.s0 - b.s0);
+
+    const merged = [];
+    for (const iv of rawIntervals) {
+      const prev = merged[merged.length - 1];
+      if (prev && iv.s0 <= prev.s1 + 0.05) {
+        prev.s1 = Math.max(prev.s1, iv.s1);
+      } else {
+        merged.push({ s0: iv.s0, s1: iv.s1 });
+      }
+    }
+    return merged;
+  }
+
+  // Split a polyline into sub-segments tagged with `isTab: true | false`
+  // Returns array of { pts: [[x,y],...], isTab: boolean }
+  function splitContourByTabs(pts, closed, tabIntervals) {
+    const loop = closed ? pts.concat([pts[0]]) : pts.slice();
+    if (!tabIntervals || !tabIntervals.length) {
+      return [{ pts: loop, isTab: false }];
+    }
+
+    // Collect all cut distances along the loop
+    const totalLen = polyLength(pts, closed);
+    const marks = [0];
+    for (const iv of tabIntervals) {
+      marks.push(iv.s0, iv.s1);
+    }
+    marks.push(totalLen);
+
+    function pointAtS(targetS) {
+      let acc = 0;
+      for (let i = 1; i < loop.length; i++) {
+        const a = loop[i - 1], b = loop[i];
+        const segLen = dist(a, b);
+        if (acc + segLen >= targetS - 1e-7 || i === loop.length - 1) {
+          const t = segLen > 1e-9 ? Math.max(0, Math.min(1, (targetS - acc) / segLen)) : 0;
+          return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+        }
+        acc += segLen;
+      }
+      return loop[loop.length - 1];
+    }
+
+    function sliceBetween(sA, sB) {
+      const out = [pointAtS(sA)];
+      let acc = 0;
+      for (let i = 1; i < loop.length; i++) {
+        const segLen = dist(loop[i - 1], loop[i]);
+        const nextAcc = acc + segLen;
+        if (nextAcc > sA + 1e-6 && nextAcc < sB - 1e-6) {
+          out.push(loop[i]);
+        }
+        acc = nextAcc;
+      }
+      out.push(pointAtS(sB));
+      return cleanPolyline(out, false);
+    }
+
+    const runs = [];
+    for (let i = 0; i < marks.length - 1; i++) {
+      const sA = marks[i], sB = marks[i + 1];
+      if (sB - sA < 1e-5) continue;
+      const mid = (sA + sB) * 0.5;
+      const isTab = tabIntervals.some(iv => mid >= iv.s0 && mid <= iv.s1);
+      const segPts = sliceBetween(sA, sB);
+      if (segPts.length >= 2) {
+        runs.push({ pts: segPts, isTab });
+      }
+    }
+    return runs;
+  }
+
+  // ---- Pocket Clearing (Concentric Inward Offsets) -------------------------
+  function generatePocketPaths(outerPts, holePolys, toolDia, stepoverPct, spiralIn, ClipperLib) {
+    if (!ClipperLib || outerPts.length < 3) return [];
+    const r = Math.max(0.1, toolDia * 0.5);
+    const step = Math.max(0.1, toolDia * (stepoverPct / 100));
+
+    // Build clipped subject region = outer - holes
+    let currentPolys = [];
+    try {
+      const c = new ClipperLib.Clipper();
+      const outerC = toClipperPath(signedArea(outerPts) >= 0 ? outerPts : outerPts.slice().reverse());
+      c.AddPath(outerC, ClipperLib.PolyType.ptSubject, true);
+      if (holePolys && holePolys.length) {
+        for (const h of holePolys) {
+          const hc = toClipperPath(signedArea(h) >= 0 ? h : h.slice().reverse());
+          c.AddPath(hc, ClipperLib.PolyType.ptClip, true);
+        }
+      }
+      const diffSol = new ClipperLib.Paths();
+      c.Execute(ClipperLib.ClipType.ctDifference, diffSol, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
+      // Initial inward offset by tool radius
+      const co0 = new ClipperLib.ClipperOffset(2.0, 0.02 * CLIPPER_SCALE);
+      co0.AddPaths(diffSol, ClipperLib.JoinType.jtRound, ClipperLib.EndType.etClosedPolygon);
+      const sol0 = new ClipperLib.Paths();
+      co0.Execute(sol0, -r * CLIPPER_SCALE);
+      currentPolys = sol0;
+    } catch (err) {
+      return [];
+    }
+
+    const rings = [];
+    let guard = 0;
+    while (currentPolys && currentPolys.length > 0 && guard < 250) {
+      guard++;
+      const ringSet = [];
+      for (let i = 0; i < currentPolys.length; i++) {
+        let simp = currentPolys[i];
+        if (ClipperLib.JS && typeof ClipperLib.JS.Lighten === 'function') {
+          simp = ClipperLib.JS.Lighten(simp, 0.015 * CLIPPER_SCALE);
+        }
+        const poly = fromClipperPath(simp);
+        if (poly.length >= 3 && Math.abs(signedArea(poly)) > 1e-4) {
+          ringSet.push(poly);
+        }
+      }
+      if (!ringSet.length) break;
+      rings.push(ringSet);
+
+      const co = new ClipperLib.ClipperOffset(2.0, 0.02 * CLIPPER_SCALE);
+      co.AddPaths(currentPolys, ClipperLib.JoinType.jtRound, ClipperLib.EndType.etClosedPolygon);
+      const nextSol = new ClipperLib.Paths();
+      co.Execute(nextSol, -step * CLIPPER_SCALE);
+      currentPolys = nextSol;
+    }
+
+    // Inside-out order cuts cleaner and avoids trapped slivers
+    if (spiralIn) rings.reverse();
+    const flat = [];
+    for (const ringSet of rings) {
+      for (const poly of ringSet) flat.push(poly);
+    }
+    return flat;
+  }
+
+  // ---- Blue Engrave Scanline Hatch (Even-Odd Polygon Clipping) -------------
+  function generateEngraveScanlines(closedPolys, lineSpacing, bidirectional, clipBounds) {
+    if (!closedPolys.length) return [];
+    const step = resolveEngraveStepMm(lineSpacing);
+    let minY = Infinity, maxY = -Infinity;
+    for (const poly of closedPolys) {
+      for (const p of poly) {
+        if (p[1] < minY) minY = p[1];
+        if (p[1] > maxY) maxY = p[1];
+      }
+    }
+    if (!Number.isFinite(minY) || maxY <= minY) return [];
+
+    const hasClip = clipBounds && clipBounds.length > 0;
+    const segments = [];
+    let rowIdx = 0;
+    // Offset slightly by 0.5*step so horizontal edges never cause degeneracy
+    for (let y = minY + step * 0.5; y < maxY; y += step, rowIdx++) {
+      const xs = [];
+      for (let pi = 0; pi < closedPolys.length; pi++) {
+        const poly = closedPolys[pi];
+        const n = poly.length;
+        for (let i = 0, j = n - 1; i < n; j = i++) {
+          const p1 = poly[j], p2 = poly[i];
+          if ((p1[1] <= y && p2[1] > y) || (p2[1] <= y && p1[1] > y)) {
+            const x = p1[0] + ((y - p1[1]) / (p2[1] - p1[1])) * (p2[0] - p1[0]);
+            xs.push(x);
+          }
+        }
+      }
+      if (xs.length < 2) continue;
+      xs.sort((a, b) => a - b);
+
+      const rowSegs = [];
+      for (let k = 0; k + 1 < xs.length; k += 2) {
+        const x1 = xs[k], x2 = xs[k + 1];
+        if (x2 - x1 < 0.03) continue;
+        if (hasClip) {
+          const mid = [(x1 + x2) * 0.5, y];
+          if (!clipBounds.some(cb => pointInPoly(mid, cb))) continue;
+        }
+        rowSegs.push([[x1, y], [x2, y]]);
+      }
+
+      if (bidirectional && (rowIdx % 2 === 1)) {
+        rowSegs.reverse();
+        for (let s = 0; s < rowSegs.length; s++) {
+          rowSegs[s] = [rowSegs[s][1], rowSegs[s][0]];
+        }
+      }
+      for (let s = 0; s < rowSegs.length; s++) {
+        segments.push(rowSegs[s]);
+      }
+    }
+    return segments;
+  }
+
+  // ---- Containment Tree (No Spatial Hash for 100% Accuracy) ----------------
+  function buildContainment(items) {
+    // Only closed loops with non-trivial area participate in containment
+    const closedIdx = [];
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (it.closed && it.pts.length >= 3 && Math.abs(it.area) > 1e-4) {
+        closedIdx.push(i);
+      }
+    }
+    // Sort by ascending abs area so immediate smallest container is found cleanly
+    closedIdx.sort((a, b) => Math.abs(items[a].area) - Math.abs(items[b].area));
+
+    for (let a = 0; a < closedIdx.length; a++) {
+      const childIdx = closedIdx[a];
+      const child = items[childIdx];
+      // Skip green non-gray guide lines from acting as holes, though gray-filled green CAN be a container!
+      const probe = child.pts[0];
+      let parentIdx = -1;
+      for (let b = a + 1; b < closedIdx.length; b++) {
+        const candIdx = closedIdx[b];
+        const cand = items[candIdx];
+        // A green guide without gray fill does NOT act as a cut container
+        if (cand.op === 'guide' && !cand.isGrayContainer) continue;
+        // Red mark / blue engrave loops do not invert inside/outside of cut paths
+        if (cand.op === 'mark' && child.op !== 'mark') continue;
+        if (cand.op === 'engrave' && child.op !== 'engrave') continue;
+        // Quick AABB reject
+        if (probe[0] < cand.bounds.minX - 1e-4 || probe[0] > cand.bounds.maxX + 1e-4 ||
+            probe[1] < cand.bounds.minY - 1e-4 || probe[1] > cand.bounds.maxY + 1e-4) {
+          continue;
+        }
+        if (pointInPoly(probe, cand.pts)) {
+          parentIdx = candIdx;
+          break;
+        }
+      }
+      child.parent = parentIdx;
+      if (parentIdx >= 0) {
+        items[parentIdx].children.push(childIdx);
+      }
+    }
+
+    // Compute nesting depth & whether inside a gray material container
+    for (let i = 0; i < items.length; i++) {
+      let depth = 0;
+      let grayFlips = 0;
+      let cur = items[i].parent;
+      let guard = 0;
+      while (cur >= 0 && guard < 64) {
+        guard++;
+        const par = items[cur];
+        if (par.isGrayContainer) {
+          grayFlips++;
+        } else {
+          depth++;
+        }
+        cur = par.parent;
+      }
+      items[i].depth = depth;
+      items[i].grayFlips = grayFlips;
+      // Odd depth = inside hole (cut inward); flipped by Yellow fill or odd Gray container!
+      let inside = (depth % 2) === 1;
+      if (items[i].isYellowFlip) inside = !inside;
+      if (grayFlips % 2 === 1) inside = !inside;
+      items[i].isInside = inside;
+    }
+  }
+
+  // ---- Smart Path Ordering (Safe Inside-Out + Weighted Nearest-Neighbor) ---
+  function sortMachineOps(ops, sortCfg, jobCenter) {
+    if (ops.length <= 1) return ops.slice();
+    const remaining = new Set(ops.map((_, i) => i));
+    const ordered = [];
+    let curX = 0, curY = 0;
+
+    // Map sourceId -> set of op indices belonging to children that must finish first
+    const bySource = new Map();
+    ops.forEach((op, idx) => {
+      if (!bySource.has(op.sourceId)) bySource.set(op.sourceId, []);
+      bySource.get(op.sourceId).push(idx);
+    });
+
+    function hasUnfinishedChild(op) {
+      if (!sortCfg.safeInsideOut || !op.childSourceIds || !op.childSourceIds.length) return false;
+      for (const cid of op.childSourceIds) {
+        const list = bySource.get(cid);
+        if (!list) continue;
+        for (const idx of list) {
+          if (remaining.has(idx)) return true;
+        }
+      }
+      return false;
+    }
+
+    while (remaining.size > 0) {
+      let bestIdx = -1;
+      let bestScore = Infinity;
+
+      for (const idx of remaining) {
+        const op = ops[idx];
+        if (hasUnfinishedChild(op)) continue;
+
+        const sx = op.startPt[0], sy = op.startPt[1];
+        const dx = sx - curX;
+        const dy = (sy - curY) * sortCfg.ySlowRatio;
+        let score = Math.hypot(dx, dy);
+
+        // User per-object weight from MiniSketch (positive = cut later)
+        if (op.weight) score += op.weight;
+        // X/Y directional weights
+        if (sortCfg.xWeight) score += sx * sortCfg.xWeight;
+        if (sortCfg.yWeight) score += sy * sortCfg.yWeight;
+        // Size weight
+        if (sortCfg.sizeWeight) score += op.perimeter * sortCfg.sizeWeight;
+        // Center-out weight
+        if (sortCfg.centerWeight && jobCenter) {
+          const dc = Math.hypot(op.bounds.cx - jobCenter[0], op.bounds.cy - jobCenter[1]);
+          score += dc * sortCfg.centerWeight;
+        }
+        // Subtle preference for deeper holes first even when not direct children
+        if (sortCfg.safeInsideOut) score -= (op.depth || 0) * 12;
+
+        if (score < bestScore) {
+          bestScore = score;
+          bestIdx = idx;
+        }
+      }
+
+      // Fallback if cyclic dependency somehow existed
+      if (bestIdx < 0) {
+        bestIdx = remaining.values().next().value;
+      }
+
+      remaining.delete(bestIdx);
+      const chosen = ops[bestIdx];
+      ordered.push(chosen);
+      curX = chosen.endPt[0];
+      curY = chosen.endPt[1];
+    }
+
+    return ordered;
+  }
+
+  // ---- GX Binary Compressor & Decoder (KaryaCNC gcodex.js v1 exact format) --
+  const GX_VER = 1;
+  const GX_XY_SCALE = 200;  // 0.005 mm resolution
+  const GX_Z_SCALE = 10;    // 0.1 mm resolution
+  const GX_E_SCALE = 50;
+  const GX_F_SCALE = 2;
+  const GX_XY_SIZE = 2;
+  const GX_Z_SIZE = 1;
+  const GX_E_SIZE = 1;
+  const GX_XY_LIMIT = (1 << (8 * GX_XY_SIZE - 1)) - 2; // 32766
+  const GX_Z_LIMIT = (1 << (8 * GX_Z_SIZE - 1)) - 2;   // 126
+  const GX_E_LIMIT = (1 << (8 * GX_E_SIZE - 1)) - 2;   // 126
+
+  function encodeGX(gcodeText) {
+    const out = [];
+    function write(val, bytes) {
+      const v = Math.trunc(val);
+      if (bytes > 0) out.push(v & 255);
+      if (bytes > 1) out.push((v >> 8) & 255);
+      if (bytes > 2) out.push((v >> 16) & 255);
+      if (bytes > 3) out.push((v >> 24) & 255);
+    }
+
+    // Header: 'G', 'X', version (1)
+    write(71, 1);
+    write(88, 1);
+    write(GX_VER, 1);
+
+    let lx = 0, ly = 0, lz = 0, le = 0;
+    let xsub = 0, ysub = 0, zsub = 0;
+    let F0 = 50, F1 = 50, lF0 = 0, lF1 = 0;
+    let isRel = 0;
+    let lastG = 0;
+
+    function writeLine(h, dx, dy, dz, f) {
+      if (f > 0) h |= 1 << 3;
+      if (dx !== 0) h |= 1 << 4;
+      if (dy !== 0) h |= 1 << 5;
+      if (dz !== 0) h |= 1 << 6;
+      write(h, 1);
+      if (f > 0) write(f, 1);
+      if (dx !== 0) write(dx + GX_XY_LIMIT, GX_XY_SIZE);
+      if (dy !== 0) write(dy + GX_XY_LIMIT, GX_XY_SIZE);
+      if (dz !== 0) write(dz + GX_Z_LIMIT, GX_Z_SIZE);
+    }
+
+    const lines = String(gcodeText || '').split(/\r?\n/);
+    for (let li = 0; li < lines.length; li++) {
+      let g = lines[li].trim().toUpperCase();
+      if (!g || g[0] === ';') continue;
+      const semi = g.indexOf(';');
+      if (semi >= 0) g = g.slice(0, semi).trim();
+      if (!g) continue;
+
+      // Parse words
+      const gd = {};
+      const gk = [];
+      const re = /([MGXYZEFSTRIJKP])(-?\d*\.?\d+)/g;
+      let m;
+      while ((m = re.exec(g)) !== null) {
+        const key = m[1];
+        const val = parseFloat(m[2]);
+        if (Number.isFinite(val)) {
+          gd[key] = val;
+          gk.push(key);
+        }
+      }
+      if (!gk.length) continue;
+
+      const has = (k) => gd[k] !== undefined;
+      let is92 = false;
+      if (has('G')) {
+        if (gd.G === 90) { isRel = 0; continue; }
+        if (gd.G === 91) { isRel = 1; continue; }
+        if (gd.G === 92) is92 = true;
+      }
+
+      if (has('M')) {
+        let h = 1;
+        let s = has('S') ? Math.max(0, Math.min(255, Math.round(gd.S))) : 255;
+        if (gd.M === 3) {
+          h |= 0;
+        } else if (gd.M === 5) {
+          h |= 0;
+          s = 0;
+        } else if (gd.M === 109) {
+          h |= 1 << 1;
+        } else if (gd.M === 2 || gd.M === 30) {
+          h |= 2 << 1;
+        } else {
+          continue;
+        }
+        h |= 1 << 3;
+        if (has('X')) h |= 1 << 4;
+        if (has('Y')) h |= 1 << 5;
+        if (has('P')) h |= 1 << 7;
+        write(h, 1);
+        write(s, 1);
+        if (has('X')) write(Math.round(gd.X * 0.01 * GX_XY_SCALE) + GX_XY_LIMIT, GX_XY_SIZE);
+        if (has('Y')) write(Math.round(gd.Y * 0.01 * GX_XY_SCALE) + GX_XY_LIMIT, GX_XY_SIZE);
+        if (has('P')) write(Math.max(0, Math.min(255, Math.round(gd.P * 0.01))), GX_E_SIZE);
+        continue;
+      }
+
+      const G = has('G') ? gd.G : lastG;
+      lastG = G;
+      let h = 0;
+      if (G === 0) h |= 0 << 1;
+      else if (G === 1) h |= 1 << 1;
+      else if (G === 28) h |= 2 << 1;
+      else if (G === 92) { /* coordinate offset handled below */ }
+      else continue;
+
+      let F = 0;
+      if (has('F') && !is92) {
+        F = Math.max(1, Math.min(255, Math.round(gd.F / (GX_F_SCALE * 60))));
+        if (G === 1) F1 = F;
+        else F0 = F;
+      }
+
+      let dx = 0, dy = 0, dz = 0, de = 0;
+      if (has('X')) {
+        if (is92) {
+          xsub = -lx + gd.X * GX_XY_SCALE;
+        } else {
+          let X = Math.round(gd.X * GX_XY_SCALE - xsub);
+          if (isRel) X += lx;
+          dx = X - lx;
+          lx = X;
+        }
+      }
+      if (has('Y')) {
+        if (is92) {
+          ysub = -ly + gd.Y * GX_XY_SCALE;
+        } else {
+          let Y = Math.round(gd.Y * GX_XY_SCALE - ysub);
+          if (isRel) Y += ly;
+          dy = Y - ly;
+          ly = Y;
+        }
+      }
+      if (has('Z')) {
+        if (is92) {
+          zsub = -lz + gd.Z * GX_Z_SCALE;
+        } else {
+          let Z = Math.round(gd.Z * GX_Z_SCALE - zsub);
+          if (isRel) Z += lz;
+          dz = Z - lz;
+          lz = Z;
+        }
+      }
+      if (is92) {
+        if (!has('X') && !has('Y') && !has('Z')) { xsub = 0; ysub = 0; zsub = 0; }
+        continue;
+      }
+      if (has('E')) {
+        let E = Math.round(gd.E * GX_E_SCALE);
+        if (isRel) E += le;
+        de = E - le;
+        le = E;
+      }
+
+      if (G === 28) {
+        let gh = h;
+        if (has('X')) gh |= 1 << 4;
+        if (has('Y')) gh |= 1 << 5;
+        if (has('Z')) gh |= 1 << 6;
+        write(gh, 1);
+        if (has('X')) write(Math.round(gd.X * GX_XY_SCALE) + GX_XY_LIMIT, GX_XY_SIZE);
+        if (has('Y')) write(Math.round(gd.Y * GX_XY_SCALE) + GX_XY_LIMIT, GX_XY_SIZE);
+        if (has('Z')) write(Math.round(gd.Z * GX_XY_SCALE) + GX_XY_LIMIT, GX_XY_SIZE);
+        continue;
+      }
+
+      const chunks = Math.max(
+        Math.ceil(Math.abs(dx) / GX_XY_LIMIT),
+        Math.ceil(Math.abs(dy) / GX_XY_LIMIT),
+        Math.ceil(Math.abs(dz) / GX_Z_LIMIT),
+        Math.ceil(Math.abs(de) / GX_E_LIMIT)
+      );
+      if (chunks === 0) continue;
+
+      const curF = G === 0 ? F0 : F1;
+      const prevF = G === 0 ? lF0 : lF1;
+      let emitF = curF !== prevF ? curF : 0;
+      if (G === 0) lF0 = F0;
+      else lF1 = F1;
+
+      const stepX = Math.trunc(dx / chunks);
+      const stepY = Math.trunc(dy / chunks);
+      const stepZ = Math.trunc(dz / chunks);
+      const remX = dx - stepX * (chunks - 1);
+      const remY = dy - stepY * (chunks - 1);
+      const remZ = dz - stepZ * (chunks - 1);
+
+      for (let k = 1; k <= chunks; k++) {
+        const wx = k === chunks ? remX : stepX;
+        const wy = k === chunks ? remY : stepY;
+        const wz = k === chunks ? remZ : stepZ;
+        writeLine(h, wx, wy, wz, k === 1 ? emitF : 0);
+      }
+    }
+
+    // End of file marker (M2)
+    write(1 | (2 << 1), 1);
+    return new Uint8Array(out);
+  }
+
+  function decodeGX(bytes) {
+    const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+    if (arr.length < 4 || arr[0] !== 71 || arr[1] !== 88) {
+      throw new Error('Invalid GX binary header');
+    }
+    let pos = 3;
+    function read(n) {
+      if (pos + n > arr.length) return null;
+      let v = 0;
+      for (let i = 0; i < n; i++) v += arr[pos + i] << (8 * i);
+      pos += n;
+      return v;
+    }
+    let ax = 0, ay = 0, az = 0;
+    const lines = [];
+    while (pos < arr.length) {
+      const h = read(1);
+      if (h === null) break;
+      if (h & 1) {
+        const sub = (h >> 1) & 3;
+        if (sub === 2) break; // M2 end
+        const M = sub === 1 ? 109 : 3;
+        let ln = 'M' + M;
+        if (h & (1 << 3)) ln += ' S' + read(1);
+        if (h & (1 << 4)) ln += ' X' + r2(((read(GX_XY_SIZE) - GX_XY_LIMIT) / GX_XY_SCALE) * 100);
+        if (h & (1 << 5)) ln += ' Y' + r2(((read(GX_XY_SIZE) - GX_XY_LIMIT) / GX_XY_SCALE) * 100);
+        if (h & (1 << 7)) ln += ' P' + (read(GX_E_SIZE) * 100);
+        lines.push(ln);
+      } else {
+        const sub = (h >> 1) & 3;
+        const G = sub === 0 ? 0 : sub === 1 ? 1 : sub === 2 ? 28 : 92;
+        let ln = 'G' + G;
+        if (h & (1 << 3)) ln += ' F' + (read(1) * GX_F_SCALE * 60);
+        if (h & (1 << 4)) {
+          ax += (read(GX_XY_SIZE) - GX_XY_LIMIT) / GX_XY_SCALE;
+          ln += ' X' + r3(ax);
+        }
+        if (h & (1 << 5)) {
+          ay += (read(GX_XY_SIZE) - GX_XY_LIMIT) / GX_XY_SCALE;
+          ln += ' Y' + r3(ay);
+        }
+        if (h & (1 << 6)) {
+          if (G === 28) {
+            az = (read(GX_XY_SIZE) - GX_XY_LIMIT) / GX_XY_SCALE;
+          } else {
+            az += (read(GX_Z_SIZE) - GX_Z_LIMIT) / GX_Z_SCALE;
+          }
+          ln += ' Z' + r2(az);
+        }
+        lines.push(ln);
+      }
+    }
+    return lines.join('\n');
+  }
+
+  // ---- Realistic Motion Planner & Move Parser (for Simulation + ETA) -------
+  // Parses generated G-code line-by-line into exact motion moves with trapezoidal
+  // acceleration time estimates and exact lineIndex synchronization.
+  function parseGcodeToMoves(gcodeText, opts) {
+    const accelXy = (opts && opts.accelXy) || 450;  // mm/s^2
+    const accelZ = (opts && opts.accelZ) || 200;    // mm/s^2
+    const lines = String(gcodeText || '').split(/\r?\n/);
+    const moves = [];
+    let x = 0, y = 0, z = 0;
+    let f0 = 3000, f1 = 720; // mm/min
+    let power = 0;
+    let isRel = false;
+    let curOp = 'cut';
+    let cumTime = 0;
+    let rapidMm = 0, cutMm = 0, pocketMm = 0, engraveMm = 0, markMm = 0, drillMm = 0;
+
+    for (let li = 0; li < lines.length; li++) {
+      const raw = lines[li].trim();
+      if (!raw) continue;
+      if (raw[0] === ';') {
+        const lc = raw.toLowerCase();
+        if (lc.indexOf('; op:') === 0) {
+          curOp = lc.slice(5).trim().split(/\s+/)[0] || 'cut';
+        }
+        continue;
+      }
+      const upper = raw.split(';')[0].trim().toUpperCase();
+      if (!upper) continue;
+
+      const words = {};
+      const re = /([GMXYZFPS])(-?\d*\.?\d+)/g;
+      let m;
+      while ((m = re.exec(upper)) !== null) {
+        words[m[1]] = parseFloat(m[2]);
+      }
+
+      if (words.G === 90) { isRel = false; continue; }
+      if (words.G === 91) { isRel = true; continue; }
+      if (words.G === 4) {
+        const dwell = words.P ? (words.P > 20 ? words.P / 1000 : words.P) : (words.S || 0);
+        if (dwell > 0) cumTime += dwell;
+        continue;
+      }
+      if (words.M === 3) {
+        power = words.S !== undefined ? words.S : 255;
+        continue;
+      }
+      if (words.M === 5) {
+        power = 0;
+        continue;
+      }
+
+      const gCode = words.G;
+      if (gCode !== 0 && gCode !== 1 && words.X === undefined && words.Y === undefined && words.Z === undefined) {
+        continue;
+      }
+      const isRapid = gCode === 0;
+      if (words.F !== undefined && words.F > 0) {
+        if (isRapid) f0 = words.F;
+        else f1 = words.F;
+      }
+
+      const nx = words.X !== undefined ? (isRel ? x + words.X : words.X) : x;
+      const ny = words.Y !== undefined ? (isRel ? y + words.Y : words.Y) : y;
+      const nz = words.Z !== undefined ? (isRel ? z + words.Z : words.Z) : z;
+
+      const dx = nx - x, dy = ny - y, dz = nz - z;
+      const distXy = Math.hypot(dx, dy);
+      const dist3 = Math.hypot(distXy, dz);
+      if (dist3 > 1e-6) {
+        const feedMmMin = isRapid ? f0 : f1;
+        const vMax = Math.max(0.5, feedMmMin / 60); // mm/s
+        const acc = distXy > 1e-4 ? accelXy : accelZ;
+        // Trapezoidal / triangular velocity profile time
+        const dAccel = (vMax * vMax) / acc;
+        let dur;
+        if (dist3 >= dAccel) {
+          dur = (2 * vMax / acc) + ((dist3 - dAccel) / vMax);
+        } else {
+          dur = 2 * Math.sqrt(dist3 / acc);
+        }
+        const opType = isRapid ? 'rapid' : curOp;
+        if (isRapid) rapidMm += dist3;
+        else if (curOp === 'pocket') pocketMm += dist3;
+        else if (curOp === 'engrave') engraveMm += dist3;
+        else if (curOp === 'mark') markMm += dist3;
+        else if (curOp === 'drill') drillMm += dist3;
+        else cutMm += dist3; // cut, cut_in, cut_out
+
+        cumTime += dur;
+        moves.push({
+          type: opType,
+          isRapid,
+          x1: x, y1: y, z1: z,
+          x2: nx, y2: ny, z2: nz,
+          feed: Math.round(feedMmMin),
+          power: isRapid ? 0 : power,
+          lineIndex: li,
+          dist: dist3,
+          durationSec: dur,
+          cumTimeSec: cumTime
+        });
+      }
+      x = nx; y = ny; z = nz;
+    }
+
+    return {
+      moves,
+      totalTimeSec: cumTime,
+      rapidMm,
+      cutMm,
+      pocketMm,
+      engraveMm,
+      markMm,
+      drillMm
+    };
+  }
+
+  // ---- Main CAM Pipeline: generate(jobJson, paramsJson, opts) --------------
+  function generate(jobJson, paramsJson, opts) {
+    const params = normalizeParams(paramsJson);
+    const ClipperLib = resolveClipper(opts);
+    const warnings = [];
+    const isLaser = params.machine.mode === 'laser';
+
+    const rawPaths = (jobJson && Array.isArray(jobJson.paths)) ? jobJson.paths : [];
+    const rawImages = (jobJson && Array.isArray(jobJson.images)) ? jobJson.images : [];
+
+    if (!rawPaths.length) {
+      return {
+        gcode: '',
+        engraveGcode: '',
+        combinedGcode: '',
+        gxBytes: new Uint8Array([71, 88, 1, 5]),
+        moves: [],
+        sourceOverlay: [],
+        markers: { tabs: [], dogbones: [], drills: [], starts: [] },
+        stats: {
+          bbox: { minX: 0, minY: 0, maxX: 0, maxY: 0, width: 0, height: 0 },
+          cutMm: 0, pocketMm: 0, engraveMm: 0, markMm: 0, drillMm: 0, rapidMm: 0,
+          totalTimeSec: 0, lineCount: 0, rawBytes: 0, gxBytesLen: 4,
+          pathCountsByOp: { cut: 0, pocket: 0, engrave: 0, drill: 0, mark: 0 }
+        },
+        warnings: ['No vector paths in job JSON.'],
+        params
+      };
+    }
+
+    // 1. Ingest & classify raw paths
+    const manualCutTabs = [];
+    const startTabs = [];
+    const engraveBoundsRaw = [];
+    const centerOrigins = [];
+    const geomItems = [];
+
+    for (let i = 0; i < rawPaths.length; i++) {
+      const rp = rawPaths[i];
+      if (!rp || !Array.isArray(rp.pts) || rp.pts.length < 2) continue;
+      const color = normHex(rp.color, '#000000');
+      const fill = rp.fill || 'none';
+      const op = classifyStroke(color);
+
+      // Determine closedness
+      let closed;
+      if (rp.closed !== undefined) {
+        closed = !!rp.closed;
+      } else {
+        const a = rp.pts[0], b = rp.pts[rp.pts.length - 1];
+        closed = rp.pts.length > 2 && dist2(a, b) < 0.01;
+      }
+
+      const pts = cleanPolyline(rp.pts, closed);
+      if (pts.length < (closed ? 3 : 2)) continue;
+
+      if (op === 'cuttab') {
+        if (pts.length >= 2) manualCutTabs.push([pts[0], pts[pts.length - 1]]);
+        continue;
+      }
+      if (op === 'startpoint') {
+        if (pts.length === 2 && !closed) {
+          startTabs.push([pts[0], pts[1]]);
+        } else {
+          const b = polyBounds(pts);
+          centerOrigins.push([b.cx, b.cy]);
+        }
+        continue;
+      }
+      if (op === 'engravebound') {
+        if (closed && pts.length >= 3) engraveBoundsRaw.push(pts);
+        continue;
+      }
+
+      // Per-path depth override: explicit p.depth takes precedence, else CNC green-channel encoding
+      let depthOverride = 0;
+      if (typeof rp.depth === 'number' && Number.isFinite(rp.depth) && rp.depth > 0) {
+        depthOverride = rp.depth;
+      } else if (!isLaser && op !== 'guide' && op !== 'engrave') {
+        const [, gCh] = parseRgb(color);
+        if (gCh > 0) depthOverride = gCh * 0.1;
+      }
+
+      const weight = (typeof rp.weight === 'number' && Number.isFinite(rp.weight)) ? rp.weight : 0;
+
+      geomItems.push({
+        id: i,
+        op,
+        color,
+        fill,
+        isYellowFlip: isYellowFill(fill),
+        isGrayContainer: isGrayFill(fill),
+        closed,
+        pts,
+        depthOverride,
+        weight,
+        parent: -1,
+        children: [],
+        depth: 0,
+        isInside: false
+      });
+    }
+
+    const machinableItems = geomItems.filter(it => it.op !== 'guide');
+    if (!machinableItems.length) {
+      warnings.push('No machinable geometry found (green guides are never converted to G-code).');
+    }
+
+    // 2. Compute global bounding box & normalize to machine coordinates (minX=0, minY=0)
+    // Use machinable paths for job origin & size so green stock/guide boxes don't shift (0,0)
+    const bboxItems = machinableItems.length ? machinableItems : geomItems;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const it of bboxItems) {
+      for (const p of it.pts) {
+        if (p[0] < minX) minX = p[0];
+        if (p[0] > maxX) maxX = p[0];
+        if (p[1] < minY) minY = p[1];
+        if (p[1] > maxY) maxY = p[1];
+      }
+    }
+    if (!Number.isFinite(minX)) { minX = 0; minY = 0; maxX = 0; maxY = 0; }
+    const jobW = maxX - minX;
+    const jobH = maxY - minY;
+
+    // Optional Teal custom origin (>2-pt teal shape shifts 0,0 to its center)
+    let originX = minX;
+    let originY = minY;
+    if (centerOrigins.length > 0) {
+      let sx = 0, sy = 0;
+      for (const c of centerOrigins) { sx += c[0]; sy += c[1]; }
+      originX = sx / centerOrigins.length;
+      originY = sy / centerOrigins.length;
+    }
+
+    function xformPt(pt) {
+      let x = pt[0] - originX;
+      let y = pt[1] - originY;
+      if (params.machine.flipX) {
+        x = (maxX - originX) - (x - (minX - originX));
+      }
+      return [x, y];
+    }
+
+    for (const it of geomItems) {
+      it.pts = it.pts.map(xformPt);
+      it.bounds = polyBounds(it.pts);
+      it.area = it.closed ? signedArea(it.pts) : 0;
+      it.perimeter = polyLength(it.pts, it.closed);
+    }
+    const normCutTabs = manualCutTabs.map(seg => [xformPt(seg[0]), xformPt(seg[1])]);
+    const normStartTabs = startTabs.map(seg => [xformPt(seg[0]), xformPt(seg[1])]);
+    const normEngraveBounds = engraveBoundsRaw.map(poly => poly.map(xformPt));
+
+    // Build sourceOverlay (exact normalized vectors matching G-code coordinates)
+    const sourceOverlay = geomItems.map(it => ({
+      id: it.id,
+      op: it.op,
+      color: it.color,
+      fill: it.fill,
+      closed: it.closed,
+      pts: it.pts
+    }));
+    for (const seg of normCutTabs) {
+      sourceOverlay.push({ id: -1, op: 'cuttab', color: '#800000', fill: 'none', closed: false, pts: seg });
+    }
+    for (const seg of normStartTabs) {
+      sourceOverlay.push({ id: -2, op: 'startpoint', color: '#008080', fill: 'none', closed: false, pts: seg });
+    }
+
+    // 3. Build Containment Tree (exact parent-child inside/outside detection)
+    buildContainment(geomItems);
+
+    const toolRadius = params.machine.toolDiameter * 0.5;
+    if (toolRadius > 0 && !ClipperLib) {
+      warnings.push('ClipperLib unavailable — offset & pocket compensation skipped.');
+    }
+
+    const markers = {
+      tabs: [],
+      dogbones: [],
+      drills: [],
+      starts: normStartTabs.map(s => ({ x: (s[0][0] + s[1][0]) * 0.5, y: (s[0][1] + s[1][1]) * 0.5 }))
+    };
+
+    const pathCountsByOp = { cut: 0, pocket: 0, engrave: 0, drill: 0, mark: 0 };
+    const machineOps = [];      // Cut, Pocket, Drill, Mark
+    const blueClosedPolys = []; // Collected together for even-odd scanline engrave
+    const blueOutlineItems = [];
+    const blueOpenItems = [];
+
+    // 4. Generate Compensated Geometry per Operation
+    for (let i = 0; i < geomItems.length; i++) {
+      const it = geomItems[i];
+      const childIds = it.children.map(ci => geomItems[ci].id);
+
+      // GREEN (#00ff00): Material / construction guide — NEVER converted to G-code
+      if (it.op === 'guide') continue;
+
+      // ---- BLUE: Engrave ----
+      if (it.op === 'engrave') {
+        pathCountsByOp.engrave++;
+        if (it.closed) {
+          blueClosedPolys.push(it.pts);
+          if (params.engrave.outlinePass) blueOutlineItems.push(it);
+        } else {
+          blueOpenItems.push(it);
+        }
+        continue;
+      }
+
+      // ---- RED (#ff0000): Mark / Score (same pipeline as Black Cut, own power/feed/depth/repeat) ----
+      if (it.op === 'mark' && !params.mark.enabled) continue;
+
+      // ---- AUTO-DRILL: small closed Black Cut loops ONLY -> center peck drill ----
+      const isSmallAutoDrill = it.op === 'cut' && it.closed && params.drill.autoConvert &&
+        params.drill.maxLength > 0 && it.perimeter <= params.drill.maxLength && it.children.length === 0;
+
+      if (isSmallAutoDrill) {
+        pathCountsByOp.drill++;
+        const cx = it.bounds.cx, cy = it.bounds.cy;
+        markers.drills.push({ x: cx, y: cy, r: Math.max(0.6, Math.min(it.bounds.w, it.bounds.h) * 0.5) });
+        machineOps.push({
+          op: 'drill',
+          sourceId: it.id,
+          childSourceIds: childIds,
+          depth: it.depth,
+          weight: it.weight,
+          closed: false,
+          isInside: true,
+          pts: [[cx, cy]],
+          tabs: [],
+          targetDepth: it.depthOverride > 0 ? it.depthOverride : params.drill.depth,
+          feed: params.drill.feed,
+          powerPct: params.drill.powerPct,
+          repeat: 1,
+          bounds: it.bounds,
+          perimeter: it.perimeter,
+          startPt: [cx, cy],
+          endPt: [cx, cy]
+        });
+        continue;
+      }
+
+      // ---- PURPLE: Pocket ----
+      if (it.op === 'pocket') {
+        if (!it.closed) {
+          warnings.push('Skipped open purple path (pocket requires a closed loop).');
+          continue;
+        }
+        pathCountsByOp.pocket++;
+        const pocketDia = Math.max(0.2, params.machine.toolDiameter || 1.0);
+        const holePolys = it.children
+          .map(ci => geomItems[ci])
+          .filter(ch => ch && ch.closed)
+          .map(ch => ch.pts);
+        const rings = generatePocketPaths(it.pts, holePolys, pocketDia, params.pocket.stepoverPct, params.pocket.spiralIn, ClipperLib);
+        const pDepth = it.depthOverride > 0 ? it.depthOverride : params.pocket.depth;
+        const pPasses = isLaser ? 1 : Math.max(1, Math.ceil(pDepth / Math.max(0.2, (params.cut.zDown / params.cut.repeat) || pDepth)));
+        for (const ring of rings) {
+          const orderedRing = orientLoop(ring, true, params.cut.climb);
+          const rb = polyBounds(orderedRing);
+          machineOps.push({
+            op: 'pocket',
+            sourceId: it.id,
+            childSourceIds: childIds,
+            depth: it.depth + 1,
+            weight: it.weight,
+            closed: true,
+            pts: orderedRing,
+            tabs: [],
+            targetDepth: pDepth,
+            feed: params.pocket.feed,
+            powerPct: params.pocket.powerPct,
+            repeat: pPasses,
+            bounds: rb,
+            perimeter: polyLength(orderedRing, true),
+            startPt: orderedRing[0],
+            endPt: orderedRing[0]
+          });
+        }
+        continue;
+      }
+
+      // ---- BLACK (Cut) & RED (Mark/Score): Identical Offset, Orientation, Dogbone, Finish & Tabs ----
+      const isMark = it.op === 'mark';
+      if (isMark) pathCountsByOp.mark++;
+      else pathCountsByOp.cut++;
+
+      const opName = isMark ? 'mark' : 'cut';
+      const cutDepth = it.depthOverride > 0 ? it.depthOverride : (isMark ? params.mark.depth : params.cut.zDown);
+      const cutPasses = isMark ? (params.mark.repeat || 1) : params.cut.repeat;
+      const baseOpFeed = isMark ? params.mark.feed : params.cut.feed;
+      const opPowerPct = isMark ? params.mark.powerPct : params.cut.powerPct;
+
+      if (!it.closed) {
+        let openFeed = baseOpFeed;
+        if (params.cut.useSlowSmall && it.perimeter < params.cut.slowSmallLen) {
+          openFeed = Math.max(0.5, openFeed * params.cut.slowSmallFactor);
+        }
+        machineOps.push({
+          op: opName,
+          sourceId: it.id,
+          childSourceIds: childIds,
+          depth: it.depth,
+          weight: it.weight,
+          closed: false,
+          isInside: false,
+          pts: it.pts,
+          tabs: [],
+          targetDepth: cutDepth,
+          feed: openFeed,
+          powerPct: opPowerPct,
+          repeat: cutPasses,
+          bounds: it.bounds,
+          perimeter: it.perimeter,
+          startPt: it.pts[0],
+          endPt: it.pts[it.pts.length - 1]
+        });
+        continue;
+      }
+
+      // Offset direction: inside hole -> inward (-r), outside contour -> outward (+r)
+      const dirSign = it.isInside ? -1 : 1;
+      const finishOff = (!isLaser && params.cut.useFinish && params.cut.finishAllowance > 0)
+        ? params.cut.finishAllowance
+        : 0;
+
+      const passConfigs = [];
+      if (finishOff > 0) {
+        passConfigs.push({ delta: dirSign * (toolRadius + finishOff), isFinish: false });
+        passConfigs.push({ delta: dirSign * toolRadius, isFinish: true });
+      } else {
+        passConfigs.push({ delta: dirSign * toolRadius, isFinish: false });
+      }
+
+      for (const pc of passConfigs) {
+        const compPolys = Math.abs(pc.delta) > 1e-5
+          ? offsetClosedPoly(it.pts, pc.delta, ClipperLib)
+          : [it.pts.slice()];
+
+        for (let poly of compPolys) {
+          poly = orientLoop(poly, it.isInside, params.cut.climb);
+          poly = rotateContourStart(poly, true, normStartTabs);
+          if (!isLaser && params.dogbone.mode !== 'none' && toolRadius > 0.05) {
+            poly = applyDogbone(poly, true, it.isInside, toolRadius, params.dogbone, markers.dogbones);
+          }
+
+          // Compute Cutting Tabs (applies to BOTH Router CNC AND Laser!)
+          const tabIntervals = pc.isFinish
+            ? []
+            : computeTabsForContour(poly, true, it.isInside, params.tabs, normCutTabs);
+
+          if (tabIntervals.length) {
+            const runs = splitContourByTabs(poly, true, tabIntervals);
+            for (const run of runs) {
+              if (run.isTab && run.pts.length >= 2) {
+                const a = run.pts[0], b = run.pts[run.pts.length - 1];
+                markers.tabs.push({ x1: a[0], y1: a[1], x2: b[0], y2: b[1], mode: params.machine.mode });
+              }
+            }
+          }
+
+          const pb = polyBounds(poly);
+          const perim = polyLength(poly, true);
+          let effFeed = baseOpFeed;
+          if (params.cut.useSlowSmall && perim < params.cut.slowSmallLen) {
+            effFeed = Math.max(0.5, effFeed * params.cut.slowSmallFactor);
+          }
+
+          machineOps.push({
+            op: opName,
+            sourceId: it.id,
+            childSourceIds: childIds,
+            depth: it.depth,
+            weight: it.weight + (pc.isFinish ? 0.5 : 0),
+            closed: true,
+            isInside: !!it.isInside,
+            pts: poly,
+            tabs: tabIntervals,
+            targetDepth: cutDepth,
+            feed: effFeed,
+            powerPct: opPowerPct,
+            repeat: pc.isFinish ? 1 : cutPasses,
+            bounds: pb,
+            perimeter: perim,
+            startPt: poly[0],
+            endPt: poly[0]
+          });
+        }
+      }
+    }
+
+    // 5. Sort machine operations (Safe Inside-Out + Nearest Neighbor + Weights)
+    const jobCenter = [
+      (minX - originX) + jobW * 0.5,
+      (minY - originY) + jobH * 0.5
+    ];
+    const sortedOps = sortMachineOps(machineOps, params.sort, jobCenter);
+
+    // 6. Emit Cut/Pocket/Drill/Mark G-code
+    const cutLines = [];
+    const travF = Math.round(params.cut.travel * 60);
+    const safeZ = params.machine.safeZ;
+
+    function powerS(pct) {
+      return Math.max(0, Math.min(255, Math.round((pct / 100) * 255)));
+    }
+
+    function emitToolUp(linesArr) {
+      if (isLaser) {
+        linesArr.push('M5');
+      } else {
+        const tpl = (params.machine.toolUpGcode || '').trim();
+        if (tpl) {
+          linesArr.push(tpl.replace(/=safez/gi, r2(safeZ)));
+        } else {
+          linesArr.push('G0 F' + travF + ' Z' + r2(safeZ));
+        }
+      }
+    }
+
+    function emitToolDown(linesArr, zVal, sVal) {
+      if (isLaser) {
+        linesArr.push('M3 S' + sVal);
+      } else {
+        const tpl = (params.machine.toolDownGcode || '').trim();
+        if (tpl) {
+          linesArr.push(tpl.replace(/=cncz/gi, r2(zVal)));
+        } else {
+          linesArr.push('G1 F700 Z' + r2(zVal));
+        }
+      }
+      if (params.cut.dwellSec > 0) {
+        linesArr.push('G4 P' + Math.round(params.cut.dwellSec * 1000));
+      }
+    }
+
+    let activeCncS = isLaser ? -1 : powerS(params.cut.powerPct);
+    if (!isLaser && sortedOps.length) {
+      cutLines.push('M3 S' + activeCncS);
+      emitToolUp(cutLines);
+    }
+
+    for (let oi = 0; oi < sortedOps.length; oi++) {
+      const op = sortedOps[oi];
+      let opTag = op.op;
+      if (op.op === 'cut' && op.closed) {
+        opTag = op.isInside ? 'cut_in' : 'cut_out';
+      } else if (op.op === 'mark' && op.closed) {
+        opTag = 'mark ' + (op.isInside ? '(in)' : '(out)');
+      }
+      cutLines.push('; op:' + opTag);
+
+      const sVal = powerS(op.powerPct);
+      const baseFeed = Math.round(op.feed * 60);
+      if (!isLaser && sVal !== activeCncS) {
+        cutLines.push('M3 S' + sVal);
+        activeCncS = sVal;
+      }
+
+      // ---- DRILL POINT CYCLE ----
+      if (op.op === 'drill') {
+        const pt = op.pts[0];
+        if (isLaser) {
+          cutLines.push('M5');
+          cutLines.push('G0 F' + travF + ' X' + r3(pt[0]) + ' Y' + r3(pt[1]));
+          cutLines.push('M3 S' + sVal);
+          cutLines.push('G4 P120');
+          cutLines.push('M5');
+        } else {
+          emitToolUp(cutLines);
+          cutLines.push('G0 F' + travF + ' X' + r3(pt[0]) + ' Y' + r3(pt[1]));
+          const dTotal = Math.max(0.1, op.targetDepth);
+          const peck = params.drill.peckStep > 0 ? params.drill.peckStep : dTotal;
+          let zCur = 0;
+          while (zCur < dTotal - 1e-4) {
+            zCur = Math.min(dTotal, zCur + peck);
+            cutLines.push('G1 F' + baseFeed + ' Z' + r2(-zCur));
+            if (zCur < dTotal - 1e-4) {
+              cutLines.push('G0 F' + travF + ' Z' + r2(Math.min(safeZ, 1.5)));
+            }
+          }
+          emitToolUp(cutLines);
+        }
+        continue;
+      }
+
+      // ---- POLYLINE / CONTOUR PASSES (Cut, Pocket, Mark, Red Score) ----
+      const passes = Math.max(1, op.repeat || 1);
+      const totalDepth = Math.max(0, op.targetDepth || 0);
+      const tabRuns = (op.tabs && op.tabs.length) ? splitContourByTabs(op.pts, op.closed, op.tabs) : null;
+      const tabZ = -Math.max(0, totalDepth - params.tabs.height);
+
+      // Rapid to start
+      emitToolUp(cutLines);
+      cutLines.push('G0 F' + travF + ' X' + r3(op.pts[0][0]) + ' Y' + r3(op.pts[0][1]));
+      if (params.cut.pauseBeforeCut) {
+        cutLines.push('G4 P500 ; pause before cut');
+      }
+
+      for (let pass = 1; pass <= passes; pass++) {
+        const passZ = isLaser ? 0 : -(totalDepth * (pass / passes));
+        const passFeed = Math.round(baseFeed * (pass === 1 ? params.cut.firstPassFactor : 1));
+
+        if (!isLaser && pass === 1 && params.cut.rampDown && op.pts.length >= 2) {
+          // Sloped ramp-down entry along first edge
+          const p0 = op.pts[0], p1 = op.pts[1];
+          cutLines.push('G0 F' + travF + ' Z0');
+          cutLines.push('G1 F' + Math.round(passFeed * 0.7) + ' X' + r3(p1[0]) + ' Y' + r3(p1[1]) + ' Z' + r2(passZ));
+          cutLines.push('G1 F' + passFeed + ' X' + r3(p0[0]) + ' Y' + r3(p0[1]));
+        } else if (pass === 1 || !op.closed) {
+          if (pass > 1 && !op.closed) {
+            emitToolUp(cutLines);
+            cutLines.push('G0 F' + travF + ' X' + r3(op.pts[0][0]) + ' Y' + r3(op.pts[0][1]));
+          }
+          if (!tabRuns || !tabRuns[0].isTab) {
+            emitToolDown(cutLines, passZ, sVal);
+          }
+        } else if (!isLaser) {
+          // Subsequent closed CNC pass: plunge deeper at current seam
+          cutLines.push('G1 F700 Z' + r2(passZ));
+        } else if (!tabRuns || !tabRuns[0].isTab) {
+          // Subsequent closed Laser pass: ensure laser is on
+          cutLines.push('M3 S' + sVal);
+        }
+
+        if (tabRuns) {
+          // Emit contour with Cutting Tabs (CNC Z-lift OR Laser OFF micro-tab!)
+          const needCncTabLift = !isLaser && passZ < tabZ - 1e-4;
+          for (let ri = 0; ri < tabRuns.length; ri++) {
+            const run = tabRuns[ri];
+            const rpts = run.pts;
+            if (rpts.length < 2) continue;
+
+            if (run.isTab) {
+              if (isLaser) {
+                // LASER CUTTING TAB: turn laser OFF across the tab gap so material stays connected!
+                cutLines.push('; tab (laser off)');
+                cutLines.push('M5');
+                const endPt = rpts[rpts.length - 1];
+                cutLines.push('G0 F' + travF + ' X' + r3(endPt[0]) + ' Y' + r3(endPt[1]));
+                cutLines.push('M3 S' + sVal);
+              } else if (needCncTabLift) {
+                // CNC CUTTING TAB: lift Z to tab height, bridge across, plunge back to passZ
+                cutLines.push('; tab (Z lift)');
+                cutLines.push('G0 F' + travF + ' Z' + r2(tabZ));
+                for (let k = 1; k < rpts.length; k++) {
+                  cutLines.push('G1 F' + passFeed + ' X' + r3(rpts[k][0]) + ' Y' + r3(rpts[k][1]));
+                }
+                cutLines.push('G1 F700 Z' + r2(passZ));
+              } else {
+                // Shallow CNC pass above tab top: cut normally
+                for (let k = 1; k < rpts.length; k++) {
+                  cutLines.push('G1 F' + passFeed + ' X' + r3(rpts[k][0]) + ' Y' + r3(rpts[k][1]));
+                }
+              }
+            } else {
+              for (let k = 1; k < rpts.length; k++) {
+                cutLines.push('G1 F' + passFeed + ' X' + r3(rpts[k][0]) + ' Y' + r3(rpts[k][1]));
+              }
+            }
+          }
+        } else {
+          // Standard contour without tabs
+          const loopPts = op.closed ? op.pts.concat([op.pts[0]]) : op.pts;
+          for (let k = 1; k < loopPts.length; k++) {
+            cutLines.push('G1 F' + passFeed + ' X' + r3(loopPts[k][0]) + ' Y' + r3(loopPts[k][1]));
+          }
+        }
+      }
+
+      emitToolUp(cutLines);
+    }
+
+    // 7. Emit Blue Engrave G-code (Scanlines + Optional Outline + Open Blue)
+    const engraveLines = [];
+    const engS = powerS(params.engrave.powerPct);
+    const engOutS = powerS(params.engrave.outlinePowerPct);
+    const engFeed = Math.round(params.engrave.feed * 60);
+    const engOutFeed = Math.round(params.engrave.outlineFeed * 60);
+    const engZ = isLaser ? 0 : -Math.max(0.05, params.engrave.depth);
+
+    const scanSegs = generateEngraveScanlines(
+      blueClosedPolys,
+      params.engrave.lineSpacingMm,
+      params.engrave.bidirectional,
+      normEngraveBounds
+    );
+
+    if (scanSegs.length || blueOutlineItems.length || blueOpenItems.length) {
+      engraveLines.push('; op:engrave');
+      if (scanSegs.length) {
+        const effStep = resolveEngraveStepMm(params.engrave.lineSpacingMm);
+        if (params.engrave.lineSpacingMm > 50) {
+          engraveLines.push('; engrave step: ' + r3(effStep) + 'mm (' + r2(params.engrave.lineSpacingMm) + ' DPI)');
+        }
+      }
+      if (!isLaser) {
+        engraveLines.push('M3 S' + engS);
+        emitToolUp(engraveLines);
+      }
+      for (let si = 0; si < scanSegs.length; si++) {
+        const seg = scanSegs[si];
+        if (isLaser) {
+          engraveLines.push('M5');
+          engraveLines.push('G0 F' + travF + ' X' + r3(seg[0][0]) + ' Y' + r3(seg[0][1]));
+          engraveLines.push('M3 S' + engS);
+          engraveLines.push('G1 F' + engFeed + ' X' + r3(seg[1][0]) + ' Y' + r3(seg[1][1]));
+        } else {
+          emitToolUp(engraveLines);
+          engraveLines.push('G0 F' + travF + ' X' + r3(seg[0][0]) + ' Y' + r3(seg[0][1]));
+          emitToolDown(engraveLines, engZ, engS);
+          engraveLines.push('G1 F' + engFeed + ' X' + r3(seg[1][0]) + ' Y' + r3(seg[1][1]));
+        }
+      }
+      if (isLaser && scanSegs.length) engraveLines.push('M5');
+
+      // Blue outline & open blue paths
+      const outlineList = blueOutlineItems.concat(blueOpenItems);
+      for (const it of outlineList) {
+        const lp = it.closed ? it.pts.concat([it.pts[0]]) : it.pts;
+        const zDepth = it.depthOverride > 0 ? -it.depthOverride : engZ;
+        emitToolUp(engraveLines);
+        engraveLines.push('G0 F' + travF + ' X' + r3(lp[0][0]) + ' Y' + r3(lp[0][1]));
+        emitToolDown(engraveLines, zDepth, engOutS);
+        for (let k = 1; k < lp.length; k++) {
+          engraveLines.push('G1 F' + engOutFeed + ' X' + r3(lp[k][0]) + ' Y' + r3(lp[k][1]));
+        }
+        emitToolUp(engraveLines);
+      }
+    }
+
+    // 8. Assemble Combined G-code
+    const headerLines = [
+      '; Generated by MiniSketch KaryaCNC CAM',
+      '; Mode: ' + (isLaser ? 'Laser' : 'Router CNC') + ' | Tool: ' + r2(params.machine.toolDiameter) + 'mm | Size: ' + r2(jobW) + 'x' + r2(jobH) + 'mm'
+    ];
+    if (params.machine.startGcode && params.machine.startGcode.trim()) {
+      headerLines.push(params.machine.startGcode.trim());
+    }
+    // KaryaCNC firmware job-bounds hint comment/header
+    headerLines.push('M3 S0 X' + r2(jobW) + ' Y' + r2(jobH));
+
+    const footerLines = [];
+    if (isLaser) {
+      footerLines.push('M5');
+    } else {
+      footerLines.push('G0 F' + travF + ' Z' + r2(safeZ));
+      footerLines.push('M5');
+    }
+    footerLines.push('G0 F' + travF + ' X0 Y0');
+    if (!isLaser && params.machine.finalZ !== safeZ) {
+      footerLines.push('G0 F' + travF + ' Z' + r2(params.machine.finalZ));
+    }
+    if (params.machine.endGcode && params.machine.endGcode.trim()) {
+      footerLines.push(params.machine.endGcode.trim());
+    }
+    footerLines.push('M2');
+
+    const gcode = cutLines.join('\n');
+    const engraveGcode = engraveLines.join('\n');
+    const bodyParts = params.engrave.engraveFirst
+      ? [engraveGcode, gcode]
+      : [gcode, engraveGcode];
+
+    const combinedGcode = []
+      .concat(headerLines)
+      .concat(bodyParts.filter(Boolean))
+      .concat(footerLines)
+      .join('\n') + '\n';
+
+    // 9. Compress to KaryaCNC GX v1 binary & Parse moves/timing
+    const gxBytes = encodeGX(combinedGcode);
+    const parsed = parseGcodeToMoves(combinedGcode, {
+      accelXy: isLaser ? 1200 : 450,
+      accelZ: 200
+    });
+
+    const lineCount = combinedGcode.split('\n').length;
+
+    return {
+      gcode,
+      engraveGcode,
+      combinedGcode,
+      gxBytes,
+      moves: parsed.moves,
+      sourceOverlay,
+      markers,
+      stats: {
+        bbox: {
+          minX: minX - originX,
+          minY: minY - originY,
+          maxX: maxX - originX,
+          maxY: maxY - originY,
+          width: jobW,
+          height: jobH
+        },
+        cutMm: parsed.cutMm,
+        pocketMm: parsed.pocketMm,
+        engraveMm: parsed.engraveMm,
+        markMm: parsed.markMm,
+        drillMm: parsed.drillMm,
+        rapidMm: parsed.rapidMm,
+        totalTimeSec: parsed.totalTimeSec,
+        lineCount,
+        rawBytes: combinedGcode.length,
+        gxBytesLen: gxBytes.length,
+        pathCountsByOp,
+        tabCount: markers.tabs.length,
+        dogboneCount: markers.dogbones.length,
+        drillCount: markers.drills.length,
+        imageCount: rawImages.length
+      },
+      warnings,
+      params
+    };
+  }
+
+  // Orient closed contour for climb vs conventional milling
+  function orientLoop(pts, isInside, climb) {
+    const area = signedArea(pts);
+    // Conventional: outer = CCW (>0), inside = CW (<0). Climb flips both.
+    const wantCCW = climb ? isInside : !isInside;
+    if ((wantCCW && area < 0) || (!wantCCW && area > 0)) {
+      return pts.slice().reverse();
+    }
+    return pts.slice();
+  }
+
+  function formatDuration(sec) {
+    const s = Math.max(0, Math.round(sec || 0));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const rem = s % 60;
+    if (h > 0) return h + ':' + String(m).padStart(2, '0') + ':' + String(rem).padStart(2, '0');
+    return m + ':' + String(rem).padStart(2, '0');
+  }
+
+  return {
+    VERSION: '1.1.0',
+    DEFAULT_PARAMS,
+    MATERIAL_PRESETS,
+    normalizeParams,
+    resolveEngraveStepMm,
+    generate,
+    encodeGX,
+    decodeGX,
+    parseGcodeToMoves,
+    formatDuration
+  };
+});

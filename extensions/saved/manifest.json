@@ -1,0 +1,74 @@
+[
+  {
+    "id": "acp-bitmap-halftone",
+    "file": "extensions/saved/acp-bitmap-halftone.js",
+    "label": "ACP Halftone",
+    "tab": "tools",
+    "title": "Panel ACP Pola Halftone Bitmap",
+    "size": 17199
+  },
+  {
+    "id": "acp-leaf-voronoi",
+    "file": "extensions/saved/acp-leaf-voronoi.js",
+    "label": "Daun Voronoi",
+    "tab": "tools",
+    "title": "Parametric Voronoi Leaf ACP Panel",
+    "size": 19523
+  },
+  {
+    "id": "acp-voronoi-perf",
+    "file": "extensions/saved/acp-voronoi-perf.js",
+    "label": "ACP Voronoi",
+    "tab": "tools",
+    "title": "ACP Perforated Voronoi Pattern",
+    "size": 15220
+  },
+  {
+    "id": "bake-nomor",
+    "file": "extensions/saved/bake-nomor.js",
+    "label": "Bake Nomor",
+    "tab": "tools",
+    "title": "Bake objek & beri nomor",
+    "size": 6176
+  },
+  {
+    "id": "halftone-panel",
+    "file": "extensions/saved/halftone-panel.js",
+    "label": "Halftone",
+    "tab": "tools",
+    "title": "Parametric Halftone Perforation",
+    "size": 13375
+  },
+  {
+    "id": "mashrabiya",
+    "file": "extensions/saved/mashrabiya.js",
+    "label": "Mashrabiya",
+    "tab": "tools",
+    "title": "Parametric Islamic Mashrabiya (Star & Rosette Tessellation)",
+    "size": 28278
+  },
+  {
+    "id": "penrose-panel",
+    "file": "extensions/saved/penrose-panel.js",
+    "label": "Penrose",
+    "tab": "tools",
+    "title": "Parametric Penrose Tiling (Quasicrystal) Panel",
+    "size": 14141
+  },
+  {
+    "id": "perturbed-honeycomb",
+    "file": "extensions/saved/perturbed-honeycomb.js",
+    "label": "Honeycomb",
+    "tab": "tools",
+    "title": "Perturbed Honeycomb Panel",
+    "size": 13721
+  },
+  {
+    "id": "voronoi-panel",
+    "file": "extensions/saved/voronoi-panel.js",
+    "label": "Voronoi",
+    "tab": "tools",
+    "title": "Parametric Gradient Voronoi Panel",
+    "size": 14189
+  }
+]

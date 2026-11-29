@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en" data-doc-lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>AI Chat (SVG &amp; Extension Builder) | MiniSketch Help</title>
+<link rel="stylesheet" href="help.css">
+<script>try{var p=new URLSearchParams(location.search).get("lang"),l=(p==="en"||p==="id")?p:(localStorage.getItem("minisketch.help.lang")||"en");if(l!=="en"&&l!=="id")l="en";document.documentElement.dataset.docLang=l;document.documentElement.lang=l;}catch(e){}</script>
+</head>
+<body>
+<div class="help-shell">
+
+  <header class="help-header">
+    <div class="help-brand">
+      <div class="help-mark">M</div>
+      <div>
+        <div class="help-title">AI Chat (SVG &amp; Extension Builder)</div>
+        <div class="help-subtitle">Automated SVG vector designs, custom CNC Extensions, live Testing Panel, Vision-to-sketch, and session history</div>
+      </div>
+    </div>
+    <div class="help-spacer"></div>
+    <div class="help-search">
+      <span class="search-icon" aria-hidden="true">&#128269;</span>
+      <input id="help-search-input" type="text" placeholder="Search help topics…" autocomplete="off" spellcheck="false" aria-label="Search help topics">
+      <button class="clear-btn" id="help-search-clear" title="Clear search" aria-hidden="true">&#215;</button>
+    </div>
+    <div id="help-search-results" style="position:absolute;left:0;right:0;top:110%;background:var(--panel);border:1px solid var(--line);border-radius:0 0 var(--radius) var(--radius);box-shadow:0 8px 24px var(--shadow-modal);max-height:320px;overflow-y:auto;z-index:40;display:none;"></div>
+    <div id="help-search-empty" style="display:none;padding:10px 14px;font-size:12.5px;color:var(--muted);">No matching topics.</div>
+  </header>
+
+  <div class="help-body">
+    <nav class="help-nav">
+      <div class="help-nav-title">Topik</div>
+      <div class="help-nav-list">
+        <a href="index.html" class="help-nav-item">Beranda &amp; Quick Start<span class="nav-kbd">?</span></a>
+
+        <div class="help-nav-group">
+          <div class="nav-sub">Gambar &amp; Edit</div>
+          <a href="draw.html" class="help-nav-item nav-sub-item">Draw — Menggambar<span class="nav-kbd">Sh+B · E · R</span></a>
+          <a href="edit.html" class="help-nav-item nav-sub-item">Edit — Mengubah Objek<span class="nav-kbd">Ctrl+Z · Ctrl+G</span></a>
+          <a href="arrange.html" class="help-nav-item nav-sub-item">Arrange — Susun Objek<span class="nav-kbd">W · Insert</span></a>
+          <a href="constrain.html" class="help-nav-item nav-sub-item">Constrain — Batasan &amp; Dimensi<span class="nav-kbd">D · O · H/V</span></a>
+        </div>
+
+        <div class="help-nav-group">
+          <div class="nav-sub">Part &amp; Mesin</div>
+          <a href="tools.html" class="help-nav-item nav-sub-item">Tools — Generator Parametrik<span class="nav-kbd">13 Alat</span></a>
+          <a href="extensions.html" class="help-nav-item nav-sub-item">Extensions — Ekstensi &amp; Marketplace</a>
+          <a href="parts.html" class="help-nav-item nav-sub-item">Parts — Part &amp; Assembly<span class="nav-kbd">Alt+T</span></a>
+          <a href="karyacnc.html" class="help-nav-item nav-sub-item">KaryaCNC — Kirim ke Mesin<span class="nav-kbd">Alt+Q</span></a>
+        </div>
+
+        <div class="help-nav-group">
+          <div class="nav-sub">Berkas &amp; Data</div>
+          <a href="files.html" class="help-nav-item nav-sub-item">Berkas — Open / Import / Save / Export<span class="nav-kbd">Ctrl+O · Ctrl+I · Ctrl+S · Ctrl+E</span></a>
+          <a href="import.html" class="help-nav-item nav-sub-item">Import — SVG / PDF / CDR / DXF</a>
+          <a href="text.html" class="help-nav-item nav-sub-item">Teks &amp; Font<span class="nav-kbd">T</span></a>
+          <a href="trace.html" class="help-nav-item nav-sub-item">Image Trace — Jejak Gambar<span class="nav-kbd">Ctrl+V</span></a>
+          <a href="nesting.html" class="help-nav-item nav-sub-item">Nesting — Tata Letak Potongan</a>
+          <a href="layers.html" class="help-nav-item nav-sub-item">Layers &amp; Pick Filter<span class="nav-kbd">Alt+1/2/3</span></a>
+        </div>
+
+        <div class="help-nav-group">
+          <div class="nav-sub">Pengaturan &amp; Lainnya</div>
+          <a href="settings.html" class="help-nav-item nav-sub-item">Settings — Pengaturan</a>
+          <a href="solver.html" class="help-nav-item nav-sub-item">Solver — Mode Penyelesaian<span class="nav-kbd">F9</span></a>
+          <a href="shortcuts.html" class="help-nav-item nav-sub-item">Pintasan Keyboard Lengkap</a>
+          <a href="ai.html" class="help-nav-item nav-sub-item active">AI Chat (Bawa Kunci Sendiri)</a>
+        </div>
+      </div>
+    </nav>
+
+    <main class="help-content">
+      <div class="help-page">
+        <div data-lang="id">
+          <div class="breadcrumb"><a href="index.html">Beranda</a> <span class="sep">&#8250;</span> AI Chat (Mode SVG &amp; Extension)</div>
+
+          <h1>Panel AI Chat</h1>
+          <p class="help-lead">Panel <b>AI Chat</b> ada di bagian atas sidebar kanan dengan dua mode utama: <b>Mode: SVG</b> untuk membuat desain vektor siap potong/engrave, dan <b>Mode: Extension</b> untuk membangun alat generator CNC parametrik baru secara instan. Berjalan dengan konsep <i>bring-your-own-key</i> (BYOK) melalui bridge lokal — tidak ada kunci API yang disimpan di repositori.</p>
+
+          <div class="screenshot">
+            <img src="img/screenshots/panel-ai-extension.png" alt="Panel AI Chat terbaru dengan Mode Extension dan Panel Testing Extension permanen">
+            <figcaption>Panel AI Chat terbaru: tab <b>Chat / History</b>, pemilih <b>Model</b> + tombol <b>🔄</b> + <b>Reasoning level</b> (<code>Normal</code>), pemilih <b>Mode: SVG / Extension</b> + <b>New Session</b>, tombol <b>Fork</b> di bawah prompt pertama, <b>Panel Testing Extension permanen</b> tepat di atas kotak prompt (<code>Test Run</code>, <code>Install</code>, <code>Edit…</code>, <code>Publish…</code>, <code>Download .js</code>, <code>Copy</code>, <code>View source</code>), serta lampiran gambar (<b>🖼</b>) dan <b>Send</b>.</figcaption>
+          </div>
+
+          <h2>1. Mengaktifkan AI Chat</h2>
+          <ol>
+            <li>Jalankan server MiniSketch: <code>node server/serve.js</code> lalu buka <code>http://127.0.0.1:8090</code>.</li>
+            <li>Buka <b>Tool ▸ Settings ▸ AI chat</b> dan atur:
+              <ul>
+                <li><b>AI bridge URL</b> — kosongkan jika diakses lewat server MiniSketch sendiri, atau isi mis. <code>http://127.0.0.1:8090</code>.</li>
+                <li><b>Google Gemini</b> — centang bila memakai kunci Google Gemini API (Base URL otomatis mengarah ke endpoint resmi Gemini); matikan jika memakai endpoint OpenAI-compatible kustom (DeepSeek, z.ai, Ollama, dll.) di kolom <b>AI API base URL</b>.</li>
+                <li><b>AI API key</b> — kunci API Anda sendiri (klik tombol uji koneksi di Settings untuk memeriksa).</li>
+                <li><b>AI reasoning level</b> — pilih <code>Off</code> (tercepat/hemat), <code>Low</code>, atau <code>Normal</code> (paling teliti). Dapat diganti cepat langsung dari dropdown di panel AI Chat.</li>
+                <li><b>AI agent rounds</b> — batas maksimum putaran agen per permintaan (default <code>4×</code>).</li>
+              </ul>
+            </li>
+            <li>Klik <b>Apply</b> di Settings.</li>
+            <li>Di panel <b>AI Chat</b>, pilih model lewat dropdown model (klik <b>🔄</b> bila daftar belum muncul), pilih mode output (<b>Mode: SVG</b> atau <b>Mode: Extension</b> — pilihan ini <b>otomatis tersimpan</b> di browser walau browser ditutup), ketik perintah, lalu klik <b>Send</b>. Saat respons berjalan, tombol berubah menjadi <b>■ Stop</b> untuk membatalkan kapan saja.</li>
+          </ol>
+
+          <div class="callout warn"><b>Keamanan:</b> kunci API Anda dikirim hanya saat request ke bridge dan tidak pernah disimpan permanen di server maupun repositori. CORS bridge memakai allowlist (file lokal, localhost, LAN) agar situs eksternal tidak bisa mengakses bridge lokal Anda.</div>
+
+          <h2>2. Dua Mode Output AI Chat</h2>
+          <p>Gunakan dropdown <b>Mode</b> tepat di bawah pemilih model untuk berpindah antara dua alur kerja berikut. Pilihan mode tersimpan otomatis di <code>localStorage</code> sehingga tetap sama saat browser dibuka ulang.</p>
+
+          <h3 id="mode-svg">A. Mode: SVG (Desain Vektor ke Kanvas)</h3>
+          <p>Cocok untuk membuat gambar, ornamen, papan nama, pola kotak, stensil, atau komponen 2D berukuran milimeter nyata.</p>
+          <ul>
+            <li>AI menghasilkan kode <code>&lt;svg&gt;</code> dengan koordinat milimeter (1:1 terhadap kanvas) dan kode warna operasi CNC resmi: <b>Hitam</b> (<code>#000000</code> Cut), <b>Biru</b> (<code>#0000ff</code> Engrave), <b>Merah</b> (<code>#ff0000</code> Mark/Drill/Gores), <b>Cyan</b> (<code>#00ffff</code> V-Carve), <b>Ungu</b> (<code>#800080</code> Pocket), dan <b>Hijau</b> (<code>#00ff00</code> Construction).</li>
+            <li>Di bawah balasan AI langsung tampil <b>pratinjau visual SVG</b> (klik gambar untuk memperbesar) bersama dua tombol:
+              <ul>
+                <li><b>Insert to workspace</b> — mengimpor SVG langsung ke kanvas dalam satu langkah Undo (<kbd>Ctrl+Z</kbd>), ditempatkan rapi di sisi <b>kanan atas konten yang sudah ada (+20 mm)</b> agar tidak menumpuk gambar lama. Teks SVG otomatis menjadi objek Teks yang masih bisa diedit.</li>
+                <li><b>Copy SVG</b> — menyalin kode mentah <code>&lt;svg&gt;</code> ke clipboard.</li>
+              </ul>
+            </li>
+          </ul>
+
+          <h3 id="mode-extension">B. Mode: Extension (AI Extension Builder &amp; Panel Testing)</h3>
+          <p>Cocok saat Anda ingin membuat <b>alat/generator parametrik baru</b> yang bisa dipakai berulang kali (seperti pembuat gantungan kunci, coaster berpola, rak custom, atau pembungkus objek terpilih) — maupun saat ingin menempelkan (paste) kode sumber ekstensi dari luar untuk langsung diuji dan dipasang di satu tempat.</p>
+          <ul>
+            <li>AI menghasilkan satu skrip JavaScript tervalidasi untuk <code>window.MiniSketchTools.register({...})</code> lengkap dengan dialog input parameter, ikon SVG, serta dukungan grup parametrik dan Undo.</li>
+            <li>Di dalam satu sesi chat, hanya ada <b>satu Panel Testing Extension permanen</b> yang terpasang tetap <b>tepat di atas kotak teks prompt</b> (tidak ikut ter-scroll saat Anda membaca percakapan panjang). Panel ini selalu menampilkan ekstensi terbaru hasil generasi AI pada sesi tersebut, sedangkan balasan chat lama diberi penanda singkat agar riwayat tetap rapi.</li>
+          </ul>
+
+          <table class="kb">
+            <thead>
+              <tr><th style="width:24%">Bagian Panel Testing</th><th>Kegunaan</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><b>Status Validasi</b></td><td>Menampilkan apakah sintaks JS, kontrak API, keamanan ikon SVG, dan ID elemen dialog sudah valid (hijau <i>Ready</i> atau merah <i>Invalid</i>).</td></tr>
+              <tr><td><b>Test Run</b></td><td>Memuat ekstensi <b>sementara</b> (belum disimpan permanen) dan langsung membuka dialog parameternya agar Anda bisa langsung menguji hasil potongannya di kanvas.</td></tr>
+              <tr><td><b>Install</b></td><td>Menyimpan ekstensi secara permanen ke browser dan menambahkan tombolnya ke <a href="extensions.html">Panel Extensions</a> di sidebar kanan.</td></tr>
+              <tr><td><b>Edit with AI</b></td><td>Memulai sesi AI Chat baru dengan kode ekstensi tersemat sehingga Anda bisa meminta perubahan atau memodifikasi kode secara langsung di chat.</td></tr>
+              <tr><td><b>Publish…</b></td><td>Membuka tab <b>Publish</b> untuk mengunggah ekstensi ke MiniSketch Server atau GitHub Marketplace.</td></tr>
+              <tr><td><b>Load URL… / Copy</b></td><td>Mengunduh kode sumber ekstensi <code>.js</code> langsung dari URL ke editor di bawah (mendukung tautan GitHub/jsDelivr), atau menyalin kode ke clipboard.</td></tr>
+              <tr><td><b>Minta AI Perbaiki</b></td><td>Muncul otomatis bila kode gagal validasi; satu klik langsung mengirim daftar error ke AI untuk diperbaiki. (Jika error muncul saat <i>Test Run</i> di kanvas, tombol <b>Fix with AI</b> juga otomatis muncul di dialog alat tersebut.)</td></tr>
+              <tr><td><b>▸ View source</b></td><td>Lipatan pratinjau kode lengkap dengan pewarnaan sintaks (<i>syntax highlighting</i>) untuk memeriksa detail implementasi tanpa keluar dari chat.</td></tr>
+            </tbody>
+          </table>
+
+          <h2>3. Riwayat Sesi, Fork &amp; Vision-to-Sketch</h2>
+          <ul>
+            <li><b>Tab Chat &amp; History:</b> sesi berjalan tersimpan otomatis di browser (IndexedDB, termasuk gambar lampiran). Klik <b>New Session</b> untuk memulai percakapan baru sambil memindahkan sesi saat ini ke tab <b>History</b> agar bisa dibuka kembali atau dihapus kapan saja.</li>
+            <li><b>Tombol Fork:</b> muncul tepat di bawah pesan pertama Anda. Klik <b>Fork</b> untuk menyalin prompt pertama (teks beserta gambar terlampir) ke sesi baru — sangat berguna setelah mengganti model AI agar Anda bisa membandingkan hasil antar-model.</li>
+            <li><b>Vision-to-sketch (Lampirkan Gambar):</b> klik ikon <b>🖼</b>, seret file gambar ke kotak input chat, atau tempel tangkapan layar (<kbd>Ctrl+V</kbd> saat kursor berada di dalam kotak ketik chat) untuk meminta AI meniru atau merancang sketsa/ekstensi berdasarkan referensi gambar. (Paste gambar saat kursor di luar panel chat tetap membuka Image Trace kanvas seperti biasa.)</li>
+          </ul>
+
+          <h2>4. Mode Offline &amp; Contoh Perintah</h2>
+          <p>Jika tidak ada bridge server atau koneksi API, tab chat tetap berjalan dalam <b>mode offline</b> dengan parser perintah sederhana Bahasa Indonesia / Inggris tanpa LLM:</p>
+          <ul>
+            <li><b>Perintah offline:</b> <code>kotak 100x60 di 0,0</code>, <code>lingkaran d50</code>, <code>pindah 10,0</code>, <code>hapus</code>.</li>
+            <li><b>Contoh Mode: SVG:</b> <i>"buatkan gantungan nama ukuran 80x30mm sudut membulat dengan lubang diameter 4mm di kiri dan teks KOPI biru engrave di tengah"</i>.</li>
+            <li><b>Contoh Mode: Extension:</b> <i>"buatkan tools untuk menjadikan objek terpilih gantungan kunci, parameter diameter lubang dan offset luar, objek asli jadi biru engrave dan base luar hitam cut"</i>.</li>
+          </ul>
+
+          <div class="callout info"><b>Geometri kanvas aman:</b> di Mode: SVG maupun Mode: Extension, desain pada kanvas tidak berubah sebelum Anda mengklik <b>Insert to workspace</b>, <b>Test Run</b>, atau tombol <b>Create</b> pada dialog alat.</div>
+
+          <div class="help-footer">
+            <span>AI Chat (Mode SVG &amp; Extension Builder)</span>
+            <span>Sebelumnya: <a href="shortcuts.html">Pintasan Keyboard Lengkap</a> &nbsp;•&nbsp; Lihat juga: <a href="extensions.html">Panel Extensions &amp; Marketplace</a></span>
+          </div>
+        </div>
+
+        <div data-lang="en">
+          <div class="breadcrumb"><a href="index.html">Home</a> <span class="sep">&#8250;</span> AI Chat (SVG &amp; Extension Builder)</div>
+
+          <h1>AI Chat Panel</h1>
+          <p class="help-lead">The <b>AI Chat</b> panel sits at the top of the right sidebar with two output modes: <b>Mode: SVG</b> to generate cut/engrave-ready vector artwork, and <b>Mode: Extension</b> to build reusable parametric CNC generator tools on demand. It works <i>bring-your-own-key</i> (BYOK) via the local bridge — no API keys are stored in the repository.</p>
+
+          <div class="screenshot">
+            <img src="img/screenshots/panel-ai-extension.png" alt="AI Chat panel showing Mode: Extension and permanent Extension Testing panel">
+            <figcaption>Latest AI Chat panel: <b>Chat / History</b> tabs, <b>Model</b> selector + <b>🔄</b> refresh + <b>Reasoning level</b> (<code>Normal</code>), <b>Mode: SVG / Extension</b> selector + <b>New Session</b>, <b>Fork</b> button below the first prompt, pinned <b>Extension Testing Panel</b> right above the prompt box (<code>Test Run</code>, <code>Install</code>, <code>Edit…</code>, <code>Publish…</code>, <code>Download .js</code>, <code>Copy</code>, <code>View source</code>), image attachment (<b>🖼</b>), and <b>Send</b>.</figcaption>
+          </div>
+
+          <h2>1. Enabling AI Chat</h2>
+          <ol>
+            <li>Start the MiniSketch server: <code>node server/serve.js</code> and open <code>http://127.0.0.1:8090</code>.</li>
+            <li>Open <b>Tool ▸ Settings ▸ AI chat</b> and configure:
+              <ul>
+                <li><b>AI bridge URL</b> — leave blank when served by MiniSketch itself, or set e.g. <code>http://127.0.0.1:8090</code>.</li>
+                <li><b>Google Gemini</b> — check if using a Google Gemini API key (automatically targets the official Gemini endpoint); uncheck to enter any OpenAI-compatible base URL (DeepSeek, z.ai, Ollama, etc.) in <b>AI API base URL</b>.</li>
+                <li><b>AI API key</b> — your own API key (use the connection test button in Settings to verify).</li>
+                <li><b>AI reasoning level</b> — choose <code>Off</code> (fastest/cheapest), <code>Low</code>, or <code>Normal</code> (deepest) for thinking-capable models; also switchable directly in the AI Chat panel.</li>
+                <li><b>AI agent rounds</b> — maximum agent loop turns per request (default <code>4×</code>).</li>
+              </ul>
+            </li>
+            <li>Click <b>Apply</b> in Settings.</li>
+            <li>In the <b>AI Chat</b> panel, pick a model (click <b>🔄</b> if the list hasn't loaded yet), choose <b>Mode: SVG</b> or <b>Mode: Extension</b> (automatically persisted across browser restarts), type your request, and click <b>Send</b>. While streaming, Send turns into <b>■ Stop</b> to abort anytime.</li>
+          </ol>
+
+          <div class="callout warn"><b>Security:</b> your API key is sent only with requests to the bridge and is never stored on disk by the server. The bridge enforces a CORS allowlist (local files, localhost, LAN) so external sites cannot call your local bridge.</div>
+
+          <h2>2. Two AI Chat Output Modes</h2>
+          <p>Use the <b>Mode</b> dropdown directly beneath the model picker to switch workflows. Your chosen mode is stored in <code>localStorage</code> so it persists across restarts.</p>
+
+          <h3 data-anchor="mode-svg">A. Mode: SVG (Vector Designs to Canvas)</h3>
+          <p>Ideal for signs, ornaments, nameplates, decorative patterns, stencils, or 2D parts dimensioned in real millimeters.</p>
+          <ul>
+            <li>AI outputs <code>&lt;svg&gt;</code> coordinates at 1:1 millimeter scale with official CNC operation stroke colors: <b>Black</b> (<code>#000000</code> Cut), <b>Blue</b> (<code>#0000ff</code> Engrave), <b>Red</b> (<code>#ff0000</code> Mark/Drill/Score), <b>Cyan</b> (<code>#00ffff</code> V-Carve), <b>Purple</b> (<code>#800080</code> Pocket), and <b>Green</b> (<code>#00ff00</code> Construction).</li>
+            <li>Below the reply, a live <b>SVG visual preview</b> renders automatically (click to zoom) with two action buttons:
+              <ul>
+                <li><b>Insert to workspace</b> — imports the SVG into the canvas as a single Undo step (<kbd>Ctrl+Z</kbd>), cleanly placed to the <b>top-right (+20 mm)</b> of existing geometry so it never overlaps prior work. SVG text converts into editable Text objects.</li>
+                <li><b>Copy SVG</b> — copies raw <code>&lt;svg&gt;</code> markup to the clipboard.</li>
+              </ul>
+            </li>
+          </ul>
+
+          <h3 data-anchor="mode-extension">B. Mode: Extension (AI Extension Builder &amp; Testing Panel)</h3>
+          <p>Ideal when you want a <b>reusable parametric tool/generator</b> (such as a keychain maker, patterned coaster generator, custom rack, or selection wrapper) — or when pasting external extension source code to test, refine, and install in one place.</p>
+          <ul>
+            <li>AI generates a validated JavaScript module for <code>window.MiniSketchTools.register({...})</code> complete with a parameter dialog, SVG icon, parametric group metadata, and single-step Undo.</li>
+            <li>Each chat session displays <b>one pinned Extension Testing Panel</b> anchored right above the prompt box so it never scrolls out of sight. It always reflects the latest extension generated in the session, while earlier turns display a compact badge to keep chat history clean.</li>
+          </ul>
+
+          <table class="kb">
+            <thead>
+              <tr><th style="width:24%">Testing Panel Element</th><th>Purpose</th></tr>
+            </thead>
+            <tbody>
+              <tr><td><b>Validation Status</b></td><td>Shows whether JS syntax, API contracts, safe SVG icon rules, and dialog element IDs passed validation (green <i>Ready</i> or red <i>Invalid</i>).</td></tr>
+              <tr><td><b>Test Run</b></td><td>Loads the extension <b>temporarily</b> (not saved permanently) and opens its parameter dialog immediately so you can test cuts on the canvas.</td></tr>
+              <tr><td><b>Install</b></td><td>Saves the extension permanently to your browser and adds its button to the <a href="extensions.html">Extensions Panel</a> in the right sidebar.</td></tr>
+              <tr><td><b>Edit with AI</b></td><td>Starts a fresh AI Chat session with the extension code embedded so you can inspect or request modifications directly in chat.</td></tr>
+              <tr><td><b>Publish…</b></td><td>Opens the <b>Publish</b> tab to upload the extension to a MiniSketch Server or GitHub Marketplace catalog.</td></tr>
+              <tr><td><b>Load URL… / Copy</b></td><td>Downloads an extension <code>.js</code> script directly from a URL into the source editor below (supports GitHub/jsDelivr links), or copies the code to the clipboard.</td></tr>
+              <tr><td><b>Fix with AI</b></td><td>Appears automatically if validation fails (<i>Fix with AI</i>); one click sends the exact errors back to AI for repair. If a runtime error happens during <i>Test Run</i>, a <b>Fix with AI</b> button also appears right inside the tool dialog.</td></tr>
+              <tr><td><b>▸ View source</b></td><td>Collapsible syntax-highlighted source preview to inspect implementation details without leaving chat.</td></tr>
+            </tbody>
+          </table>
+
+          <h2>3. Session History, Fork &amp; Vision-to-Sketch</h2>
+          <ul>
+            <li><b>Chat &amp; History Tabs:</b> active sessions autosave locally in IndexedDB (including image attachments). Click <b>New Session</b> to start fresh while archiving the current thread to the <b>History</b> tab where you can reopen or delete it anytime.</li>
+            <li><b>Fork Button:</b> appears right under your first message. Click <b>Fork</b> to copy that first prompt (text + images) into a brand-new session — handy after switching models to compare results side by side.</li>
+            <li><b>Vision-to-sketch (Attach Image):</b> click the <b>🖼</b> icon, drag an image into the chat input, or paste a screenshot (<kbd>Ctrl+V</kbd> while focused inside the chat box) to ask AI to recreate or build a tool from a reference photo. (Pasting images while outside the chat box still opens Canvas Image Trace.)</li>
+          </ul>
+
+          <h2>4. Offline Mode &amp; Example Prompts</h2>
+          <p>Without a bridge server or API key, the chat tab falls back to an <b>offline command parser</b> supporting simple English / Indonesian commands without an LLM:</p>
+          <ul>
+            <li><b>Offline commands:</b> <code>box 100x60 at 0,0</code>, <code>circle d50</code>, <code>move 10,0</code>, <code>delete</code>.</li>
+            <li><b>Mode: SVG example:</b> <i>"create an 80x30mm rounded nameplate with a 4mm hole on the left and centered KOPI text in blue engrave"</i>.</li>
+            <li><b>Mode: Extension example:</b> <i>"build a keychain wrapper tool with hole diameter and outer offset parameters; convert selected objects to blue engrave and make the outer base black cut"</i>.</li>
+          </ul>
+
+          <div class="callout info"><b>Canvas stays safe:</b> in both Mode: SVG and Mode: Extension, canvas geometry is untouched until you explicitly click <b>Insert to workspace</b>, <b>Test Run</b>, or the tool dialog's <b>Create</b> button.</div>
+
+          <div class="help-footer">
+            <span>AI Chat (SVG &amp; Extension Builder)</span>
+            <span>Previous: <a href="shortcuts.html">Complete Keyboard Shortcuts</a> &nbsp;•&nbsp; See also: <a href="extensions.html">Extensions Panel &amp; Marketplace</a></span>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+</div>
+<script src="search-data.js"></script>
+<script src="help.js"></script>
+</body>
+</html>

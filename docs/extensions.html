@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en" data-doc-lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Extensions — Panel &amp; Marketplace | MiniSketch Help</title>
+<link rel="stylesheet" href="help.css">
+<script>try{var p=new URLSearchParams(location.search).get("lang"),l=(p==="en"||p==="id")?p:(localStorage.getItem("minisketch.help.lang")||"en");if(l!=="en"&&l!=="id")l="en";document.documentElement.dataset.docLang=l;document.documentElement.lang=l;}catch(e){}</script>
+</head>
+<body>
+<div class="help-shell">
+
+  <header class="help-header">
+    <div class="help-brand">
+      <div class="help-mark">M</div>
+      <div>
+        <div class="help-title">Extensions — Panel &amp; Marketplace</div>
+        <div class="help-subtitle">Manage built-in &amp; custom generators, install from Marketplace, test/install external code in AI Chat Extension mode, and publish</div>
+      </div>
+    </div>
+    <div class="help-spacer"></div>
+    <div class="help-search">
+      <span class="search-icon" aria-hidden="true">&#128269;</span>
+      <input id="help-search-input" type="text" placeholder="Search help topics…" autocomplete="off" spellcheck="false" aria-label="Search help topics">
+      <button class="clear-btn" id="help-search-clear" title="Clear search" aria-hidden="true">&#215;</button>
+    </div>
+    <div id="help-search-results" style="position:absolute;left:0;right:0;top:110%;background:var(--panel);border:1px solid var(--line);border-radius:0 0 var(--radius) var(--radius);box-shadow:0 8px 24px var(--shadow-modal);max-height:320px;overflow-y:auto;z-index:40;display:none;"></div>
+    <div id="help-search-empty" style="display:none;padding:10px 14px;font-size:12.5px;color:var(--muted);">No matching topics.</div>
+  </header>
+
+  <div class="help-body">
+    <nav class="help-nav">
+      <div class="help-nav-title">Topik</div>
+      <div class="help-nav-list">
+        <a href="index.html" class="help-nav-item">Beranda &amp; Quick Start<span class="nav-kbd">?</span></a>
+
+        <div class="help-nav-group">
+          <div class="nav-sub">Gambar &amp; Edit</div>
+          <a href="draw.html" class="help-nav-item nav-sub-item">Draw — Menggambar<span class="nav-kbd">Sh+B · E · R</span></a>
+          <a href="edit.html" class="help-nav-item nav-sub-item">Edit — Mengubah Objek<span class="nav-kbd">Ctrl+Z · Ctrl+G</span></a>
+          <a href="arrange.html" class="help-nav-item nav-sub-item">Arrange — Susun Objek<span class="nav-kbd">W · Insert</span></a>
+          <a href="constrain.html" class="help-nav-item nav-sub-item">Constrain — Batasan &amp; Dimensi<span class="nav-kbd">D · O · H/V</span></a>
+        </div>
+
+        <div class="help-nav-group">
+          <div class="nav-sub">Part &amp; Mesin</div>
+          <a href="tools.html" class="help-nav-item nav-sub-item">Tools — Generator Parametrik<span class="nav-kbd">13 Alat</span></a>
+          <a href="extensions.html" class="help-nav-item nav-sub-item active">Extensions — Ekstensi &amp; Marketplace</a>
+          <a href="parts.html" class="help-nav-item nav-sub-item">Parts — Part &amp; Assembly<span class="nav-kbd">Alt+T</span></a>
+          <a href="karyacnc.html" class="help-nav-item nav-sub-item">KaryaCNC — Kirim ke Mesin<span class="nav-kbd">Alt+Q</span></a>
+        </div>
+
+        <div class="help-nav-group">
+          <div class="nav-sub">Berkas &amp; Data</div>
+          <a href="files.html" class="help-nav-item nav-sub-item">Berkas — Open / Import / Save / Export<span class="nav-kbd">Ctrl+O · Ctrl+I · Ctrl+S · Ctrl+E</span></a>
+          <a href="import.html" class="help-nav-item nav-sub-item">Import — SVG / PDF / CDR / DXF</a>
+          <a href="text.html" class="help-nav-item nav-sub-item">Teks &amp; Font<span class="nav-kbd">T</span></a>
+          <a href="trace.html" class="help-nav-item nav-sub-item">Image Trace — Jejak Gambar<span class="nav-kbd">Ctrl+V</span></a>
+          <a href="nesting.html" class="help-nav-item nav-sub-item">Nesting — Tata Letak Potongan</a>
+          <a href="layers.html" class="help-nav-item nav-sub-item">Layers &amp; Pick Filter<span class="nav-kbd">Alt+1/2/3</span></a>
+        </div>
+
+        <div class="help-nav-group">
+          <div class="nav-sub">Pengaturan &amp; Lainnya</div>
+          <a href="settings.html" class="help-nav-item nav-sub-item">Settings — Pengaturan</a>
+          <a href="solver.html" class="help-nav-item nav-sub-item">Solver — Mode Penyelesaian<span class="nav-kbd">F9</span></a>
+          <a href="shortcuts.html" class="help-nav-item nav-sub-item">Pintasan Keyboard Lengkap</a>
+          <a href="ai.html" class="help-nav-item nav-sub-item">AI Chat (Bawa Kunci Sendiri)</a>
+        </div>
+      </div>
+    </nav>
+
+    <main class="help-content">
+      <div class="help-page">
+        <div data-lang="id">
+          <div class="breadcrumb"><a href="index.html">Beranda</a> <span class="sep">&#8250;</span> Extensions — Panel Ekstensi &amp; Marketplace</div>
+
+          <h1>Panel Extensions &amp; Marketplace</h1>
+          <p class="help-lead">Panel <b>Extensions</b> terletak di bagian bawah sidebar kanan (menggantikan nama panel <i>Tools</i> sebelumnya). Di sini tersusun seluruh alat generator bawaan maupun ekstensi tambahan dari <a href="ai.html#mode-extension">AI Chat Mode: Extension</a> maupun paket dari Marketplace.</p>
+
+          <h2>1. Panel Extensions di Sidebar Kanan</h2>
+          <ul>
+            <li><b>Daftar tombol alat aktif:</b> menampilkan semua generator yang sedang <i>Enabled</i> (bawaan <a href="tools.html">13 generator parametrik</a> + ekstensi tambahan) lengkap dengan ikon vektor, label, dan nomor versi (mis. <code>v1.0.0</code>). Angka di header panel (<code>Extensions N</code>) menunjukkan jumlah ekstensi yang sedang aktif.</li>
+            <li><b>Tombol <code>Check Updates</code>:</b> memeriksa apakah ada versi lebih baru untuk ekstensi yang dipasang dari Marketplace atau URL sumber tersimpan. Jika ada pembaruan, label berubah menjadi <code>Updates (N)</code> berwarna biru agar bisa diperbarui satu klik.</li>
+            <li><b>Tombol <code>Marketplace…</code>:</b> membuka jendela <b>Extension Manager &amp; Marketplace</b> (juga bisa dibuka lewat menu <b>Tool ▸ Extensions &amp; Marketplace…</b>).</li>
+          </ul>
+          <div class="callout info"><b>Catatan lokasi Array:</b> tombol <b>Array</b> yang dulu berada di panel bawah sidebar kini dipindahkan ke ribbon atas pada tab <b>Arrange</b> agar panel Extensions fokus menampung generator parametrik dan ekstensi.</div>
+
+          <h2>2. Jendela Extension Manager (3 Tab)</h2>
+          <p>Klik <b>Marketplace…</b> atau <b>Tool ▸ Extensions &amp; Marketplace…</b> untuk membuka dialog pengelola dengan tiga tab:</p>
+
+          <div class="screenshot">
+            <img src="img/screenshots/dialog-extensions.png" alt="Dialog Extensions &amp; Marketplace">
+            <figcaption>Dialog <b>Extensions &amp; Marketplace</b> (tab Installed, Marketplace, Publish) dengan pencarian, tombol Check Updates, Auto-update, sakelar Enabled, Edit with AI, dan Open.</figcaption>
+          </div>
+
+          <table class="kb">
+            <thead>
+              <tr><th style="width:20%">Tab</th><th>Fungsi &amp; Tombol Utama</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><b>Installed</b></td>
+                <td>
+                  Daftar semua alat yang terdaftar (bawaan maupun tambahan) dengan kolom pencarian dan label asal sumber (<code>Built-in</code>, <code>AI Builder</code>, <code>Marketplace</code>, <code>URL</code>, <code>Local</code>, <code>Preview</code>).<br>
+                  • Sakelar <b>Enabled / Disabled</b>: menyembunyikan atau memunculkan tombol alat di panel Extensions tanpa menghapusnya.<br>
+                  • <b>Open</b>: langsung membuka dialog parameter alat.<br>
+                  • <b>Edit with AI</b>, <b>Publish</b>, <b>Export .js</b>, <b>Uninstall</b>: tersedia untuk semua ekstensi non-bawaan.<br>
+                  • <b>Check Updates</b>, <b>Update All</b>, &amp; centang <b>Auto-update</b>: mengecek dan memasang versi baru otomatis saat aplikasi dibuka.
+                </td>
+              </tr>
+              <tr>
+                <td><b>Marketplace</b></td>
+                <td>
+                  Menelusuri katalog ekstensi komunitas. Secara bawaan membaca dari server lokal (<code>api/marketplace/catalog</code> atau <code>marketplace/catalog.json</code>), namun kolom URL di atas bisa diisi tautan <code>catalog.json</code> dari repositori GitHub atau jsDelivr CDN mana saja.<br>
+                  • Filter berdasarkan <b>kata kunci</b> atau <b>kategori</b>.<br>
+                  • <b>Test Run</b>: memuat ekstensi secara sementara (tidak disimpan permanen) dan langsung membuka dialognya untuk dicoba di kanvas.<br>
+                  • <b>Install / Update</b>: memasang ekstensi secara permanen ke browser dan menyimpan URL sumbernya agar bisa diperbarui nanti.
+                </td>
+              </tr>
+              <tr>
+                <td><b>Publish</b></td>
+                <td>
+                  Menerbitkan ekstensi agar bisa dibagikan ke pengguna lain:<br>
+                  • Isi metadata (<b>Extension ID</b>, <b>Display Name</b>, <b>Version</b>, <b>Author</b>, <b>Category</b>, <b>Description</b>) atau klik <b>Auto-fill metadata from code</b>.<br>
+                  • Target <b>Cloud Community (Google Account)</b>: masuk dengan akun Google lalu terbitkan langsung ke katalog komunitas Cloud (dengan opsi timpa bila Anda sudah menerbitkan ID yang sama).<br>
+                  • Target <b>MiniSketch Server (Port 8090 / Hosted)</b>: unggah langsung ke katalog server lokal/hosted (opsional isi <i>Publish Key</i> bila server mengaktifkannya).<br>
+                  • Target <b>GitHub Static Repo (Free CDN)</b>: push langsung ke repositori GitHub dengan Personal Access Token (<code>contents:write</code>, hanya disimpan di browser), atau klik <b>Download .js</b> + <b>Copy catalog.json entry</b> untuk commit manual.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          <h2>3. Membuat, Memasang Kode Eksternal, &amp; Perbaikan Otomatis di AI Chat</h2>
+          <p>Untuk membuat alat CNC custom baru maupun menguji dan memasang kode ekstensi <code>.js</code> dari luar, gunakan <a href="ai.html#mode-extension">AI Chat — Mode: Extension</a>. Alurnya:</p>
+          <ol>
+            <li>Pilih <b>Mode: Extension</b> di panel AI Chat, lalu jelaskan alat parametrik yang diinginkan <i>atau</i> langsung tempel (paste) kode sumber ekstensi dari luar di kotak chat.</li>
+            <li>Kode ekstensi otomatis divalidasi dan muncul di <b>Panel Testing Extension</b> tepat di atas kotak prompt chat.</li>
+            <li>Klik <b>Test Run</b> untuk mencoba dialog alat di kanvas tanpa mengotori daftar ekstensi permanen, atau minta AI memodifikasinya lewat percakapan chat.</li>
+            <li>Jika kode gagal validasi, klik <b>Minta AI Perbaiki</b>; dan jika error muncul saat alat dijalankan dengan seleksi di kanvas, tombol <b>Fix with AI</b> otomatis muncul di dialog alat untuk mengirim error beserta kodenya kembali ke AI agar diperbaiki.</li>
+            <li>Jika sudah puas dengan hasilnya, klik <b>Install</b> langsung dari panel tersebut agar alat tersimpan permanen di panel <b>Extensions</b>.</li>
+          </ol>
+
+          <div class="callout tip"><b>Aman saat uji coba:</b> ekstensi yang dibuka lewat <b>Test Run</b> hanya dimuat sementara di sesi aktif hingga Anda menekan <b>Install</b>. Semua geometri yang dibuat ekstensi masuk ke kanvas dalam satu langkah Undo (<kbd>Ctrl+Z</kbd>) dan dapat diklik ganda nanti untuk mengedit ulang parameternya jika dibungkus dengan metadata generator.</div>
+
+          <div class="help-footer">
+            <span>Extensions — Panel Ekstensi &amp; Marketplace</span>
+            <span>Sebelumnya: <a href="tools.html">Tools — Generator Parametrik</a> &nbsp;•&nbsp; Selanjutnya: <a href="parts.html">Parts — Part &amp; Assembly</a></span>
+          </div>
+        </div>
+
+        <div data-lang="en">
+          <div class="breadcrumb"><a href="index.html">Home</a> <span class="sep">&#8250;</span> Extensions — Panel &amp; Marketplace</div>
+
+          <h1>Extensions Panel &amp; Marketplace</h1>
+          <p class="help-lead">The <b>Extensions</b> panel lives at the bottom of the right sidebar (replacing the old <i>Tools</i> panel). It holds all built-in parametric generators alongside your own tools from <a href="ai.html#mode-extension">AI Chat Mode: Extension</a> and Marketplace packages.</p>
+
+          <h2>1. Right-Sidebar Extensions Panel</h2>
+          <ul>
+            <li><b>Active tool grid:</b> displays every currently <i>Enabled</i> generator (the <a href="tools.html">13 built-in parametric tools</a> plus custom extensions) with vector icon, label, and semantic version (e.g. <code>v1.0.0</code>). The badge in the panel header (<code>Extensions N</code>) shows how many tools are active.</li>
+            <li><b><code>Check Updates</code> button:</b> checks for newer versions of extensions installed from a Marketplace catalog or saved source URL. When updates exist, the label turns blue (<code>Updates (N)</code>) for one-click upgrading.</li>
+            <li><b><code>Marketplace…</code> button:</b> opens the <b>Extension Manager &amp; Marketplace</b> dialog (also reachable from <b>Tool ▸ Extensions &amp; Marketplace…</b>).</li>
+          </ul>
+          <div class="callout info"><b>Array button note:</b> the <b>Array</b> tool moved from the bottom sidebar panel to the top <b>Arrange</b> ribbon tab so the Extensions panel stays dedicated to parametric generators and extensions.</div>
+
+          <h2>2. Extension Manager Window (3 Tabs)</h2>
+          <p>Click <b>Marketplace…</b> or <b>Tool ▸ Extensions &amp; Marketplace…</b> to open the three-tab manager:</p>
+
+          <div class="screenshot">
+            <img src="img/screenshots/dialog-extensions.png" alt="Extensions &amp; Marketplace dialog">
+            <figcaption><b>Extensions &amp; Marketplace</b> dialog (Installed, Marketplace, Publish tabs) with search, Check Updates, Auto-update, Enabled toggles, Edit with AI, and Open buttons.</figcaption>
+          </div>
+
+          <table class="kb">
+            <thead>
+              <tr><th style="width:20%">Tab</th><th>Purpose &amp; Key Actions</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><b>Installed</b></td>
+                <td>
+                  Lists all registered tools (built-in and custom) with search filtering and source badges (<code>Built-in</code>, <code>AI Builder</code>, <code>Marketplace</code>, <code>URL</code>, <code>Local</code>, <code>Preview</code>).<br>
+                  • <b>Enabled / Disabled</b> toggle: hide or show a tool button in the Extensions panel without uninstalling it.<br>
+                  • <b>Open</b>: launch the tool's parameter dialog.<br>
+                  • <b>Edit with AI</b>, <b>Publish</b>, <b>Export .js</b>, <b>Uninstall</b>: available on all non-built-in extensions.<br>
+                  • <b>Check Updates</b>, <b>Update All</b>, &amp; <b>Auto-update</b>: check and install newer versions automatically on startup.
+                </td>
+              </tr>
+              <tr>
+                <td><b>Marketplace</b></td>
+                <td>
+                  Browse community extension catalogs. By default it loads the local server catalog (<code>api/marketplace/catalog</code> or <code>marketplace/catalog.json</code>), and you can paste any GitHub or jsDelivr CDN <code>catalog.json</code> URL at the top.<br>
+                  • Filter by <b>keyword</b> or <b>category</b>.<br>
+                  • <b>Test Run</b>: load the extension <b>temporarily</b> (without saving) and open its dialog immediately.<br>
+                  • <b>Install / Update</b>: save permanently to browser storage and keep the source URL for future updates.
+                </td>
+              </tr>
+              <tr>
+                <td><b>Publish</b></td>
+                <td>
+                  Share your extension with others:<br>
+                  • Fill metadata (<b>Extension ID</b>, <b>Display Name</b>, <b>Version</b>, <b>Author</b>, <b>Category</b>, <b>Description</b>) or click <b>Auto-fill metadata from code</b>.<br>
+                  • Target <b>Cloud Community (Google Account)</b>: sign in with Google and publish straight to the Cloud Community catalog (with option to update your existing ID).<br>
+                  • Target <b>MiniSketch Server (Port 8090 / Hosted)</b>: publish straight to your server catalog (optional <i>Publish Key</i> if configured).<br>
+                  • Target <b>GitHub Static Repo (Free CDN)</b>: push straight to GitHub using a Personal Access Token (<code>contents:write</code>, stored only locally), or use <b>Download .js</b> + <b>Copy catalog.json entry</b> for manual commits.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          <h2>3. Building, Pasting External Code, &amp; Auto-Repair in AI Chat</h2>
+          <p>Use <a href="ai.html#mode-extension">AI Chat — Mode: Extension</a> to generate new custom CNC tools or to test and install external <code>.js</code> extension source code:</p>
+          <ol>
+            <li>Select <b>Mode: Extension</b> in the AI Chat panel and describe the parametric tool you want — or paste external extension source code straight into the chat input.</li>
+            <li>The code is automatically validated and placed in the pinned <b>Extension Testing Panel</b> right above the chat prompt.</li>
+            <li>Click <b>Test Run</b> to try the tool dialog on the canvas before committing, or ask AI in chat to adjust its behavior.</li>
+            <li>If validation fails, click <b>Fix with AI</b>; if a runtime error occurs while testing on the canvas, a <b>Fix with AI</b> button also appears inside the tool dialog to send the error and code back for repair.</li>
+            <li>Once satisfied, click <b>Install</b> right in the panel to save the tool permanently in the <b>Extensions</b> panel.</li>
+          </ol>
+
+          <div class="callout tip"><b>Safe testing:</b> extensions launched via <b>Test Run</b> stay strictly in-memory for the active session until you click <b>Install</b>. Geometry created by extensions commits in one Undo step (<kbd>Ctrl+Z</kbd>) and supports double-click parametric editing when created inside a generator group.</div>
+
+          <div class="help-footer">
+            <span>Extensions — Panel &amp; Marketplace</span>
+            <span>Previous: <a href="tools.html">Tools — Parametric Generators</a> &nbsp;•&nbsp; Next: <a href="parts.html">Parts — Rigid Parts &amp; Assembly</a></span>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+</div>
+<script src="search-data.js"></script>
+<script src="help.js"></script>
+</body>
+</html>

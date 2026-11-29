@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en" data-doc-lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Nesting — Sheet Layout Optimizer | MiniSketch Help</title>
+<link rel="stylesheet" href="help.css">
+<script>try{var p=new URLSearchParams(location.search).get("lang"),l=(p==="en"||p==="id")?p:(localStorage.getItem("minisketch.help.lang")||"en");if(l!=="en"&&l!=="id")l="en";document.documentElement.dataset.docLang=l;document.documentElement.lang=l;}catch(e){}</script>
+</head>
+<body>
+<div class="help-shell">
+
+  <header class="help-header">
+    <div class="help-brand">
+      <div class="help-mark">M</div>
+      <div>
+        <div class="help-title">Nesting — Sheet Layout Optimizer</div>
+        <div class="help-subtitle">Pack closed loops onto green sheets using genetic algorithms + NFP</div>
+      </div>
+    </div>
+    <div class="help-spacer"></div>
+    <div class="help-search">
+      <span class="search-icon" aria-hidden="true">&#128269;</span>
+      <input id="help-search-input" type="text" placeholder="Search help topics…" autocomplete="off" spellcheck="false" aria-label="Search help topics">
+      <button class="clear-btn" id="help-search-clear" title="Clear search" aria-hidden="true">&#215;</button>
+    </div>
+    <div id="help-search-results" style="display:none;"></div>
+    <div id="help-search-empty" style="display:none;padding:10px 14px;font-size:12.5px;color:var(--muted);">No matching topics.</div>
+  </header>
+
+  <div class="help-body">
+    <nav class="help-nav">
+      <div class="help-nav-title">Topik</div>
+      <div class="help-nav-list">
+        <a href="index.html" class="help-nav-item">Beranda &amp; Quick Start<span class="nav-kbd">?</span></a>
+
+        <div class="help-nav-group">
+          <div class="nav-sub">Gambar &amp; Edit</div>
+          <a href="draw.html" class="help-nav-item nav-sub-item">Draw — Menggambar<span class="nav-kbd">Sh+B · E · R</span></a>
+          <a href="edit.html" class="help-nav-item nav-sub-item">Edit — Mengubah Objek<span class="nav-kbd">Ctrl+Z · Ctrl+G</span></a>
+          <a href="arrange.html" class="help-nav-item nav-sub-item">Arrange — Susun Objek<span class="nav-kbd">W · Insert</span></a>
+          <a href="constrain.html" class="help-nav-item nav-sub-item">Constrain — Batasan &amp; Dimensi<span class="nav-kbd">D · O · H/V</span></a>
+        </div>
+
+        <div class="help-nav-group">
+          <div class="nav-sub">Part &amp; Mesin</div>
+          <a href="tools.html" class="help-nav-item nav-sub-item">Tools — Generator Parametrik<span class="nav-kbd">13 Alat</span></a>
+          <a href="extensions.html" class="help-nav-item nav-sub-item">Extensions — Ekstensi &amp; Marketplace</a>
+          <a href="parts.html" class="help-nav-item nav-sub-item">Parts — Part &amp; Assembly<span class="nav-kbd">Alt+T</span></a>
+          <a href="karyacnc.html" class="help-nav-item nav-sub-item">KaryaCNC — Kirim ke Mesin<span class="nav-kbd">Alt+Q</span></a>
+        </div>
+
+        <div class="help-nav-group">
+          <div class="nav-sub">Berkas &amp; Data</div>
+          <a href="files.html" class="help-nav-item nav-sub-item">Berkas — Open / Import / Save / Export<span class="nav-kbd">Ctrl+O · Ctrl+I · Ctrl+S · Ctrl+E</span></a>
+          <a href="import.html" class="help-nav-item nav-sub-item">Import — SVG / PDF / CDR / DXF</a>
+          <a href="text.html" class="help-nav-item nav-sub-item">Teks &amp; Font<span class="nav-kbd">T</span></a>
+          <a href="trace.html" class="help-nav-item nav-sub-item">Image Trace — Jejak Gambar<span class="nav-kbd">Ctrl+V</span></a>
+          <a href="nesting.html" class="help-nav-item nav-sub-item active">Nesting — Tata Letak Potongan</a>
+          <a href="layers.html" class="help-nav-item nav-sub-item">Layers &amp; Pick Filter<span class="nav-kbd">Alt+1/2/3</span></a>
+        </div>
+
+        <div class="help-nav-group">
+          <div class="nav-sub">Pengaturan &amp; Lainnya</div>
+          <a href="settings.html" class="help-nav-item nav-sub-item">Settings — Pengaturan</a>
+          <a href="solver.html" class="help-nav-item nav-sub-item">Solver — Mode Penyelesaian<span class="nav-kbd">F9</span></a>
+          <a href="shortcuts.html" class="help-nav-item nav-sub-item">Pintasan Keyboard Lengkap</a>
+          <a href="ai.html" class="help-nav-item nav-sub-item">AI Chat (Bawa Kunci Sendiri)</a>
+        </div>
+      </div>
+    </nav>
+
+    <main class="help-content">
+      <div class="help-page">
+        <div data-lang="id">
+          <div class="breadcrumb"><a href="index.html">Beranda</a> <span class="sep">&#8250;</span> Nesting — Tata Letak Potongan</div>
+
+          <h1>Tab Nesting</h1>
+          <p class="help-lead">Nesting menyusun loop tertutup di atas lembar (sheet) menggunakan algoritma genetika (GA) + No-Fit Polygon (NFP), sepenuhnya di browser — tanpa server.</p>
+
+          <div class="screenshot">
+            <img src="img/screenshots/panel-nesting.png" alt="Panel Nesting di sidebar">
+            <figcaption>Panel Nesting di sidebar: pilihan preset <b>Quality</b> (<code>Balanced</code>), <b>Space</b> (2 mm), <b>Flip</b>, <b>Rot</b> (<code>0,90,180,270</code>), bagian <b>Advanced options</b> (<code>Pop</code>, <code>Gen</code>, <code>Mut</code>, <code>LS</code>, <code>Grid</code>), tombol <b>Start</b> / <b>Re-nest</b> / <b>&infin;</b> (tombol <b>Stop</b> muncul saat proses berjalan), progress bar, dan status.</figcaption>
+          </div>
+
+          <div class="screenshot">
+            <img src="img/screenshots/panel-sidebar.png" alt="Seluruh panel sidebar kanan">
+            <figcaption>Panel sidebar kanan secara utuh: AI Chat, Selection, Object Tree, Parts, Nesting (terbuka), dan <a href="tools.html">Extensions</a> (13 generator bawaan + marketplace).</figcaption>
+          </div>
+
+          <h2>1. Pengaturan nesting</h2>
+          <table class="kb">
+            <thead>
+              <tr><th style="width:24%">Pengaturan</th><th>Keterangan</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Quality</td><td>Preset kualitas mesin NFP/IFP: <b>Fast</b> (cepat untuk banyak part), <b>Balanced</b> (bawaan harian), <b>Max</b> (untuk bentuk cekung &amp; huruf rumit), atau <b>Custom</b> (otomatis terpilih jika opsi lanjutan diubah manual).</td></tr>
+              <tr><td>Space</td><td>Spasi antar bagian dalam mm (default <code>2</code> mm; setiap bagian di-offset setengah nilai di setiap sisi sebelum dipaketkan).</td></tr>
+              <tr><td>Flip</td><td>Izinkan membalik bagian secara horizontal selama pemaketan.</td></tr>
+              <tr><td>Rot (Rotation)</td><td>Rotasi yang diizinkan: daftar sudut (<code>0,90,180,270</code>), preset jumlah arah (<code>1,2,3,4,8</code>), atau range <code>0-360:90</code>. Sama seperti nestjs2.</td></tr>
+              <tr><td>Pop <i>(Advanced)</i></td><td>Ukuran populasi algoritma genetika (GA).</td></tr>
+              <tr><td>Gen <i>(Advanced)</i></td><td>Jumlah generasi GA.</td></tr>
+              <tr><td>Mut <i>(Advanced)</i></td><td>Rata mutasi GA (0 = urutan orang tua dipertahankan, 1 = selalu diacak ulang).</td></tr>
+              <tr><td>LS <i>(Advanced)</i></td><td>Percobaan mendaki lokal setelah GA (tukar, sisip, rotasi; 0 = mati).</td></tr>
+              <tr><td>Grid <i>(Advanced)</i></td><td>Langkah cadangan grid dalam mm (hanya dipakai pada mode cadangan NFP eksak).</td></tr>
+            </tbody>
+          </table>
+
+          <h2>2. Tombol kontrol</h2>
+          <table class="kb">
+            <thead>
+              <tr><th style="width:24%">Tombol</th><th>Keterangan</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Start</td><td>Nest loop terpilih ke kanan lembar hijau (sheet loop).</td></tr>
+              <tr><td>Re-nest</td><td>Nest bagian yang sama lagi tanpa memilih ulang (mengganti hasil sebelumnya).</td></tr>
+              <tr><td>Stop</td><td>Berhenti dan simpan hasil terbaik saat ini.</td></tr>
+              <tr><td>&#8734; (Infinite)</td><td>Terus re-nest dengan benih GA segar sampai Stop; hanya tata letak terbaik yang diterapkan.</td></tr>
+            </tbody>
+          </table>
+
+          <div class="callout info"><b>Semua proses berjalan di browser (worker).</b> Untuk file besar, jendela bisa membeku beberapa saat saat dibangun. Nyalakan "keep each group as one object" di impor untuk membuatnya jauh lebih ringan.</div>
+
+          <h2>3. Cara kerja untuk pemula (contoh teks &ldquo;hello world&rdquo;)</h2>
+          <ol>
+            <li><b>Siapkan part yang akan disusun:</b> misalnya buat teks (<kbd>T</kbd>) bertuliskan <code>hello world</code> lalu klik <b>&rarr; Curve</b> agar setiap huruf menjadi loop potong terpisah (atau tetap sebagai objek teks utuh jika ingin diukir dalam satu kesatuan).</li>
+            <li><b>Gambar lembar bahan (sheet):</b> tekan <kbd>Esc</kbd> terlebih dahulu agar objek tidak terpilih (supaya warna teks tidak ikut berubah), lalu klik swatch <b>Hijau / Mark</b> (<code>#00ff00</code>) dan gambar kotak lembar dengan alat <b>Box</b> (<kbd>R</kbd>).</li>
+            <li><b>Pilih lembar + semua part:</b> tekan <kbd>Ctrl+A</kbd> atau blok kotak hijau bersama semua loop huruf/part yang ingin disusun. (Tips: tekan <kbd>Ctrl+Shift+L</kbd> — <i>Clone as nest parts</i> pada seleksi apa pun untuk memecahnya menjadi kurva per objek induk, mis. tiap huruf teks menjadi 1 objek Array siap nesting manual.)</li>
+            <li>Buka panel <b>Nesting</b> di sidebar kanan, pilih preset <b>Quality</b> (atau atur <b>Space</b> dan <b>Rot</b>), lalu klik <b>Start</b>. Hasil tata letak ditempatkan sebagai <i>live clone</i> di sebelah kanan lembar hijau asli.</li>
+            <li>Gunakan <b>Re-nest</b> untuk mencoba variasi susunan baru, atau lanjutkan penyempurnaan posisi secara manual memakai <a href="arrange.html#drag-wall"><b>Drag wall (W)</b></a>.</li>
+          </ol>
+
+          <div class="screenshot">
+            <img src="img/screenshots/nest-hello-world.png" alt="Contoh nesting teks hello world ke dalam kotak hijau 140x80 mm">
+            <figcaption>Hasil nesting nyata di aplikasi: teks <code>hello world</code> yang dikonversi ke kurva (kiri bawah) disusun otomatis ke dalam lembar hijau 140&times;80 mm (<code>Placed 10/10 &middot; blok 15&times;72 mm &middot; util 7%</code>) dengan rotasi otomatis 0&deg;/90&deg;/180&deg;/270&deg;.</figcaption>
+          </div>
+
+          <div class="callout warn"><b>Perbaiki hasil nesting secara manual:</b> setelah nesting selesai, tekan <kbd>Esc</kbd> untuk melepas seleksi grup, aktifkan tab <b>Arrange &rarr; <a href="arrange.html#drag-wall">Drag wall (W)</a></b>, lalu geser huruf/part satu per satu di dalam lembar hijau. Dinding offset akan menjaga jarak aman dan mencegah tabrakan antar huruf maupun tepi lembar.</div>
+
+          <div class="help-footer">
+            <span>Nesting — Tata Letak Potongan</span>
+            <span>Selanjutnya: <a href="layers.html">Layers &amp; Pick Filter</a></span>
+          </div>
+        </div>
+
+        <div data-lang="en">
+          <div class="breadcrumb"><a href="index.html">Home</a> <span class="sep">&#8250;</span> Nesting — Sheet Layout Optimizer</div>
+
+          <h1>Nesting Panel</h1>
+          <p class="help-lead">Nesting automatically packs closed loops onto a material sheet using a Genetic Algorithm (GA) + No-Fit Polygon (NFP) engine running 100% locally in a browser worker.</p>
+
+          <div class="screenshot">
+            <img src="img/screenshots/panel-nesting.png" alt="Nesting panel in right sidebar">
+            <figcaption>Nesting panel in the sidebar: <b>Quality</b> preset (<code>Balanced</code>), <b>Space</b> (2 mm), <b>Flip</b>, <b>Rot</b> (<code>0,90,180,270</code>), expandable <b>Advanced options</b> (<code>Pop</code>, <code>Gen</code>, <code>Mut</code>, <code>LS</code>, <code>Grid</code>), <b>Start</b> / <b>Re-nest</b> / <b>&infin;</b> buttons (<b>Stop</b> appears while running), progress bar, and status line.</figcaption>
+          </div>
+
+          <div class="screenshot">
+            <img src="img/screenshots/panel-sidebar.png" alt="Full right sidebar panels">
+            <figcaption>Right sidebar layout: AI Chat, Selection, Object Tree, Parts, Nesting (expanded), and <a href="tools.html">Extensions</a>.</figcaption>
+          </div>
+
+          <h2>1. Nesting settings</h2>
+          <table class="kb">
+            <thead>
+              <tr><th style="width:24%">Setting</th><th>Description</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Quality</td><td>True NFP/IFP preset: <b>Fast</b> for large part counts, <b>Balanced</b> for daily use, <b>Max</b> for concave shapes &amp; complex glyphs, or <b>Custom</b> when tweaking advanced GA values manually.</td></tr>
+              <tr><td>Space</td><td>Clearance gap between parts in mm (default <code>2</code> mm; each contour is offset by half this value on every side before packing).</td></tr>
+              <tr><td>Flip</td><td>Allow mirroring parts horizontally while searching for tighter fits.</td></tr>
+              <tr><td>Rot (Rotation)</td><td>Allowed part rotations: explicit angle list (<code>0,90,180,270</code>), preset count (<code>1,2,3,4,8</code>), or range <code>0-360:90</code>.</td></tr>
+              <tr><td>Pop <i>(Advanced)</i></td><td>Genetic algorithm population size per generation.</td></tr>
+              <tr><td>Gen <i>(Advanced)</i></td><td>Number of GA evolution generations per run.</td></tr>
+              <tr><td>Mut <i>(Advanced)</i></td><td>GA mutation rate (0 keeps parent order, 1 reshuffles completely).</td></tr>
+              <tr><td>LS <i>(Advanced)</i></td><td>Post-GA local-search hill-climbing refinement trials (swap, insertion, rotation; 0 = off).</td></tr>
+              <tr><td>Grid <i>(Advanced)</i></td><td>Fallback grid step in mm (used only in exact NFP fallback mode).</td></tr>
+            </tbody>
+          </table>
+
+          <h2>2. Control buttons</h2>
+          <table class="kb">
+            <thead>
+              <tr><th style="width:24%">Button</th><th>Description</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Start</td><td>Nest selected parts onto the right side of the selected green sheet loop.</td></tr>
+              <tr><td>Re-nest</td><td>Run a new pass on the same selection and replace the previous layout.</td></tr>
+              <tr><td>Stop</td><td>Stop the worker and keep the best layout found so far.</td></tr>
+              <tr><td>&#8734; (Infinite)</td><td>Continuously re-nest with fresh GA seeds until stopped, applying only improvements.</td></tr>
+            </tbody>
+          </table>
+
+          <div class="callout info"><b>Runs locally in a browser worker.</b> For dense vector imports, keeping "keep each group as one object" enabled drastically speeds up NFP computation.</div>
+
+          <h2>3. Beginner walkthrough (&ldquo;hello world&rdquo; example)</h2>
+          <ol>
+            <li><b>Prepare parts:</b> create text (<kbd>T</kbd>) such as <code>hello world</code> and click <b>&rarr; Curve</b> so each letter becomes a separate cut loop.</li>
+            <li><b>Draw a sheet boundary:</b> press <kbd>Esc</kbd> to clear selection, pick the <b>Green / Mark</b> color swatch (<code>#00ff00</code>), and draw a sheet rectangle with <b>Box</b> (<kbd>R</kbd>).</li>
+            <li><b>Select sheet + parts:</b> press <kbd>Ctrl+A</kbd> or box-select the green sheet together with every letter/part loop. (Tip: press <kbd>Ctrl+Shift+L</kbd> — <i>Clone as nest parts</i> on any selection to convert each parent object into curves and group it as a separate nestable Array clone.)</li>
+            <li>Open the <b>Nesting</b> panel in the right sidebar, choose a <b>Quality</b> preset (or tune <b>Space</b> and <b>Rot</b>), and click <b>Start</b>. Packed results appear as live clones to the right of the green sheet.</li>
+            <li>Click <b>Re-nest</b> to test alternate layouts, or tweak individual pieces manually with <a href="arrange.html#drag-wall"><b>Drag wall (W)</b></a>.</li>
+          </ol>
+
+          <div class="screenshot">
+            <img src="img/screenshots/nest-hello-world.png" alt="Nesting example packing hello world text into a 140x80 mm green sheet">
+            <figcaption>Real nesting output: curve-converted <code>hello world</code> letters packed automatically into a 140&times;80 mm green sheet (<code>Placed 10/10 &middot; blok 15&times;72 mm &middot; util 7%</code>) with 0&deg;/90&deg;/180&deg;/270&deg; rotation.</figcaption>
+          </div>
+
+          <div class="callout warn"><b>Manual fine-tuning:</b> after nesting finishes, press <kbd>Esc</kbd> to clear the group selection, activate <b>Arrange &rarr; <a href="arrange.html#drag-wall">Drag wall (W)</a></b>, and slide parts individually inside the green sheet — the collision wall keeps clearance gaps safe.</div>
+
+          <div class="help-footer">
+            <span>Nesting — Sheet Layout Optimizer</span>
+            <span>Next: <a href="layers.html">Layers &amp; Pick Filter</a></span>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+</div>
+<script src="search-data.js"></script>
+<script src="help.js"></script>
+</body>
+</html>

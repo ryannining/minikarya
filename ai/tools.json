@@ -1,0 +1,905 @@
+{
+  "name": "minisketch-ai-tools",
+  "version": 1,
+  "description": "MiniSketch CAD tool manifest. Single source of truth for the AI chat tab, the ai-bridge server, and future MCP wrappers. Names use snake_case; the chat executor maps each to the camelCase toolApi() function in app.js. Units are world millimetres, Y-DOWN (screen/SVG/CNC convention: +X right, +Y down, so 'above' is a smaller/negative Y). Coordinates are clamped to +/-10000.",
+  "colorLegend": {
+    "#000000": "Cut through (black) — the ONLY color for shapes the part keeps as separate pieces; drilled holes are black circles too. Follows the path, so open paths are allowed",
+    "#0000ff": "Engrave (blue) — AREA operation: the geometry MUST be a closed loop (an open blue path cannot be engraved)",
+    "#00ffff": "V-carve (cyan)",
+    "#800080": "Pocket (purple) — AREA operation: the boundary MUST be closed",
+    "#ff0000": "Marking line (red) — LOW POWER: scores the surface, does NOT cut through; never for outlines or holes. Follows the path, so open paths are allowed",
+    "#00ff00": "Mark/construction (green, never machined, never grouped)",
+    "#800000": "Cut tab (maroon)",
+    "#008080": "Start point (teal)"
+  },
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "add_line",
+        "description": "Draw one straight cut line between two world points. Points at exactly the same spot are welded into one joint.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "a": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ]
+            },
+            "b": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ]
+            },
+            "color": {
+              "type": "string",
+              "description": "Hex operation color, defaults to current UI color"
+            }
+          },
+          "required": [
+            "a",
+            "b"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "add_circle",
+        "description": "Draw a circle from center point and radius in mm. COLOR RULE: a drilled hole (lubang/bor/hole) is a THROUGH cut, so it MUST be #000000 (black). Red #ff0000 is a low-power marking line only — never for holes or cut shapes.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "c": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ]
+            },
+            "r": {
+              "type": "number",
+              "description": "Radius in mm, must be > 0"
+            },
+            "color": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "c",
+            "r"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "add_arc",
+        "description": "Draw an arc from centre point and two points ON the arc (start and end).",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "c": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ]
+            },
+            "s": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ]
+            },
+            "e": {
+              "type": "object",
+              "properties": {
+                "x": {
+                  "type": "number"
+                },
+                "y": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "x",
+                "y"
+              ]
+            },
+            "color": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "c",
+            "s",
+            "e"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "add_spline",
+        "description": "Draw a smooth Bezier curve through 2+ points. Use for slots, ovals, S-curves, ogee edges, fillets — any smooth outline. closed=true makes a closed loop panel. COLOR RULE follows the operation: cut-out loop = #000000, engraved mark = #0000ff, pocket boundary = #800080.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "pts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ]
+              },
+              "minItems": 2
+            },
+            "closed": {
+              "type": "boolean"
+            },
+            "color": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "pts"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "add_panel",
+        "description": "Draw a closed sharp-corner polygon panel (rectangle, flange plate, bracket outline). Minimum 3 points. This is the tool for boxes, plates and any straight-edge closed shape. COLOR RULE: a shape to CUT OUT uses #000000 (black = CUT through); red #ff0000 is marking-only (low power, never through); construction = #00ff00.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "pts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ]
+              },
+              "minItems": 3
+            },
+            "color": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "pts"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "add_polyline",
+        "description": "Draw an open sharp-corner polyline. Use for kerf slits (through = #000000), surface score/marking lines (#ff0000), and construction guides (#00ff00, never machined). Minimum 2 points.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "pts": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "number"
+                  },
+                  "y": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "x",
+                  "y"
+                ]
+              },
+              "minItems": 2
+            },
+            "color": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "pts"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "add_note",
+        "description": "Place a yellow non-machined workshop comment (also used as copy-count number inside a part or green sheet for Nesting). NEVER use for visible lettering on the finished part — use add_text for that.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "text",
+            "x",
+            "y"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "add_text",
+        "description": "Place real TEXT whose glyph outlines are cuttable geometry (house numbers, labels, signs). COLOR RULE: text to cut through = #000000 (black); engraved look = #0000ff; red #ff0000 only for a low-power surface marking of the text. Set height in mm (default: last used). Use add_note only for non-machined annotations.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "x": {
+              "type": "number"
+            },
+            "y": {
+              "type": "number"
+            },
+            "height": {
+              "type": "number",
+              "description": "Cap height in mm (0.5-500)"
+            },
+            "font": {
+              "type": "string"
+            },
+            "weight": {
+              "type": "number"
+            },
+            "italic": {
+              "type": "boolean"
+            },
+            "tracking": {
+              "type": "number"
+            },
+            "align": {
+              "type": "string",
+              "enum": [
+                "left",
+                "center",
+                "right"
+              ]
+            },
+            "color": {
+              "type": "string",
+              "description": "#000000 = cut through, #0000ff = engrave"
+            },
+            "fill": {
+              "type": "string",
+              "enum": [
+                "none",
+                "gray",
+                "yellow"
+              ],
+              "description": "Optional KaryaCNC fill mode (outline fonts only): none, gray (material boundary/flip inside), yellow (flip offset direction)"
+            }
+          },
+          "required": [
+            "text",
+            "x",
+            "y"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "add_constraint",
+        "description": "Add a parametric constraint. Entity/point ids come from the state summary (selected: [...]). Omit value for coincident/horizontal/vertical/midpoint/tangent/parallel/perpendicular/equal/anchor; give value in mm or degrees for distance/radius/angle/dimension.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "enum": [
+                "coincident",
+                "distance",
+                "radius",
+                "horizontal",
+                "vertical",
+                "pointDim",
+                "pointOn",
+                "midpoint",
+                "tangent",
+                "parallel",
+                "perpendicular",
+                "equal",
+                "angle",
+                "aspect",
+                "fix"
+              ]
+            },
+            "entity": {
+              "type": "number",
+              "description": "Entity id the constraint acts on"
+            },
+            "entity2": {
+              "type": "number",
+              "description": "Second entity id (parallel, perpendicular, equal, angle)"
+            },
+            "p": {
+              "type": "number",
+              "description": "Point id (fix, midpoint, pointOn, pointDim)"
+            },
+            "p1": {
+              "type": "number",
+              "description": "First point id (coincident, distance)"
+            },
+            "p2": {
+              "type": "number",
+              "description": "Second point id (coincident, distance)"
+            },
+            "value": {
+              "type": "number",
+              "description": "mm for distance/radius/pointDim, degrees for angle"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "move_selection",
+        "description": "Move the current selection by dx, dy millimetres.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "dx": {
+              "type": "number"
+            },
+            "dy": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "dx",
+            "dy"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "scale_selection",
+        "description": "Scale the current selection by sx, sy about origin point ox, oy (defaults to selection centre when omitted).",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "sx": {
+              "type": "number"
+            },
+            "sy": {
+              "type": "number"
+            },
+            "ox": {
+              "type": "number"
+            },
+            "oy": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "sx",
+            "sy"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "rotate_selection",
+        "description": "Rotate the current selection by angle degrees (+ = clockwise in Y-down/SVG, - = counter-clockwise) about pivot ox, oy (defaults to selection centre when omitted).",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "angle": {
+              "type": "number",
+              "description": "Rotation angle in degrees (+ clockwise, - counter-clockwise)"
+            },
+            "ox": {
+              "type": "number",
+              "description": "Optional pivot X in mm (defaults to selection centre)"
+            },
+            "oy": {
+              "type": "number",
+              "description": "Optional pivot Y in mm (defaults to selection centre)"
+            }
+          },
+          "required": [
+            "angle"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "mirror_selection",
+        "description": "Mirror (flip) the current selection across axis 'x' (horizontal left-right flip) or 'y' (vertical top-bottom flip) about pivot ox, oy (defaults to selection centre when omitted).",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "axis": {
+              "type": "string",
+              "enum": [
+                "x",
+                "y"
+              ],
+              "description": "'x' flips left-right across vertical line x=ox; 'y' flips top-bottom across horizontal line y=oy"
+            },
+            "ox": {
+              "type": "number",
+              "description": "Optional mirror pivot X in mm (defaults to selection centre)"
+            },
+            "oy": {
+              "type": "number",
+              "description": "Optional mirror pivot Y in mm (defaults to selection centre)"
+            }
+          },
+          "required": [
+            "axis"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "duplicate_selection",
+        "description": "Duplicate the current selection in the same undo step, select the new copy, and optionally shift it by dx, dy mm.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "dx": {
+              "type": "number",
+              "description": "Optional horizontal offset in mm for the duplicate (default 0)"
+            },
+            "dy": {
+              "type": "number",
+              "description": "Optional vertical offset in mm for the duplicate (default 0)"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "set_selection_color",
+        "description": "Set KaryaCNC stroke color and/or fill mode on the current selection (curves/loops, text, groups/art). Overrides all contours uniformly inside groups. Arrays/clones are read-only and always inherit from their master. Pass color and/or fill.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "color": {
+              "type": "string",
+              "description": "Optional stroke hex color (#000000=cut, #0000ff=engrave, #ff0000=mark/drill, #800080=pocket, #00ffff=v-carve, #00ff00=mark/construction, #800000=tab, #008080=start, #ffff00=clip)"
+            },
+            "fill": {
+              "type": "string",
+              "enum": [
+                "none",
+                "gray",
+                "yellow"
+              ],
+              "description": "Optional KaryaCNC fill mode: none (clear), gray (material boundary — flips everything inside), yellow (flip offset direction of contour)"
+            }
+          },
+          "required": []
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "set_default_color",
+        "description": "Set the drawing color for subsequently created geometry.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "color": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "color"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "remove_entity",
+        "description": "Delete one entity by id. Destructive: the chat tab asks for confirmation first.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "id"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "delete_selection",
+        "description": "Delete everything currently selected. Destructive: the chat tab asks for confirmation first.",
+        "parameters": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "clear_selection",
+        "description": "Deselect everything.",
+        "parameters": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "group_selection",
+        "description": "Group the current selection into one named object (bake). Pass a name so double-click can re-edit it.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "call_generator",
+        "description": "Run a parametric generator. Must be the ONLY op in its turn (generators manage their own undo step). Params are the generator dialog fields: box {l,w,h,t,fw,lid,dim}, gear {teeth,module_mm,...}, slot {length,width,...}, wall {length,height,...}, hinge/slidetop/pulltop (their dialog fields).",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "box",
+                "slot",
+                "gear",
+                "wall",
+                "hinge",
+                "slidetop",
+                "pulltop"
+              ]
+            },
+            "params": {
+              "type": "object",
+              "description": "Generator dialog fields as numbers/strings/booleans"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "set_selection",
+        "description": "Select specific entities by id (from get_entities / get_selection / earlier op results). The next ops (boolean, text_to_curves, ungroup, offset, move, color, delete) act on this selection.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "ids": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          "required": [
+            "ids"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "text_to_curves",
+        "description": "Convert the selected TEXT object into individual curve outlines (one per glyph contour), deleting the text object. THE stencil step: after this, every letter part can be booleans/moved/deleted separately. Needs the text selected (set_selection or user selection).",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "number",
+              "description": "Optional text entity id; omit to use current selection"
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "ungroup",
+        "description": "Break the selection apart: a group loses its tag; a text/art object converts to raw curves (same as text_to_curves).",
+        "parameters": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "boolean",
+        "description": "Boolean op on selected closed loops: union (merge all), cut (last selected loop punches through the first), intersect (keep only overlap). ORDER MATTERS for cut: select the TARGET loop FIRST, then the TOOL (cutter) loop LAST — e.g. set_selection [target, tool].",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "union",
+                "cut",
+                "intersect"
+              ]
+            }
+          },
+          "required": [
+            "mode"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "offset_selection",
+        "description": "Offset the selected closed loops by distance mm (positive grows, negative shrinks) into NEW panel entities. Use for stencil bridges, kerf compensation, inlay sockets, border rings.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "distance": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "distance"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "get_entities",
+        "description": "Query: list up to 100 entities with id, type, color and text content. Use to find the id of a text object before text_to_curves.",
+        "parameters": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "get_svg",
+        "description": "Query: return the drawing as SVG markup. Prefer this over get_entities when you need to understand shape, position, size or nesting: you read SVG natively. Coordinates are Y-down world millimetres, 1:1 with the world frame (nothing mirrored), and every path carries the CNC operation colour as its stroke (see colorLegend). Use scope='selection' to get only what is currently selected and 'all' (default) for the whole document. Large drawings are capped at 60k characters and flagged with truncated=true.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "scope": {
+              "type": "string",
+              "enum": [
+                "all",
+                "selection"
+              ],
+              "description": "'all' (default) exports every visible entity; 'selection' exports only the current selection."
+            },
+            "includeHidden": {
+              "type": "boolean",
+              "description": "Also export entities on hidden layers. Defaults to false."
+            }
+          }
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "import_svg",
+        "description": "Create: insert a complete SVG drawing into the workspace as real vector entities (lines, splines, circles). This is the PREFERRED way to build anything with more than ~4 paths: write one SVG document (paths, circles, rects, lines) instead of many add_line/add_circle calls — far fewer tokens and one undo step. Coordinates: world millimetres, Y-down — an SVG is already in that frame, so write it normally and it lands unmirrored. Place with viewBox='0 0 W H' so 1 user unit = 1 mm; a plain width/height in mm also works. Stroke colours become the entity colours — use the colorLegend hex codes so the result is machinable. Fill attributes are decoration; outlines are what get imported.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "svg": {
+              "type": "string",
+              "description": "Complete SVG document text (starts with <svg ...>). Max ~150k characters."
+            },
+            "at": {
+              "type": "object",
+              "properties": {
+                "x": { "type": "number" },
+                "y": { "type": "number" }
+              },
+              "description": "World point where the centre of the drawing lands. Omit to centre on the canvas."
+            },
+            "scale": {
+              "type": "number",
+              "description": "Extra scale multiplier on top of the viewBox/width mapping. Default 1."
+            },
+            "yUp": {
+              "type": "boolean",
+              "description": "false (default): the SVG is Y-down, the same frame as the world, and is imported 1:1 — never flip coordinates yourself. Set true ONLY when the source was authored Y-up (origin bottom-left, +Y up — some CAD/plotter exports); the importer then mirrors it into the Y-down world. An SVG you got from get_svg is Y-down, so leave this false."
+            },
+            "keepGroups": {
+              "type": "boolean",
+              "description": "true = each <g id=...> becomes one grouped object. Default false (flat entities)."
+            }
+          },
+          "required": [
+            "svg"
+          ]
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "get_bounds",
+        "description": "Query: world bounding box of all geometry, plus canvas centre in world mm. Use to place new shapes relative to existing ones (e.g. a hole in the middle).",
+        "parameters": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "get_loops",
+        "description": "Query: closed machinable loops with area and entity count. Use to verify a shape really closed.",
+        "parameters": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "describe_selection",
+        "description": "Query: rich detail of the USER'S CURRENT selection — per entity: id, type, color, text content, world bbox, and loop analysis (which loops are outer rings vs enclosed counters, loop areas). Call this FIRST whenever the user says 'the selected X' / 'yang saya pilih' before any boolean or edit.",
+        "parameters": {
+          "type": "object",
+          "properties": {}
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "use_skill",
+        "description": "Force-load a named skill for this turn (available: stencil-bridges). Use when the user names a technique explicitly, or when the request clearly matches a skill whose trigger words did not appear in their message.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "Skill name, e.g. stencil-bridges"
+            }
+          },
+          "required": [
+            "name"
+          ]
+        }
+      }
+    }
+  ]
+}
