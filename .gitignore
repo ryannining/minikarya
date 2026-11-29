@@ -182,3 +182,11 @@
 
 # Manual backups taken before a risky change (not part of the project)
 backup/
+
+# Go server artifacts
+server-go/minisketch-go
+server-go/minisketch-go.exe
+server-go/bin/
+
+# Distribusi (zip siap kirim)
+release/
