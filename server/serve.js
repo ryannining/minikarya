@@ -172,100 +172,142 @@ function parseKaryaMachineTarget(rawIp) {
   return { host, port };
 }
 
-function sendJson(res, status, obj) {
+const KARYA_CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Allow-Private-Network': 'true'
+};
+
+function sendJson(res, status, obj, extraHeaders) {
   const body = JSON.stringify(obj);
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store'
+    'Cache-Control': 'no-store',
+    ...(extraHeaders || {})
   });
   res.end(body);
 }
 
+function sanitizeKaryaFilename(raw) {
+  const clean = String(raw || 'minisketch_job.gcode').replace(/[^a-zA-Z0-9._-]/g, '_');
+  return clean || 'minisketch_job.gcode';
+}
+
 function handleKaryaCncProxy(req, res, pathname) {
   if (req.method === 'OPTIONS') {
-    res.writeHead(204, {
-      'Access-Control-Allow-Origin': '*',
-      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type'
-    });
+    res.writeHead(204, KARYA_CORS_HEADERS);
     res.end();
     return;
   }
 
+  if (pathname === '/api/karyacnc/health' && req.method === 'GET') {
+    sendJson(res, 200, { ok: true, service: 'karyacnc-proxy', port: PORT }, KARYA_CORS_HEADERS);
+    return;
+  }
+
   if (pathname === '/api/karyacnc/upload' && req.method === 'POST') {
+    let parsedUrl = null;
+    try { parsedUrl = new URL(req.url, 'http://x'); } catch (e) { parsedUrl = null; }
+    const ct = String(req.headers['content-type'] || '').toLowerCase();
+    const isJson = ct.includes('application/json');
+
     const chunks = [];
     let total = 0;
-    const MAX_UPLOAD_BODY = 24 * 1024 * 1024;
+    let abortedTooLarge = false;
+    const MAX_UPLOAD_BODY = 32 * 1024 * 1024;
     req.on('data', (c) => {
+      if (abortedTooLarge) return;
       total += c.length;
       if (total > MAX_UPLOAD_BODY) {
+        abortedTooLarge = true;
+        sendJson(res, 413, { error: 'Payload too large (max 32 MB)' }, KARYA_CORS_HEADERS);
         req.destroy();
         return;
       }
       chunks.push(c);
     });
     req.on('end', () => {
-      if (total > MAX_UPLOAD_BODY) {
-        sendJson(res, 413, { error: 'Payload too large' });
-        return;
+      if (abortedTooLarge) return;
+      const rawBody = Buffer.concat(chunks);
+      let rawIp = '';
+      let rawFilename = '';
+      let fileBuf = null;
+
+      if (isJson) {
+        let payload;
+        try {
+          payload = JSON.parse(rawBody.toString('utf8'));
+        } catch (e) {
+          sendJson(res, 400, { error: 'Invalid JSON body' }, KARYA_CORS_HEADERS);
+          return;
+        }
+        rawIp = payload && payload.ip;
+        rawFilename = payload && payload.filename;
+        fileBuf = Buffer.from(String((payload && payload.dataBase64) || ''), 'base64');
+      } else {
+        rawIp = parsedUrl ? parsedUrl.searchParams.get('ip') : '';
+        rawFilename = parsedUrl ? parsedUrl.searchParams.get('filename') : '';
+        fileBuf = rawBody;
       }
-      let payload;
-      try {
-        payload = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-      } catch (e) {
-        sendJson(res, 400, { error: 'Invalid JSON body' });
-        return;
-      }
-      const target = parseKaryaMachineTarget(payload && payload.ip);
+
+      const target = parseKaryaMachineTarget(rawIp);
       if (!target) {
-        sendJson(res, 400, { error: 'Invalid or non-LAN machine IP (use 192.168.x.x, 10.x.x.x, 172.16-31.x.x, or *.local)' });
+        sendJson(res, 400, { error: 'Invalid or non-LAN machine IP (use 192.168.x.x, 10.x.x.x, 172.16-31.x.x, or *.local)' }, KARYA_CORS_HEADERS);
         return;
       }
-      const rawFilename = String((payload && payload.filename) || 'minisketch_job.gcode')
-        .replace(/[^a-zA-Z0-9._-]/g, '_');
-      const fileBuf = Buffer.from(String((payload && payload.dataBase64) || ''), 'base64');
-      if (!fileBuf.length) {
-        sendJson(res, 400, { error: 'Empty G-code payload' });
+      const filename = sanitizeKaryaFilename(rawFilename);
+      if (!fileBuf || !fileBuf.length) {
+        sendJson(res, 400, { error: 'Empty GX / G-code payload' }, KARYA_CORS_HEADERS);
         return;
       }
 
       const boundary = '----KaryaCNCBoundary' + Date.now().toString(16);
       const head = Buffer.from(
         '--' + boundary + '\r\n' +
-        'Content-Disposition: form-data; name="file1"; filename="' + rawFilename + '"\r\n' +
+        'Content-Disposition: form-data; name="file1"; filename="' + filename + '"\r\n' +
         'Content-Type: application/octet-stream\r\n\r\n',
         'utf8'
       );
       const tail = Buffer.from('\r\n--' + boundary + '--\r\n', 'utf8');
       const bodyBuf = Buffer.concat([head, fileBuf, tail]);
 
+      let settled = false;
+      const doneJson = (status, obj) => {
+        if (settled) return;
+        settled = true;
+        sendJson(res, status, obj, KARYA_CORS_HEADERS);
+      };
+
       const upReq = http.request({
         hostname: target.host,
         port: target.port,
         path: '/upload',
         method: 'POST',
-        timeout: 15000,
+        timeout: 60000,
         headers: {
           'Content-Type': 'multipart/form-data; boundary=' + boundary,
-          'Content-Length': bodyBuf.length
+          'Content-Length': bodyBuf.length,
+          'Connection': 'close'
         }
       }, (upRes) => {
         const respChunks = [];
         upRes.on('data', (d) => respChunks.push(d));
         upRes.on('end', () => {
           const text = Buffer.concat(respChunks).toString('utf8').slice(0, 400);
-          if (upRes.statusCode >= 200 && upRes.statusCode < 300) {
-            sendJson(res, 200, { ok: true, status: upRes.statusCode, response: text });
+          // ESP8266WebServer /upload frequently returns 200 or 302/303 redirect on success.
+          if (upRes.statusCode >= 200 && upRes.statusCode < 400) {
+            doneJson(200, { ok: true, status: upRes.statusCode, bytes: fileBuf.length, filename, response: text });
           } else {
-            sendJson(res, 502, { error: 'Machine HTTP ' + upRes.statusCode + (text ? ': ' + text : '') });
+            doneJson(502, { error: 'Machine HTTP ' + upRes.statusCode + (text ? ': ' + text : '') });
           }
         });
       });
       upReq.on('timeout', () => {
-        upReq.destroy(new Error('Connection timed out (15s)'));
+        upReq.destroy(new Error('Connection timed out (60s)'));
       });
       upReq.on('error', (err) => {
-        sendJson(res, 502, { error: 'Cannot reach ' + target.host + ':' + target.port + ' — ' + err.message });
+        doneJson(502, { error: 'Cannot reach ' + target.host + ':' + target.port + ' — ' + err.message });
       });
       upReq.end(bodyBuf);
     });
@@ -274,44 +316,51 @@ function handleKaryaCncProxy(req, res, pathname) {
 
   if (pathname === '/api/karyacnc/startjob' && req.method === 'GET') {
     let parsed;
-    try { parsed = new URL(req.url, 'http://x'); } catch (e) { sendJson(res, 400, { error: 'Bad URL' }); return; }
+    try { parsed = new URL(req.url, 'http://x'); } catch (e) { sendJson(res, 400, { error: 'Bad URL' }, KARYA_CORS_HEADERS); return; }
     const target = parseKaryaMachineTarget(parsed.searchParams.get('ip'));
     if (!target) {
-      sendJson(res, 400, { error: 'Invalid or non-LAN machine IP' });
+      sendJson(res, 400, { error: 'Invalid or non-LAN machine IP' }, KARYA_CORS_HEADERS);
       return;
     }
     const jobname = String(parsed.searchParams.get('jobname') || '').replace(/[^\w./-]/g, '');
     if (!jobname) {
-      sendJson(res, 400, { error: 'Missing jobname' });
+      sendJson(res, 400, { error: 'Missing jobname' }, KARYA_CORS_HEADERS);
       return;
     }
+    let settled = false;
+    const doneJson = (status, obj) => {
+      if (settled) return;
+      settled = true;
+      sendJson(res, status, obj, KARYA_CORS_HEADERS);
+    };
     const getReq = http.request({
       hostname: target.host,
       port: target.port,
       path: '/startjob?jobname=' + encodeURIComponent(jobname),
       method: 'GET',
-      timeout: 8000
+      timeout: 10000,
+      headers: { 'Connection': 'close' }
     }, (getRes) => {
       const respChunks = [];
       getRes.on('data', (d) => respChunks.push(d));
       getRes.on('end', () => {
         const text = Buffer.concat(respChunks).toString('utf8').slice(0, 400);
-        if (getRes.statusCode >= 200 && getRes.statusCode < 300) {
-          sendJson(res, 200, { ok: true, status: getRes.statusCode, response: text });
+        if (getRes.statusCode >= 200 && getRes.statusCode < 400) {
+          doneJson(200, { ok: true, status: getRes.statusCode, response: text });
         } else {
-          sendJson(res, 502, { error: 'Machine HTTP ' + getRes.statusCode + (text ? ': ' + text : '') });
+          doneJson(502, { error: 'Machine HTTP ' + getRes.statusCode + (text ? ': ' + text : '') });
         }
       });
     });
     getReq.on('timeout', () => getReq.destroy(new Error('Connection timed out')));
     getReq.on('error', (err) => {
-      sendJson(res, 502, { error: 'Cannot reach ' + target.host + ':' + target.port + ' — ' + err.message });
+      doneJson(502, { error: 'Cannot reach ' + target.host + ':' + target.port + ' — ' + err.message });
     });
     getReq.end();
     return;
   }
 
-  sendJson(res, 405, { error: 'Method not allowed' });
+  sendJson(res, 405, { error: 'Method not allowed' }, KARYA_CORS_HEADERS);
 }
 
 // The whole request pipeline lives here so the local listener and the Vercel
@@ -319,7 +368,7 @@ function handleKaryaCncProxy(req, res, pathname) {
 function handler(req, res) {
   // KaryaCNC LAN HTTP upload helper + AI bridge endpoints first
   const url = (req.url || '').split('?')[0];
-  if (url === '/api/karyacnc/upload' || url === '/api/karyacnc/startjob') {
+  if (url === '/api/karyacnc/upload' || url === '/api/karyacnc/startjob' || url === '/api/karyacnc/health') {
     handleKaryaCncProxy(req, res, url);
     return;
   }
@@ -514,10 +563,11 @@ if (require.main === module) {
         if (n.family === 'IPv4' && !n.internal) addrs.push(n.address);
       }
     }
-    console.log('minisketch server (statis + AI bridge) on:');
+    console.log('minisketch server (statis + AI bridge + KaryaCNC proxy) on:');
     console.log('  http://localhost:' + PORT + '/');
     for (const a of addrs) console.log('  http://' + a + ':' + PORT + '/');
     console.log('  AI bridge: endpoint /api/chat di port yang sama — "AI bridge URL" di Settings boleh kosong');
+    console.log('  KaryaCNC proxy: POST /api/karyacnc/upload & GET /api/karyacnc/startjob');
   });
 }
 

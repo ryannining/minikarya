@@ -1627,45 +1627,6 @@ details.settings-group.hidden {
 .cnc-status[data-kind="error"] { color: var(--danger); }
 .cnc-status[data-kind="busy"] { color: var(--accent-ink); }
 
-/* ---- Cost estimate: reads like an invoice, so the numbers line up ---- */
-.cost-box { width: min(300px, calc(100vw - 24px)); }
-.cost-rows { margin: 8px 0 6px; }
-.cost-line {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 11.5px;
-  line-height: 1.55;
-  color: var(--muted);
-}
-.cost-line b { color: var(--ink); font-weight: 600; }
-.cost-rows .cost-line + .cost-line { border-top: 1px dashed var(--line); }
-.cost-result {
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
-  font-size: 12px;
-  line-height: 1.55;
-  color: var(--muted);
-}
-.cost-total {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  margin-top: 4px;
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--ink);
-}
-.cost-warn {
-  margin-top: 6px;
-  font-size: 11px;
-  line-height: 1.4;
-  color: var(--danger);
-}
-
 .cnc-row .cnc-unit { flex: 0 0 auto; }
 
 .stage {
@@ -6115,6 +6076,50 @@ body.touch-mode .ctx-bar {
   margin-top: 4px;
 }
 
+.cam-price-card {
+  margin-top: 2px;
+  padding: 7px 9px;
+  border-radius: 6px;
+  background: var(--surface-2, var(--bg));
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cam-price-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--text-2);
+}
+
+.cam-price-row b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.cam-price-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 3px;
+  padding-top: 4px;
+  border-top: 1px dashed var(--line-strong, var(--line));
+  font-size: 12.5px;
+  color: var(--ink);
+}
+
+.cam-price-total b {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--accent-ink, var(--accent));
+}
+
 .cam-grid-2 {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -6549,15 +6554,30 @@ body.touch-mode .ctx-bar {
 }
 
 .cam-gcode-list {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
-  padding: 5px 0;
+  padding: 0;
   background: var(--input, var(--bg));
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 11.5px;
-  line-height: 1.5;
+  line-height: 18px;
   font-variant-numeric: tabular-nums;
+  contain: strict;
+}
+
+.cam-gcode-spacer {
+  position: relative;
+  width: max-content;
+  min-width: 100%;
+}
+
+.cam-gcode-win {
+  position: relative;
+  width: max-content;
+  min-width: 100%;
+  will-change: transform;
 }
 
 .cam-gcode-empty {
@@ -6569,6 +6589,9 @@ body.touch-mode .ctx-bar {
 
 .cam-gl {
   display: block;
+  height: 20px;
+  line-height: 18px;
+  box-sizing: border-box;
   padding: 1px 10px;
   white-space: pre;
   cursor: pointer;

@@ -11,7 +11,8 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
 
   const PARAMS_KEY = 'minisketch.karyacnc.params.v1';
   const PROFILES_KEY = 'minisketch.karyacnc.profiles.v1';
-  const MAX_RENDER_LINES = 8000; // cap DOM line nodes for huge raster jobs
+  const GCODE_ROW_H = 20;
+  const GCODE_OVERSCAN = 15;
 
   const cam = {
     mounted: false,
@@ -42,8 +43,8 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
       markers: true,
       grid: true
     },
-    // Inspector state
-    inspectorOpen: true,
+    // Inspector state (hidden by default for clean viewport and fast startup)
+    inspectorOpen: false,
     inspectorTab: 'gcode',    // 'gcode' | 'jobjson' | 'paramsjson'
     gcodeSubTab: 'combined',  // 'combined' | 'cut' | 'engrave'
     activeLineIdx: -1,
@@ -56,7 +57,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
       rafId: 0,
       lastTs: 0
     },
-    // Cached DOM refs, geometry batches, and interactive offscreen snapshot
+    // Cached DOM refs, geometry batches, virtualized G-code state, and offscreen snapshot
     _dom: { wrap: null, canvas: null, ctx: null, hudCoords: null, jobJsonText: null },
     _canvasRect: null,
     _rectDirty: true,
@@ -66,6 +67,13 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     _crispTimer: 0,
     _lastVectorMs: 0,
     _jobJsonDirty: false,
+    _gcodeLines: null,
+    _gcodeDirty: true,
+    _gcodeHlCache: new Map(),
+    _gcodeRange: { start: -1, end: -1 },
+    _gcodeScrollRaf: 0,
+    _gcodeListEl: null,
+    _gcodeWinEl: null,
     _snap: {
       canvas: null,
       ctx: null,
@@ -163,6 +171,23 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
         </div>
 
         <div class="cam-param-scroll" id="cam-param-scroll">
+          <details class="cam-sec cam-sec-pricing" open>
+            <summary class="cam-sec-title">Harga &amp; Tagihan <span class="cam-sec-hint" id="cam-price-hint">Bahan + Jasa</span></summary>
+            <div class="cam-sec-body">
+              <div class="cam-grid-2">
+                <label class="cam-field" title="Harga material per cm² (Rp/cm²)"><span>Material (Rp/cm²)</span><input type="text" inputmode="decimal" spellcheck="false" data-num="1" data-step="1" data-min="0" data-max="1000000" data-param="pricing.matPerCm2"></label>
+                <label class="cam-field" title="Harga jasa mesin / laser per menit (Rp/menit)"><span>Jasa / mnt (Rp)</span><input type="text" inputmode="decimal" spellcheck="false" data-num="1" data-step="100" data-min="0" data-max="1000000" data-param="pricing.ratePerMin"></label>
+                <label class="cam-field" title="Margin kelonggaran bahan per sisi (mm)"><span>Margin (mm)</span><input type="text" inputmode="decimal" spellcheck="false" data-num="1" data-step="1" data-min="0" data-max="200" data-param="pricing.matMarginMm"></label>
+              </div>
+              <div class="cam-price-card" id="cam-price-card">
+                <div class="cam-price-row"><span>Luas bahan</span><b id="cam-price-area">—</b></div>
+                <div class="cam-price-row"><span>Biaya bahan</span><b id="cam-price-mat">Rp 0</b></div>
+                <div class="cam-price-row"><span>Biaya jasa</span><b id="cam-price-svc">Rp 0</b></div>
+                <div class="cam-price-total"><span>Total Tagihan</span><b id="cam-price-total">Rp 0</b></div>
+              </div>
+            </div>
+          </details>
+
           <details class="cam-sec" open>
             <summary class="cam-sec-title">Machine &amp; Cut <span class="cam-sec-hint">Black #000</span></summary>
             <div class="cam-sec-body">
@@ -328,7 +353,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
             <span class="cam-stats-inline" id="cam-stats-inline">No job loaded</span>
             <button type="button" class="btn ghost small" id="cam-btn-fit" title="Fit view to job">Fit</button>
             <button type="button" class="btn ghost small" id="cam-btn-1to1" title="Reset zoom 1:1">1:1</button>
-            <button type="button" class="btn ghost small is-on" id="cam-btn-inspector" title="Show / hide G-code &amp; JSON inspector">G-Code</button>
+            <button type="button" class="btn ghost small" id="cam-btn-inspector" aria-expanded="false" title="Show / hide G-code &amp; JSON inspector">G-Code</button>
           </div>
         </div>
 
@@ -355,7 +380,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
             </div>
           </div>
 
-          <section class="cam-inspector" id="cam-inspector" aria-label="G-code and JSON inspector">
+          <section class="cam-inspector hidden" id="cam-inspector" aria-label="G-code and JSON inspector">
             <div class="cam-insp-head">
               <div class="cam-insp-tabs" role="tablist">
                 <button type="button" class="cam-insp-tab is-on" data-insp-tab="gcode">G-Code</button>
@@ -590,10 +615,62 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     if (stats) stats.textContent = 'No job loaded';
     const warn = document.getElementById('cam-warnings');
     if (warn) warn.classList.add('hidden');
-    const gList = document.getElementById('cam-gcode-list');
+    cam._gcodeLines = null;
+    cam._gcodeDirty = false;
+    cam._gcodeHlCache.clear();
+    cam._gcodeRange.start = -1;
+    cam._gcodeRange.end = -1;
+    cam._gcodeWinEl = null;
+    const gList = cam._gcodeListEl || (cam._gcodeListEl = document.getElementById('cam-gcode-list'));
     if (gList) gList.innerHTML = '<div class="cam-gcode-empty">Generate G-code to inspect commands here.</div>';
+    updatePricingDisplay();
     setActionButtonsEnabled(false);
     renderCanvas(false);
+  }
+
+  function updatePricingDisplay() {
+    const L = lib();
+    const areaEl = document.getElementById('cam-price-area');
+    const matEl = document.getElementById('cam-price-mat');
+    const svcEl = document.getElementById('cam-price-svc');
+    const totEl = document.getElementById('cam-price-total');
+    const hintEl = document.getElementById('cam-price-hint');
+    if (!L || !cam.result || !cam.result.stats) {
+      if (areaEl) areaEl.textContent = '—';
+      if (matEl) matEl.textContent = 'Rp 0';
+      if (svcEl) svcEl.textContent = 'Rp 0';
+      if (totEl) totEl.textContent = 'Rp 0';
+      if (hintEl) hintEl.textContent = 'Bahan + Jasa';
+      return null;
+    }
+    const q = L.calculatePricing(cam.result.stats, cam.params);
+    const fmtArea = q.wCm.toFixed(1) + ' × ' + q.hCm.toFixed(1) + ' cm (' + q.areaCm2.toFixed(1) + ' cm²)';
+    const fmtMin = q.minutes.toFixed(2).replace(/\.?0+$/, '');
+    if (areaEl) areaEl.textContent = fmtArea;
+    if (matEl) matEl.textContent = L.formatRupiah(q.materialCost);
+    if (svcEl) svcEl.textContent = fmtMin + ' mnt · ' + L.formatRupiah(q.serviceCost);
+    if (totEl) totEl.textContent = L.formatRupiah(q.totalCost);
+    if (hintEl) hintEl.textContent = L.formatRupiah(q.totalCost);
+    return q;
+  }
+
+  function updateStatsInline(dtMs, quote) {
+    const L = lib();
+    const res = cam.result;
+    const statsEl = document.getElementById('cam-stats-inline');
+    if (!statsEl || !res) return;
+    const s = res.stats;
+    const parts = [
+      s.bbox.width.toFixed(1) + ' × ' + s.bbox.height.toFixed(1) + ' mm',
+      'Cut ' + Math.round(s.cutMm + s.pocketMm + s.engraveMm + s.markMm) + ' mm',
+      'ETA ' + L.formatDuration(s.totalTimeSec),
+      s.lineCount + ' lines',
+      (s.gxBytesLen / 1024).toFixed(1) + ' KB GX'
+    ];
+    if (quote) parts.push(L.formatRupiah(quote.totalCost));
+    if (s.tabCount > 0) parts.push(s.tabCount + ' tabs');
+    if (dtMs != null) parts.push(dtMs + ' ms');
+    statsEl.textContent = parts.join('  ·  ');
   }
 
   function setActionButtonsEnabled(on) {
@@ -609,25 +686,13 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
   }
 
   function updateUiPopulated(dtMs) {
-    const L = lib();
     const res = cam.result;
     const empty = document.getElementById('cam-empty');
     if (empty) empty.classList.add('hidden');
 
-    const s = res.stats;
-    const statsEl = document.getElementById('cam-stats-inline');
-    if (statsEl) {
-      const parts = [
-        s.bbox.width.toFixed(1) + ' × ' + s.bbox.height.toFixed(1) + ' mm',
-        'Cut ' + Math.round(s.cutMm + s.pocketMm + s.engraveMm + s.markMm) + ' mm',
-        'ETA ' + L.formatDuration(s.totalTimeSec),
-        s.lineCount + ' lines',
-        (s.gxBytesLen / 1024).toFixed(1) + ' KB GX'
-      ];
-      if (s.tabCount > 0) parts.push(s.tabCount + ' tabs');
-      if (dtMs != null) parts.push(dtMs + ' ms');
-      statsEl.textContent = parts.join('  ·  ');
-    }
+    cam._lastGenMs = dtMs;
+    const quote = updatePricingDisplay();
+    updateStatsInline(dtMs, quote);
 
     const warnEl = document.getElementById('cam-warnings');
     if (warnEl) {
@@ -700,47 +765,108 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     return cam.result.combinedGcode || '';
   }
 
+  function renderGcodeVirtualSlice(force) {
+    if (!cam.inspectorOpen || cam.inspectorTab !== 'gcode') return;
+    const lines = cam._gcodeLines;
+    const listEl = cam._gcodeListEl || (cam._gcodeListEl = document.getElementById('cam-gcode-list'));
+    const winEl = cam._gcodeWinEl;
+    if (!listEl || !winEl || !lines || !lines.length) return;
+
+    const viewH = listEl.clientHeight || 400;
+    const scrollTop = listEl.scrollTop || 0;
+    const start = Math.max(0, Math.floor(scrollTop / GCODE_ROW_H) - GCODE_OVERSCAN);
+    const visCount = Math.ceil(viewH / GCODE_ROW_H) + GCODE_OVERSCAN * 2;
+    const end = Math.min(lines.length, start + visCount);
+    if (!force && cam._gcodeRange.start === start && cam._gcodeRange.end === end) return;
+
+    cam._gcodeRange.start = start;
+    cam._gcodeRange.end = end;
+    winEl.style.transform = 'translateY(' + (start * GCODE_ROW_H) + 'px)';
+
+    const isCombined = cam.gcodeSubTab === 'combined';
+    const cache = cam._gcodeHlCache;
+    const chunks = new Array(end - start);
+    for (let i = start; i < end; i++) {
+      let hl = cache.get(i);
+      if (hl === undefined) {
+        hl = highlightGcodeLine(lines[i]);
+        cache.set(i, hl);
+      }
+      const cls = isCombined && i === cam.activeLineIdx ? 'cam-gl is-active' : 'cam-gl';
+      chunks[i - start] =
+        '<div class="' + cls + '" data-ln="' + i + '">' +
+        '<span class="cam-gl-t">' + hl + '</span>' +
+        '</div>';
+    }
+    winEl.innerHTML = chunks.join('');
+  }
+
+  function scheduleGcodeVirtualScroll() {
+    if (cam._gcodeScrollRaf) return;
+    cam._gcodeScrollRaf = requestAnimationFrame(() => {
+      cam._gcodeScrollRaf = 0;
+      renderGcodeVirtualSlice(false);
+    });
+  }
+
   function renderGcodeViewer() {
-    const listEl = document.getElementById('cam-gcode-list');
+    cam._gcodeHlCache.clear();
+    cam._gcodeRange.start = -1;
+    cam._gcodeRange.end = -1;
+    if (!cam.inspectorOpen || cam.inspectorTab !== 'gcode') {
+      cam._gcodeLines = null;
+      cam._gcodeWinEl = null;
+      cam._gcodeDirty = true;
+      return;
+    }
+    cam._gcodeDirty = false;
+    const listEl = cam._gcodeListEl || (cam._gcodeListEl = document.getElementById('cam-gcode-list'));
     if (!listEl) return;
     const text = currentGcodeText();
-    if (!text.trim()) {
+    if (!text || !text.trim()) {
+      cam._gcodeLines = [];
+      cam._gcodeWinEl = null;
       listEl.innerHTML = '<div class="cam-gcode-empty">No commands in this section.</div>';
       return;
     }
     const lines = text.split('\n');
-    const limit = Math.min(lines.length, MAX_RENDER_LINES);
-    const isCombined = cam.gcodeSubTab === 'combined';
-    const chunks = [];
-    for (let i = 0; i < limit; i++) {
-      const cls = isCombined && i === cam.activeLineIdx ? 'cam-gl is-active' : 'cam-gl';
-      chunks.push(
-        '<div class="' + cls + '" data-ln="' + i + '">' +
-        '<span class="cam-gl-t">' + highlightGcodeLine(lines[i]) + '</span>' +
-        '</div>'
-      );
-    }
-    if (lines.length > limit) {
-      chunks.push('<div class="cam-gcode-trunc">Showing first ' + limit + ' of ' + lines.length + ' lines (Download / Copy includes all lines).</div>');
-    }
-    listEl.innerHTML = chunks.join('');
+    cam._gcodeLines = lines;
+    const totalH = lines.length * GCODE_ROW_H + 8;
+    listEl.innerHTML = '<div class="cam-gcode-spacer" style="height:' + totalH + 'px"><div class="cam-gcode-win"></div></div>';
+    cam._gcodeWinEl = listEl.firstChild && listEl.firstChild.firstChild ? listEl.firstChild.firstChild : null;
+    listEl.scrollTop = 0;
+    renderGcodeVirtualSlice(true);
   }
 
   function highlightActiveGcodeLine(lineIdx) {
-    if (cam.gcodeSubTab !== 'combined' || !cam.inspectorOpen || cam.inspectorTab !== 'gcode') return;
     if (lineIdx === cam.activeLineIdx) return;
-    const listEl = document.getElementById('cam-gcode-list');
-    if (!listEl) return;
-    if (cam.activeLineIdx >= 0) {
-      const prev = listEl.querySelector('.cam-gl[data-ln="' + cam.activeLineIdx + '"]');
-      if (prev) prev.classList.remove('is-active');
+    if (cam.gcodeSubTab !== 'combined' || !cam.inspectorOpen || cam.inspectorTab !== 'gcode') {
+      cam.activeLineIdx = lineIdx;
+      return;
+    }
+    const listEl = cam._gcodeListEl || (cam._gcodeListEl = document.getElementById('cam-gcode-list'));
+    const winEl = cam._gcodeWinEl;
+    if (winEl) {
+      const prevIdx = cam.activeLineIdx;
+      if (prevIdx >= cam._gcodeRange.start && prevIdx < cam._gcodeRange.end) {
+        const prevEl = winEl.children[prevIdx - cam._gcodeRange.start];
+        if (prevEl) prevEl.classList.remove('is-active');
+      }
     }
     cam.activeLineIdx = lineIdx;
-    if (lineIdx >= 0) {
-      const cur = listEl.querySelector('.cam-gl[data-ln="' + lineIdx + '"]');
-      if (cur) {
-        cur.classList.add('is-active');
-        cur.scrollIntoView({ block: 'nearest' });
+    if (lineIdx >= 0 && listEl) {
+      const viewH = listEl.clientHeight || 360;
+      const top = lineIdx * GCODE_ROW_H;
+      if (top < listEl.scrollTop) {
+        listEl.scrollTop = Math.max(0, top - GCODE_ROW_H * 2);
+      } else if (top + GCODE_ROW_H > listEl.scrollTop + viewH) {
+        listEl.scrollTop = Math.max(0, top - viewH + GCODE_ROW_H * 3);
+      }
+      if (winEl && lineIdx >= cam._gcodeRange.start && lineIdx < cam._gcodeRange.end) {
+        const curEl = winEl.children[lineIdx - cam._gcodeRange.start];
+        if (curEl) curEl.classList.add('is-active');
+      } else {
+        renderGcodeVirtualSlice(true);
       }
     }
   }
@@ -1780,11 +1906,27 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     return s;
   }
 
-  function canUseLocalProxy() {
-    if (typeof location === 'undefined') return false;
-    if (location.protocol !== 'http:' && location.protocol !== 'https:') return false;
-    const h = location.hostname;
+  function isLocalOrLanHost(h) {
     return h === 'localhost' || h === '127.0.0.1' || /^192\.168\.|^10\.|^172\.(1[6-9]|2\d|3[01])\./.test(h);
+  }
+
+  function getKaryaProxyBases() {
+    if (typeof location === 'undefined') return [];
+    const bases = [];
+    const proto = location.protocol;
+    const host = location.hostname || '';
+    if ((proto === 'http:' || proto === 'https:') && isLocalOrLanHost(host)) {
+      bases.push('');
+    }
+    if (proto === 'http:') {
+      const curOrigin = location.origin || '';
+      const addIfNew = (u) => {
+        if (u !== curOrigin && bases.indexOf(u) < 0) bases.push(u);
+      };
+      addIfNew('http://127.0.0.1:8090');
+      addIfNew('http://localhost:8090');
+    }
+    return bases;
   }
 
   async function uploadToKaryaMachine() {
@@ -1811,28 +1953,30 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     setUploadStatus('Uploading ' + filename + ' (' + (payloadBlob.size / 1024).toFixed(1) + ' KB) to ' + ip + '…', 'busy');
 
     try {
-      // 1. Prefer MiniSketch local server proxy when running on localhost/LAN to bypass ESP CORS
-      if (canUseLocalProxy()) {
+      // 1. Prefer MiniSketch local Node server proxy (same-origin or local :8090) to bypass ESP CORS
+      const proxyBases = getKaryaProxyBases();
+      for (let i = 0; i < proxyBases.length; i++) {
+        const base = proxyBases[i];
         try {
-          const buf = await payloadBlob.arrayBuffer();
-          const b64 = bytesToBase64(new Uint8Array(buf));
-          const resp = await fetch('/api/karyacnc/upload', {
+          const proxyUrl = base + '/api/karyacnc/upload?ip=' + encodeURIComponent(ip) + '&filename=' + encodeURIComponent(filename);
+          const resp = await fetch(proxyUrl, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ip, filename, dataBase64: b64 })
+            headers: { 'Content-Type': 'application/octet-stream' },
+            body: payloadBlob
           });
-          if (resp.status !== 404) {
-            const j = await resp.json().catch(() => ({}));
-            if (resp.ok) {
-              setUploadStatus('Uploaded ' + filename + ' → ' + ip, 'ok');
-              toast('Uploaded ' + filename + ' to ' + ip);
-              return;
-            }
-            throw new Error(j.error || ('HTTP ' + resp.status));
+          if (resp.status === 404 || resp.status === 405) continue;
+          const j = await resp.json().catch(() => ({}));
+          if (resp.ok) {
+            setUploadStatus('Uploaded ' + filename + ' → ' + ip, 'ok');
+            toast('Uploaded ' + filename + ' to ' + ip);
+            return;
           }
+          throw new Error(j.error || ('Proxy HTTP ' + resp.status));
         } catch (proxyErr) {
-          // If proxy explicitly failed reaching the IP, surface the real error
-          if (proxyErr && !/404/.test(String(proxyErr.message || ''))) {
+          // Only fall through to next proxy candidate / direct upload on connection/404 errors;
+          // if the proxy explicitly reported reaching/failing the target IP, surface that error.
+          const msg = String((proxyErr && proxyErr.message) || '');
+          if (msg && !/failed to fetch|networkerror|404|405/i.test(msg)) {
             throw proxyErr;
           }
         }
@@ -1840,7 +1984,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
 
       // 2. Direct browser HTTP multipart POST to KaryaCNC firmware (POST http://<ip>/upload, field "file1")
       if (location.protocol === 'https:') {
-        throw new Error('HTTPS browser blocks http://' + ip + ' upload — open MiniSketch via http://127.0.0.1:8090 or download .gx');
+        throw new Error('HTTPS browser blocks http://' + ip + ' upload — run "node server/serve.js" and open http://127.0.0.1:8090 or download .gx');
       }
       const fd = new FormData();
       fd.append('file1', payloadBlob, filename);
@@ -1874,18 +2018,26 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     const filename = jobBase + '.gcode';
     setUploadStatus('Starting /' + filename + ' on ' + ip + '…', 'busy');
     try {
-      if (canUseLocalProxy()) {
-        const resp = await fetch('/api/karyacnc/startjob?ip=' + encodeURIComponent(ip) + '&jobname=' + encodeURIComponent('/' + filename));
-        if (resp.status !== 404) {
+      const proxyBases = getKaryaProxyBases();
+      for (let i = 0; i < proxyBases.length; i++) {
+        const base = proxyBases[i];
+        try {
+          const resp = await fetch(base + '/api/karyacnc/startjob?ip=' + encodeURIComponent(ip) + '&jobname=' + encodeURIComponent('/' + filename));
+          if (resp.status === 404 || resp.status === 405) continue;
           const j = await resp.json().catch(() => ({}));
           if (!resp.ok) throw new Error(j.error || ('HTTP ' + resp.status));
           setUploadStatus('Job started on ' + ip, 'ok');
           toast('Started /' + filename + ' on ' + ip);
           return;
+        } catch (proxyErr) {
+          const msg = String((proxyErr && proxyErr.message) || '');
+          if (msg && !/failed to fetch|networkerror|404|405/i.test(msg)) {
+            throw proxyErr;
+          }
         }
       }
       if (location.protocol === 'https:') {
-        throw new Error('HTTPS browser blocks http://' + ip + ' — use http://127.0.0.1:8090');
+        throw new Error('HTTPS browser blocks http://' + ip + ' — run "node server/serve.js" and open http://127.0.0.1:8090');
       }
       await fetch('http://' + ip + '/startjob?jobname=' + encodeURIComponent('/' + filename), { mode: 'no-cors' });
       setUploadStatus('Start command sent to ' + ip, 'ok');
@@ -1895,15 +2047,6 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
       setUploadStatus(msg, 'error');
       toast(msg);
     }
-  }
-
-  function bytesToBase64(u8) {
-    let bin = '';
-    const chunk = 0x8000;
-    for (let i = 0; i < u8.length; i += chunk) {
-      bin += String.fromCharCode.apply(null, u8.subarray(i, i + chunk));
-    }
-    return btoa(bin);
   }
 
   function downloadBlob(blob, filename) {
@@ -1984,7 +2127,12 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
         if (pText && document.activeElement !== pText) {
           pText.value = JSON.stringify(cam.params, null, 2);
         }
-        if (!path.startsWith('upload.')) scheduleRegen();
+        if (path.startsWith('pricing.')) {
+          const quote = updatePricingDisplay();
+          if (cam.result) updateStatsInline(cam._lastGenMs, quote);
+        } else if (!path.startsWith('upload.')) {
+          scheduleRegen();
+        }
       });
 
       if (isNum) {
@@ -2034,6 +2182,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
               drill: Object.assign({}, cam.params.drill, pr.patch.drill || {}),
               engrave: Object.assign({}, cam.params.engrave, pr.patch.engrave || {}),
               mark: Object.assign({}, cam.params.mark, pr.patch.mark || {}),
+              pricing: Object.assign({}, cam.params.pricing, pr.patch.pricing || {}),
               upload: keepUpload
             }));
             saveStoredParams();
@@ -2138,6 +2287,15 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
         btn.classList.toggle('is-on', cam.inspectorOpen);
         btn.setAttribute('aria-expanded', cam.inspectorOpen ? 'true' : 'false');
       }
+      if (cam.inspectorOpen) {
+        if (cam.inspectorTab === 'gcode') {
+          if (cam._gcodeDirty) renderGcodeViewer();
+          else renderGcodeVirtualSlice(true);
+          requestAnimationFrame(() => renderGcodeVirtualSlice(true));
+        } else if (cam.inspectorTab === 'jobjson') {
+          syncJobJsonEditor();
+        }
+      }
       cam._rectDirty = true;
       if (!opts || !opts.silent) scheduleRender(false);
     };
@@ -2221,6 +2379,11 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
         document.getElementById('cam-pane-paramsjson').classList.toggle('hidden', cam.inspectorTab !== 'paramsjson');
         document.getElementById('cam-gcode-subtabs').classList.toggle('hidden', cam.inspectorTab !== 'gcode');
         if (cam.inspectorTab === 'jobjson') syncJobJsonEditor();
+        else if (cam.inspectorTab === 'gcode' && cam.inspectorOpen) {
+          if (cam._gcodeDirty) renderGcodeViewer();
+          else renderGcodeVirtualSlice(true);
+          requestAnimationFrame(() => renderGcodeVirtualSlice(true));
+        }
       });
     });
 
@@ -2232,9 +2395,11 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
       });
     });
 
-    // Click G-code line -> jump simulator to that line!
+    // Click G-code line -> jump simulator to that line + virtual scroll handler
     const gList = document.getElementById('cam-gcode-list');
     if (gList) {
+      cam._gcodeListEl = gList;
+      gList.addEventListener('scroll', scheduleGcodeVirtualScroll, { passive: true });
       gList.addEventListener('click', (ev) => {
         const row = ev.target.closest('.cam-gl[data-ln]');
         if (!row || cam.gcodeSubTab !== 'combined') return;
@@ -2577,7 +2742,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     wireEvents(rootEl);
     const compact = window.innerWidth <= 760;
     if (cam._setParamsOpen) cam._setParamsOpen(!compact, { silent: true });
-    if (cam._setInspectorOpen) cam._setInspectorOpen(!compact, { silent: true });
+    if (cam._setInspectorOpen) cam._setInspectorOpen(false, { silent: true });
     cam.mounted = true;
     if (cam.jobJson) runGenerate(true);
     else updateUiEmpty();
@@ -2618,6 +2783,10 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     if (cam._renderRaf) {
       cancelAnimationFrame(cam._renderRaf);
       cam._renderRaf = 0;
+    }
+    if (cam._gcodeScrollRaf) {
+      cancelAnimationFrame(cam._gcodeScrollRaf);
+      cam._gcodeScrollRaf = 0;
     }
     if (cam._crispTimer) {
       clearTimeout(cam._crispTimer);

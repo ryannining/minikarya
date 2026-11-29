@@ -79,6 +79,7 @@ function buildSandbox(w) {
     splineSampleCache: 'var splineSampleCache = new Map();',
     epiCache: 'var epiCache = new Map();',
     byLayerCache: 'var byLayerCache = null;',
+    noWeldPoints: 'var noWeldPoints = new Map();',
     CONSTRUCTION_COLOR: 'var CONSTRUCTION_COLOR = "#00ff00";',
     matMul: 'var matMul = ' + C.matMul.toString() + ';',
     splineSamples: 'var splineSamples = ' + C.splineSamples.toString() + ';',

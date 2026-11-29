@@ -884,8 +884,8 @@
       ensureModal: (id) => window.MiniSketchModals
         ? window.MiniSketchModals.ensure(id)
         : Promise.resolve(document.getElementById(id)),
-      ui, settings, cnc, cost, COLORS, KEYMAP,
-      CNC_KEY, CNC_CHUNK, COST_KEY,
+      ui, settings, cnc, COLORS, KEYMAP,
+      CNC_KEY, CNC_CHUNK,
       IMAGE_DEFAULT_DPI, OFFSET_SCALE, OFFSET_PRECISION, TEXT_DEFAULT_FONT,
       GOOGLE_DEFAULT_BASE, isGeminiBaseUrl, TAU,
       P, newId, privatePoint, clamp, fmt, round2, s2w,
@@ -895,7 +895,7 @@
       pushHistory, commit, removeEntities, entityWorldPolylines, signedAreaPts,
       clipperLib, addFittedSpline, ownedGuideIds, entityEditable,
       orderLoopsBySelection, loopsByRecency, pickedLoops, dedupeLoops, loopsSameRegion,
-      selectedEntitiesForExport, costNum, costPresetsText, costLoadPresets,
+      selectedEntitiesForExport,
       flattenSpline, artContoursWorld, textOutlineWorld, artCurveSource,
       svgEntityAllowed, cncColorStroke, arrayInstanceOffsets, arrayXformPoint,
       textGeom, cncFillCode, cncLoadSettings,
@@ -5263,6 +5263,21 @@
     return has ? { minX, minY, maxX, maxY } : null;
   }
 
+  // Fast boolean check for updateUI(): avoids tessellating thousands of
+  // selected splines/arcs just to test whether any selection has bounds.
+  function hasSelectionBounds() {
+    for (const s of ui.selection) {
+      if (s.kind === 'entity') {
+        const e = state.entities[s.id];
+        if (e && entityBounds(e)) return true;
+      } else if (s.kind === 'point') {
+        const p = state.points[s.id];
+        if (p && isFinite(p.x) && isFinite(p.y)) return true;
+      }
+    }
+    return false;
+  }
+
   function selectionPointIds() {
     const ids = new Set();
     for (const s of ui.selection) {
@@ -5435,7 +5450,7 @@
   // (art groups, clone arrays, parts) whose bounds sit inside, plus the member
   // entities of any art group caught this way (a group's members carry the
   // geometry, so translating the group id alone would move nothing).
-  function arrangeLoopContents(loop, selEnts) {
+  function arrangeLoopContents(loop, selEnts, preByGroup) {
     const ids = new Set();
     for (const id of loopEntities(loop)) ids.add(+id);
     // ONLY explicitly selected children travel with the parent. Whatever else
@@ -5466,13 +5481,16 @@
       .filter(id => !skipFramed.has(+id));
     // One group index per call: the old full entity scan PER queued kid was
     // O(kids × entities) — a whole-document selection made it ~90M iterations.
-    const byGroup = new Map();
-    for (const eid in state.entities) {
-      const m = state.entities[eid];
-      if (!m || m.group == null) continue;
-      let g = byGroup.get(m.group);
-      if (!g) byGroup.set(m.group, g = []);
-      g.push(+eid);
+    let byGroup = preByGroup;
+    if (!byGroup) {
+      byGroup = new Map();
+      for (const eid in state.entities) {
+        const m = state.entities[eid];
+        if (!m || m.group == null) continue;
+        let g = byGroup.get(m.group);
+        if (!g) byGroup.set(m.group, g = []);
+        g.push(+eid);
+      }
     }
     const queue = kids.slice();
     for (let qi = 0; qi < queue.length; qi++) {
@@ -5580,8 +5598,18 @@
     }
     // What each compound claims as its own content; nested loops kept separate
     // are subtracted from their enclosing compound so they are not double-moved.
+    const byGroup = new Map();
+    if (outer.length) {
+      for (const eid in state.entities) {
+        const m = state.entities[eid];
+        if (!m || m.group == null) continue;
+        let g = byGroup.get(m.group);
+        if (!g) byGroup.set(m.group, g = []);
+        g.push(+eid);
+      }
+    }
     const rawContent = new Map();
-    for (const o of outer) rawContent.set(o.loop, new Set(arrangeLoopContents(o.loop, selEnts)));
+    for (const o of outer) rawContent.set(o.loop, new Set(arrangeLoopContents(o.loop, selEnts, byGroup)));
     const strictDescendantOf = (anc, n) => {
       for (let q = n.parent; q; q = q.parent) if (q === anc) return true;
       return false;
@@ -5702,9 +5730,24 @@
       }
     }
     for (const obj of nestGroupParts(partLoops)) {
-      const ids = obj.outer.entityIds.concat(...obj.holeRecs.map(h => h.entityIds)).filter(id => state.entities[id]);
+      const ids = [];
       let b = null;
-      for (const id of ids) { consumed.add(+id); b = mergeBounds(b, entityTightBounds(state.entities[id])); }
+      for (const id of obj.outer.entityIds) {
+        const e = state.entities[id];
+        if (!e) continue;
+        ids.push(id);
+        consumed.add(+id);
+        b = mergeBounds(b, entityTightBounds(e));
+      }
+      for (const h of obj.holeRecs) {
+        for (const id of h.entityIds) {
+          const e = state.entities[id];
+          if (!e) continue;
+          ids.push(id);
+          consumed.add(+id);
+          if (!b) b = mergeBounds(b, entityTightBounds(e));
+        }
+      }
       if (b) items.push({ ids, b });
     }
     // container objects (art / image / array / part) selected but not consumed
@@ -5720,6 +5763,38 @@
       if (bb) items.push({ ids: [id], b: bb });
     }
     return { target, items };
+  }
+
+  // Fast boolean check for updateUI(): determines whether the Arrange "Insert"
+  // button should be enabled without running nestGroupParts() or computing
+  // tight bounds over thousands of hole loops.
+  function canInsertArrange() {
+    if (!ui.selection.length) return false;
+    let hasGreen = false;
+    for (const s of ui.selection) {
+      if (s.kind === 'entity') {
+        const e = state.entities[s.id];
+        if (e && isConstructionColor(colorOf(e))) { hasGreen = true; break; }
+      } else if (s.kind === 'point') {
+        const uses = pointUses(+s.id);
+        if (uses) {
+          for (let i = 0; i < uses.length; i++) {
+            if (isConstructionColor(colorOf(uses[i]))) { hasGreen = true; break; }
+          }
+          if (hasGreen) break;
+        }
+      }
+    }
+    if (!hasGreen) return false;
+    const { sheetLoops, partLoops } = nestCollectLoops();
+    if (!sheetLoops.length) return false;
+    if (partLoops.length) return true;
+    for (const s of ui.selection) {
+      if (s.kind !== 'entity') continue;
+      const e = state.entities[s.id];
+      if (e && (e.type === 'art' || e.type === 'image' || e.type === 'array' || e.type === 'part')) return true;
+    }
+    return false;
   }
 
   // Rotate one arrange unit by `deg` (visual degrees, CCW positive) about its
@@ -23467,19 +23542,19 @@
   function updateUI() {
     // quickbar (tablet toolbar): flip / rotate / boolean need a selection;
     // the L T W H fields follow updateTransformPanel's own disabled logic
-    const qbHas = !!selectionBounds();
+    const qbHas = hasSelectionBounds();
     document.querySelectorAll('[data-quick]').forEach(b => { b.disabled = !qbHas; });
     document.querySelectorAll('.qb-act').forEach(b => { b.disabled = !qbHas; });
     // arrange tab: align needs >=2 units, distribute needs >=3, insert needs
     // at least one green (construction) box + one other object
     const unitsArr = arrangeableUnits();
     const nArr = unitsArr.length;
-    const insertInput = collectInsertInput();
+    const insertOk = canInsertArrange();
     document.querySelectorAll('[data-arrange]').forEach(b => {
       const k = b.dataset.arrange;
       const dist = k === 'dist-h' || k === 'dist-v';
       if (k === 'insert') {
-        b.disabled = !(insertInput.target.length && insertInput.items.length);
+        b.disabled = !insertOk;
         return;
       }
       b.disabled = dist ? nArr < 3 : nArr < 2;
@@ -30225,7 +30300,6 @@ function cmdSplitCurve() {
     { key: 'Alt+3', label: 'Pick: loops', match: '', kind: 'cmd' },
     { key: 'Alt+T', label: 'Mate', match: 'rb-mate', kind: 'cmd' },
     { key: 'Alt+Q', label: 'CNC', match: 'qb-cnc', kind: 'cmd' },
-    { key: 'Alt+C', label: 'Biaya', match: 'qb-cost', kind: 'cmd' },
     { key: 'Alt+R', label: 'Frame L/T/W/H', match: '', kind: 'cmd' },
     { key: '?', label: 'Help', match: '', kind: 'cmd' },
     { key: 'Shift+Z', chip: 'Sh+Z', label: 'Shortcuts', match: '', kind: 'cmd' },
@@ -30541,12 +30615,6 @@ function cmdSplitCurve() {
     if (ev.altKey && lower === 'q') {
       ev.preventDefault();
       cncQuickSend();
-      return;
-    }
-    // Alt+C opens the cost estimator (the ribbon "Biaya" button)
-    if (ev.altKey && !ev.ctrlKey && !ev.metaKey && lower === 'c') {
-      ev.preventDefault();
-      costOpen();
       return;
     }
     if (ev.altKey && lower === 'd') {
@@ -31655,129 +31723,9 @@ function cmdSplitCurve() {
     } catch (err) { /* ignore */ }
   }
 
-  // ---- Cost estimate ------------------------------------------------------
-  //
-  // The quote is computed from the SAME baked data that would be sent to
-  // KaryaCNC (cncCollectItems + cncChains): a grouped circle is measured as its
-  // flattened polyline, a clone array contributes every instance, text is
-  // traced. That way the price and the machine can never disagree, and nothing
-  // extra is transmitted — this is a read-only pass over the payload.
-  //
-  //   cut time (min) = cutLength(mm) / speed(mm/s) * repeats / 60
-  //   material       = price per cm² * bbox area (cm²)
-  //   labour         = cut time * rate per minute
-  //   total          = material + labour
-  //
-  // cost.txt holds the presets: one per line,
-  //   name, speed mm/s, repeats, material per cm², labour per minute[, kerf mm]
-  const COST_KEY = 'minisketch.costPresets.v1';
-  const cost = {
-    presets: [],          // {name, speed, repeats, matPerCm2, ratePerMin, kerf}
-    presetIdx: 0,
-    inputIdx: -1,         // which preset the editable inputs were last filled from
-    dpi: 200,             // engrave raster resolution
-    cutMm: 0,             // black (and other cut) path length
-    fastMm: 0,            // red drill: billed at 2x the cut speed
-    engraveMm: 0,         // blue path length (informational)
-    hasEngrave: false,
-    engrave: null,        // raster box estimate
-    cutSpeed: 10,
-    areaCm2: 0,
-    boxW: 0,
-    boxH: 0,
-    travelMm: 0
-  };
-
-  // "4.5" parses; "" and "abc" do not. Numbers arrive with stray spaces from a
-  // hand-edited file, so trim every field.
-  function costNum(v, dflt) {
-    const n = parseFloat(String(v == null ? '' : v).replace(',', '.').trim());
-    return isFinite(n) ? n : dflt;
-  }
-
-  function costParsePresets(text) {
-    const out = [];
-    const lines = String(text || '').split(/\r?\n/);
-    for (const raw of lines) {
-      const line = raw.trim();
-      if (!line || line.startsWith('#')) continue;
-      const f = line.split(',').map(s => s.trim());
-      // The header row carries words where the numbers belong — skip it.
-      if (f.length < 5) continue;
-      if (!isFinite(parseFloat(f[1].replace(',', '.')))) continue;
-      const speed = costNum(f[1], 0);
-      if (!(speed > 0)) continue;
-      out.push({
-        name: f[0] || 'Preset',
-        speed: speed,
-        repeats: Math.max(1, Math.round(costNum(f[2], 1))),
-        matPerCm2: Math.max(0, costNum(f[3], 0)),
-        ratePerMin: Math.max(0, costNum(f[4], 0)),
-        kerf: Math.max(0, costNum(f[5], 0))
-      });
-    }
-    return out;
-  }
-
-  function costLoadPresets() {
-    let text = null;
-    try { text = localStorage.getItem(COST_KEY); } catch (err) { /* no storage */ }
-    if (!text) text = costDefaultText();
-    cost.presets = costParsePresets(text);
-    if (!cost.presets.length) cost.presets = costParsePresets(costDefaultText());
-    if (cost.presetIdx >= cost.presets.length) cost.presetIdx = 0;
-  }
-
-  // The shipped list, used until the user saves an edited one. Kept in JS (not
-  // fetched) so the app still works from file:// with no server.
-  function costDefaultText() {
-    return [
-      'Laser Akrilik 1.5mm,10,1,30,2000',
-      'Laser Akrilik 2mm,8,1,32,2000',
-      'Laser Akrilik 2mm Warna,8,1,37,2000',
-      'Laser Akrilik 3mm,6,1,42,2000',
-      'Laser Akrilik 3mm Warna,6,1,47,2000',
-      'Laser Akrilik 4mm,4,1,52,2000',
-      'Laser Akrilik 4mm Warna,4,1,57,2000',
-      'Laser Akrilik 5mm,3,1,62,2000',
-      'Laser Akrilik 5mm Warna,3,1,67,2000',
-      'Laser Akrilik 6mm,2,1,72,2000',
-      'Laser Akrilik 6mm Warna,2,1,77,2000',
-      'Laser Triplek 3mm,8,1,5,2000',
-      'Laser Triplek 5mm,6,1,7,2000',
-      'Laser Triplek 9mm,6,2,11,2000',
-      'Laser Triplek 15mm,6,3,17,2000',
-      'MDF Hijau 3mm,6,1,7,2000',
-      'CNC MDF-H 6mm,30,3,9,2000,7',
-      'CNC MDF-H 9.5mm,30,4,12,2000,10',
-      'CNC ACP 3mm,20,1,22,2000,4.5',
-      'CNC ACP 4mm,25,2,29,2000,6',
-      'CNC PVC 5mm,40,1,25,2000,6',
-      'CNC PVC 9mm,40,2,35,2000,10'
-    ].join('\n');
-  }
-
-  function costPresetsText() {
-    return cost.presets.map(p => [
-      p.name, String(p.speed), String(p.repeats), String(p.matPerCm2), String(p.ratePerMin),
-      p.kerf ? String(p.kerf) : ''
-    ].join(',')).join('\n');
-  }
-
-  // KaryaCNC + Cost Estimator are lazy-loaded via app/cnc-cost.js
-  function costBind() {
-    const btn = document.getElementById('qb-cost');
-    if (btn) btn.addEventListener('click', () => { costOpen(); });
-  }
-  async function costOpen() {
-    const m = await ensureMod('app-cnc', 'cnc-cost', ['cost-modal', 'cnc-modal']);
-    return m.costOpen();
-  }
-  function costFillPresets() {
-    if (_msMods['cnc-cost']) _msMods['cnc-cost'].costFillPresets();
-  }
+  // KaryaCNC modal is lazy-loaded via app/cnc-cost.js
   async function openCncModal() {
-    const m = await ensureMod('app-cnc', 'cnc-cost', ['cnc-modal', 'cost-modal']);
+    const m = await ensureMod('app-cnc', 'cnc-cost', 'cnc-modal');
     return m.openCncModal();
   }
   function closeCncModal() {
@@ -31854,7 +31802,7 @@ function cmdSplitCurve() {
     getActiveTab: () => activeWorkspaceTab,
     getCamController: () => _msMods['karyacnc-cam'] || null,
     async exportJsonFromSketch(scopeOverride) {
-      const m = await ensureMod('app-cnc', 'cnc-cost', ['cnc-modal', 'cost-modal']);
+      const m = await ensureMod('app-cnc', 'cnc-cost', 'cnc-modal');
       const res = m && typeof m.cncExportJsonFrame === 'function' ? m.cncExportJsonFrame(scopeOverride) : null;
       return res ? res.frame : null;
     },
@@ -35519,7 +35467,6 @@ function cmdSplitCurve() {
           dimOthers: !!ui.dimOthers
         },
         cncConfig: { host: cnc.host, port: cnc.port, scope: cnc.scope, chain: cnc.chain, route: cnc.route },
-        costPresets: costPresetsText(),
         fontFavorites: [...fontFavorites]
       }),
       applyPrefsBundle: (data) => {
@@ -35537,8 +35484,6 @@ function cmdSplitCurve() {
         syncPickFilterUI();
         loadSolveMode();
         cncLoadSettings();
-        costLoadPresets();
-        costFillPresets();
         if (Array.isArray(data.fontFavorites)) {
           fontFavorites = new Set(data.fontFavorites.filter(x => typeof x === 'string'));
         }
@@ -35626,7 +35571,6 @@ function cmdSplitCurve() {
     initTouchMode();
     initPropertyBar();
     bindSidebarSplitter();
-    costBind();
 
     syncViewportHeight();
     window.addEventListener('resize', syncViewportHeight);

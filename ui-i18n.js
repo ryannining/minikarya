@@ -107,7 +107,6 @@
       'btn.tangent': 'Tangent',
 
       'btn.sendCnc': 'Send CNC',
-      'btn.cost': 'Cost',
 
       // Left dock
       'dock.focus': 'Focus',
@@ -196,14 +195,6 @@
       'dlg.close': 'Close',
       'dlg.export': 'Export',
       'dlg.send': 'Send',
-      'dlg.costTitle': 'Cutting Cost Estimator',
-      'dlg.costPreset': 'Preset',
-      'dlg.costName': 'Material',
-      'dlg.costMat': 'Material price',
-      'dlg.costRate': 'Cutting rate',
-      'dlg.costSpeed': 'Cut speed',
-      'dlg.costRepeats': 'Passes',
-      'dlg.costSave': 'Save to preset',
       'dlg.svgTitle': 'Export SVG',
       'dlg.svgSelected': 'Only selected objects',
       'dlg.svgVisible': 'Only visible layers',
@@ -476,7 +467,6 @@
       'btn.tangent': 'Singgung',
 
       'btn.sendCnc': 'Kirim CNC',
-      'btn.cost': 'Biaya',
 
       // Left dock
       'dock.focus': 'Fokus',
@@ -565,14 +555,6 @@
       'dlg.close': 'Tutup',
       'dlg.export': 'Ekspor',
       'dlg.send': 'Kirim',
-      'dlg.costTitle': 'Estimasi Biaya Cutting',
-      'dlg.costPreset': 'Preset',
-      'dlg.costName': 'Nama bahan',
-      'dlg.costMat': 'Harga bahan',
-      'dlg.costRate': 'Jasa cutting',
-      'dlg.costSpeed': 'Kecepatan potong',
-      'dlg.costRepeats': 'Pengulangan',
-      'dlg.costSave': 'Simpan ke preset',
       'dlg.svgTitle': 'Ekspor SVG',
       'dlg.svgSelected': 'Hanya objek terpilih',
       'dlg.svgVisible': 'Hanya layer terlihat',

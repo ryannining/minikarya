@@ -1,16 +1,18 @@
 'use strict';
-// Cost estimator: preset parsing, per-colour pricing, engrave raster maths.
+// KaryaCNC CAM Pricing Estimator + removal of standalone MiniSketch Cost panel.
 //
-//   black  cut   @ preset speed
-//   red    drill @ 2x preset speed
-//   green  never billed, excluded from the billable box
-//   blue   engrave: raster over its OWN box, one line per 1/DPI inch, 250 mm/s
+// Formula:
+//   area (cm²)     = ((bbox.width + 2*margin) / 10) * ((bbox.height + 2*margin) / 10)
+//   materialCost   = areaCm2 * matPerCm2
+//   serviceCost    = (totalTimeSec / 60) * ratePerMin
+//   totalCost      = materialCost + serviceCost
 
 const fs = require('fs');
 const path = require('path');
+const vm = require('vm');
 const root = path.resolve(__dirname, '..');
-const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
-const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+
+const KaryaCNCLib = require(path.join(root, 'tools/karyacnc-lib.js'));
 
 let pass = 0, fail = 0;
 const check = (name, cond, extra) => {
@@ -18,150 +20,215 @@ const check = (name, cond, extra) => {
   else { fail++; console.log('  FAIL  ' + name + (extra ? '  [' + extra + ']' : '')); }
 };
 
-const slice = (a, b) => {
-  const i = app.indexOf(a);
-  if (i < 0) return '';
-  const j = app.indexOf(b, i);
-  return j < 0 ? '' : app.slice(i, j);
-};
+console.log('karyacnc pricing: unit maths');
+{
+  const stats = { bbox: { width: 100, height: 50 }, totalTimeSec: 90 }; // 10x5 cm = 50 cm², 1.5 min
+  const q = KaryaCNCLib.calculatePricing(stats, {
+    pricing: { matPerCm2: 42, ratePerMin: 2000, matMarginMm: 0 }
+  });
+  check('areaCm2 = 50 cm²', Math.abs(q.areaCm2 - 50) < 1e-9, String(q.areaCm2));
+  check('materialCost = 50 * 42 = 2100', Math.abs(q.materialCost - 2100) < 1e-9, String(q.materialCost));
+  check('serviceCost = 1.5 * 2000 = 3000', Math.abs(q.serviceCost - 3000) < 1e-9, String(q.serviceCost));
+  check('totalCost = material + service = 5100', Math.abs(q.totalCost - 5100) < 1e-9, String(q.totalCost));
+  check('formatRupiah formats thousands with dots', KaryaCNCLib.formatRupiah(q.totalCost) === 'Rp 5.100', KaryaCNCLib.formatRupiah(q.totalCost));
 
-// ---- parsing ------------------------------------------------------------
-const parseSrc = slice('function costNum(', 'function costMoney(');
-const M = new Function(`
-  const COST_KEY = 'k';
-  const cost = { presets: [], presetIdx: 0, dpi: 200, cutMm: 0, areaCm2: 0, travelMm: 0 };
-  ${parseSrc}
-  return { costNum, costParsePresets, costDefaultText };
-`)();
+  const qMargin = KaryaCNCLib.calculatePricing(stats, {
+    pricing: { matPerCm2: 10, ratePerMin: 2000, matMarginMm: 5 }
+  });
+  // (100 + 10)mm * (50 + 10)mm = 11cm * 6cm = 66 cm²
+  check('margin adds 2*margin per axis (66 cm²)', Math.abs(qMargin.areaCm2 - 66) < 1e-9, String(qMargin.areaCm2));
 
-console.log('cost: preset parsing');
-const shipped = M.costParsePresets(M.costDefaultText());
-check('every shipped preset parses', shipped.length === 22, 'got ' + shipped.length);
-check('header row is skipped', !shipped.some(p => /nama bahan/i.test(p.name)));
-const acp3 = shipped.find(p => p.name === 'CNC ACP 3mm');
-check('ACP 3mm numbers are exact',
-  acp3 && acp3.speed === 20 && acp3.repeats === 1 &&
-  acp3.matPerCm2 === 22 && acp3.ratePerMin === 2000);
-check('optional 6th column becomes kerf', acp3 && acp3.kerf === 4.5);
+  const qEmpty = KaryaCNCLib.calculatePricing({ bbox: { width: 0, height: 0 }, totalTimeSec: 0 }, {
+    pricing: { matPerCm2: 42, ratePerMin: 2000, matMarginMm: 10 }
+  });
+  check('empty geometry keeps area 0 even with margin', qEmpty.areaCm2 === 0 && qEmpty.totalCost === 0);
+}
 
-// ---- per-colour pricing -------------------------------------------------
-const totalsSrc = slice('function costTotals(', 'function costFillPresets(');
-const T = new Function(`
-  const cost = {
-    presets: [], presetIdx: 0, dpi: 200,
-    cutMm: 0, fastMm: 0, engraveMm: 0, hasEngrave: false, engrave: null,
-    cutSpeed: 10, areaCm2: 0, travelMm: 0
+console.log('karyacnc pricing: presets & end-to-end generate');
+{
+  const allHavePricing = KaryaCNCLib.MATERIAL_PRESETS.every(
+    pr => pr.patch && pr.patch.pricing && Number.isFinite(pr.patch.pricing.matPerCm2) && Number.isFinite(pr.patch.pricing.ratePerMin)
+  );
+  check('every MATERIAL_PRESETS entry carries pricing patch', allHavePricing);
+
+  const job = {
+    version: 1,
+    paths: [
+      { color: '#000000', closed: true, pts: [[0, 0], [100, 0], [100, 50], [0, 50], [0, 0]] },
+      // Green guide larger than cut part — must NOT inflate billable bbox
+      { color: '#00ff00', closed: true, pts: [[-50, -50], [200, -50], [200, 200], [-50, 200], [-50, -50]] }
+    ]
   };
-  ${totalsSrc}
-  return { costTotals, cost };
-`)();
+  const params = KaryaCNCLib.normalizeParams({
+    machine: { mode: 'laser' },
+    pricing: { matPerCm2: 42, ratePerMin: 2000, matMarginMm: 0 }
+  });
+  const res = KaryaCNCLib.generate(job, params);
+  check('green guide excluded from billable bbox (100x50)',
+    Math.abs(res.stats.bbox.width - 100) < 1e-6 && Math.abs(res.stats.bbox.height - 50) < 1e-6,
+    JSON.stringify(res.stats.bbox));
+  const quote = KaryaCNCLib.calculatePricing(res.stats, params);
+  check('end-to-end quote sums material + service',
+    quote.materialCost === 2100 &&
+    quote.serviceCost > 0 &&
+    Math.abs(quote.totalCost - (quote.materialCost + quote.serviceCost)) < 1e-9,
+    JSON.stringify(quote));
+}
 
-console.log('cost: per-colour pricing');
-T.cost.presets = [{ name: 'p', speed: 10, repeats: 1, matPerCm2: 30, ratePerMin: 60, kerf: 0 }];
-T.cost.presetIdx = 0;
-T.cost.cutMm = 6000;
-T.cost.fastMm = 0;
-T.cost.engrave = null;
-T.cost.areaCm2 = 10;
-let t = T.costTotals();
-check('cut only: 6000mm @10mm/s = 10 min', Math.abs(t.cutMin - 10) < 1e-9, String(t.cutMin));
+console.log('karyacnc pricing: live CAM UI update');
+{
+  const makeEl = (tag) => {
+    const attrs = new Map();
+    const listeners = new Map();
+    const classes = new Set();
+    const el = {
+      tagName: String(tag || 'div').toUpperCase(),
+      value: '',
+      textContent: '',
+      innerHTML: '',
+      checked: false,
+      hidden: false,
+      disabled: false,
+      style: {},
+      dataset: {},
+      scrollTop: 0,
+      clientHeight: 400,
+      classList: {
+        add: (...c) => c.forEach(x => classes.add(x)),
+        remove: (...c) => c.forEach(x => classes.delete(x)),
+        toggle: (x, f) => (f === undefined ? (classes.has(x) ? classes.delete(x) : classes.add(x)) : (f ? classes.add(x) : classes.delete(x))),
+        contains: (x) => classes.has(x)
+      },
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : null),
+      addEventListener: (ev, fn) => {
+        if (!listeners.has(ev)) listeners.set(ev, []);
+        listeners.get(ev).push(fn);
+      },
+      dispatchEvent: (ev) => {
+        const list = listeners.get(ev.type) || [];
+        list.forEach(fn => fn({ type: ev.type, target: el, preventDefault: () => {} }));
+      },
+      querySelector: () => null,
+      querySelectorAll: () => [],
+      focus: () => {}
+    };
+    return el;
+  };
 
-T.cost.cutMm = 0;
-T.cost.fastMm = 6000;
-t = T.costTotals();
-check('red drill runs at 2x speed: 6000mm @20mm/s = 5 min',
-  Math.abs(t.drillMin - 5) < 1e-9, String(t.drillMin));
+  const els = new Map();
+  const trackIds = [
+    'cam-price-area', 'cam-price-mat', 'cam-price-svc', 'cam-price-total',
+    'cam-price-hint', 'cam-stats-inline', 'cam-empty', 'cam-warnings',
+    'cam-paramsjson-text', 'cam-jobjson-text', 'cam-inspector',
+    'cam-btn-inspector', 'cam-gcode-list', 'cam-gcode-scroll',
+    'cam-gcode-spacer', 'cam-gcode-slice'
+  ];
+  trackIds.forEach(id => els.set(id, makeEl('div')));
 
-T.cost.fastMm = 0;
-T.cost.areaCm2 = 0;
-T.cost.engrave = { minutes: 4, wMm: 100, hMm: 100, lines: 100 };
-t = T.costTotals();
-check('engrave time is added to the total', Math.abs(t.minutes - 4) < 1e-9, String(t.minutes));
-check('labour bills every minute of engrave too',
-  Math.abs(t.labour - 240) < 1e-9, String(t.labour));
+  const paramInputs = [];
+  const registerParamInput = (pathStr, val) => {
+    const inp = makeEl('input');
+    inp.setAttribute('data-param', pathStr);
+    inp.setAttribute('data-num', '1');
+    inp.setAttribute('data-min', '0');
+    inp.setAttribute('data-max', '1000000');
+    inp.value = String(val);
+    paramInputs.push(inp);
+    return inp;
+  };
+  const matInp = registerParamInput('pricing.matPerCm2', 42);
+  const svcInp = registerParamInput('pricing.ratePerMin', 2000);
+  const mrgInp = registerParamInput('pricing.matMarginMm', 0);
 
-T.cost.presets[0].repeats = 2;
-t = T.costTotals();
-check('repeats multiply cut, drill AND engrave',
-  Math.abs(t.cutMin - 0) < 1e-9 && Math.abs(t.engraveMin - 8) < 1e-9,
-  String(t.engraveMin));
+  const canvasEl = makeEl('canvas');
+  canvasEl.width = 800; canvasEl.height = 500;
+  canvasEl.getBoundingClientRect = () => ({ left: 0, top: 0, width: 800, height: 500 });
+  canvasEl.getContext = () => ({
+    setTransform: () => {}, clearRect: () => {}, fillRect: () => {}, strokeRect: () => {},
+    beginPath: () => {}, moveTo: () => {}, lineTo: () => {}, stroke: () => {}, fill: () => {},
+    arc: () => {}, setLineDash: () => {}, fillText: () => {}, save: () => {}, restore: () => {},
+    drawImage: () => {}
+  });
+  els.set('cam-canvas', canvasEl);
 
-T.cost.presets[0].repeats = 1;
-T.cost.engrave = { minutes: 4, wMm: 100, hMm: 100, lines: 100 };
-T.cost.cutMm = 6000;
-T.cost.areaCm2 = 10;
-t = T.costTotals();
-check('engrave cost is reported on its own',
-  Math.abs(t.engraveCost - 240) < 1e-9, String(t.engraveCost));
-check('cut cost excludes the engrave portion',
-  Math.abs(t.cutCost - 600) < 1e-9, String(t.cutCost));
-check('cut + engrave = billed labour',
-  Math.abs((t.cutCost + t.engraveCost) - t.labour) < 1e-9,
-  t.cutCost + '+' + t.engraveCost + ' vs ' + t.labour);
+  const wsEl = makeEl('div');
+  wsEl.querySelectorAll = (sel) => (sel === '[data-param]' ? paramInputs : []);
+  wsEl.querySelector = () => null;
+  els.set('cam-workspace', wsEl);
 
-// ---- engrave raster maths ----------------------------------------------
-const eng = slice('function costEngraveBox(', 'function costTotals(');
-const E = new Function(`
-  const cost = { dpi: 200 };
-  const COST_ENGRAVE_SPEED = 250;
-  const isFinite = Number.isFinite;
-  ${eng}
-  return { costEngraveBox, cost };
-`)();
+  const ctx = {
+    window: {
+      KaryaCNCLib,
+      MiniSketchModules: {},
+      location: { origin: 'http://127.0.0.1:8090', protocol: 'http:' },
+      addEventListener: () => {}
+    },
+    document: {
+      activeElement: null,
+      getElementById: (id) => els.get(id) || null,
+      createElement: (tag) => makeEl(tag),
+      addEventListener: () => {},
+      querySelectorAll: () => []
+    },
+    localStorage: { getItem: () => null, setItem: () => {} },
+    requestAnimationFrame: (fn) => { fn(); return 1; },
+    cancelAnimationFrame: () => {},
+    performance: { now: () => 0 },
+    Event: function (t) { this.type = t; },
+    Path2D: function () { this.moveTo = () => {}; this.lineTo = () => {}; },
+    KaryaCNCLib,
+    console, setTimeout, clearTimeout, Math, Number, String, Array, Object, Map, Set, JSON, Error, RegExp, Date
+  };
+  ctx.window.document = ctx.document;
+  vm.runInNewContext(fs.readFileSync(path.join(root, 'app/karyacnc-cam.js'), 'utf8'), ctx);
+  const ctrl = ctx.window.MiniSketchModules['karyacnc-cam']({ toast: () => {} });
+  ctrl.onActivate();
 
-console.log('cost: engrave raster');
-// 200 dpi -> 25.4/200 = 0.127 mm per line
-let g = E.costEngraveBox(0, 0, 100, 100);
-check('200 dpi => 0.127 mm line pitch', Math.abs(g.lineMm - 0.127) < 1e-9, String(g.lineMm));
-check('lines = height / pitch', Math.abs(g.lines - (100 / 0.127)) < 1e-6, String(g.lines));
-check('raster length = lines * width',
-  Math.abs(g.lengthMm - g.lines * 100) < 1e-6, String(g.lengthMm));
-check('time = length / 250mm/s / 60',
-  Math.abs(g.minutes - g.lengthMm / 250 / 60) < 1e-12, String(g.minutes));
+  const genCountBefore = (() => {
+    const origGen = KaryaCNCLib.generate;
+    let calls = 0;
+    KaryaCNCLib.generate = function () { calls++; return origGen.apply(this, arguments); };
+    ctrl.receiveJob({
+      version: 1,
+      paths: [{ color: '#000000', closed: true, pts: [[0, 0], [100, 0], [100, 50], [0, 50], [0, 0]] }]
+    });
+    const initialCalls = calls;
+    const total1 = els.get('cam-price-total').textContent;
+    matInp.value = '100';
+    matInp.dispatchEvent({ type: 'input' });
+    const total2 = els.get('cam-price-total').textContent;
+    svcInp.value = '4000';
+    svcInp.dispatchEvent({ type: 'input' });
+    const total3 = els.get('cam-price-total').textContent;
+    const inlineTxt = els.get('cam-stats-inline').textContent;
+    KaryaCNCLib.generate = origGen;
+    return { initialCalls, callsAfter: calls, total1, total2, total3, inlineTxt };
+  })();
 
-E.cost.dpi = 400;
-g = E.costEngraveBox(0, 0, 100, 100);
-check('doubling dpi halves the pitch and doubles the time',
-  Math.abs(g.lineMm - 25.4 / 400) < 1e-12 && g.lines > 700, String(g.lines));
+  check('changing pricing inputs updates total without regenerating G-code',
+    genCountBefore.initialCalls === 1 && genCountBefore.callsAfter === 1,
+    'calls=' + genCountBefore.initialCalls + '->' + genCountBefore.callsAfter);
+  check('matPerCm2=100 increases total above initial',
+    genCountBefore.total1 !== genCountBefore.total2 &&
+    els.get('cam-price-mat').textContent === 'Rp 5.000',
+    genCountBefore.total1 + ' -> ' + genCountBefore.total2 + ' (mat=' + els.get('cam-price-mat').textContent + ')');
+  check('ratePerMin=4000 updates total again and displays Rp in inline stats',
+    genCountBefore.total2 !== genCountBefore.total3 && /Rp /.test(genCountBefore.inlineTxt),
+    genCountBefore.total3 + ' | ' + genCountBefore.inlineTxt);
+}
 
-E.cost.dpi = 0;
-g = E.costEngraveBox(0, 0, 10, 10);
-check('a zero dpi cannot divide by zero', isFinite(g.lines) && g.dpi === 200, String(g.dpi));
-
-E.cost.dpi = 200;
-g = E.costEngraveBox(0, 0, 0, 0);
-check('an empty box costs no engrave time', g.minutes === 0);
-
-// ---- the rules live in the source --------------------------------------
-console.log('cost: rules');
-const meas = slice('function costMeasure(', 'function costEngraveBox(');
-check('green is skipped before it is measured',
-  /col === COST_GREEN\) continue;/.test(meas));
-check('red is billed separately at double speed',
-  /cost\.fastMm|fast \+= len/.test(meas) && /\* 2/.test(slice('function costTotals(', 'function costFillPresets(')));
-check('engrave box comes from the BLUE geometry only',
-  /col === COST_BLUE/.test(meas) && /eMinX/.test(meas));
-check('measurement still runs on the baked CNC payload',
-  /cncChains\(\s*cncCollectItems\(/.test(meas));
-check('the billable box also records width and height, not just area',
-  /cost\.boxW = /.test(meas) && /cost\.boxH = /.test(meas));
-// One rectangle, not one per blue shape: the head rasters the whole span.
-check('engrave box is a single merged box across every blue shape',
-  /eMinX/.test(meas) && /eMaxX/.test(meas) &&
-  (meas.match(/costEngraveBox\(/g) || []).length === 1,
-  String((meas.match(/costEngraveBox\(/g) || []).length));
-
-const render = slice('function costRender(', 'function costOpen(');
-check('the panel shows the bounding box as W x H',
-  /Bounding box[\s\S]{0,90}×[\s\S]{0,60}mm/.test(render));
-check('the panel shows Engrave size', /Engrave size/.test(render));
-check('the panel shows Engrave cost', /Engrave cost/.test(render));
-
-console.log('cost: ui');
-check('the modal offers a DPI input', /id="cost-dpi"/.test(html));
-check('DPI defaults to 200', /id="cost-dpi"[^>]*value="200"/.test(html));
-check('DPI is persisted on the cost state', /cost\.dpi = v > 0/.test(app));
-check('changing DPI recomputes the quote', /cost\.dpi = v[\s\S]{0,160}costMeasure\(\)/.test(app));
+console.log('minisketch standalone cost panel: removed');
+{
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  const modals = fs.readFileSync(path.join(root, 'ui/modals.js'), 'utf8');
+  const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+  const cncCost = fs.readFileSync(path.join(root, 'app/cnc-cost.js'), 'utf8');
+  check('index.html has no #qb-cost button', !/id="qb-cost"/.test(html));
+  check('ui/modals.js has no cost-modal template', !/"cost-modal"/.test(modals));
+  check('app.js has no costOpen / costBind / Alt+C', !/\bcostOpen\b|\bcostBind\b|\bCOST_KEY\b|Alt\+C/.test(app));
+  check('app/cnc-cost.js has no standalone cost estimator', !/\bcostOpen\b|\bcostBind\b|cost-modal/.test(cncCost));
+}
 
 console.log('\n' + pass + ' passed, ' + fail + ' failed');
 process.exit(fail ? 1 : 0);

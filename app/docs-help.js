@@ -31,7 +31,7 @@ window.MiniSketchModules["docs-help"] = function init_docs_help(_H) {
       { title: { en: 'Edit', id: 'Edit' }, keys: ['Z', 'N', 'Shift+L', 'Alt+W', 'Ctrl+J', 'Ctrl+K', 'Ctrl+Shift+M', 'Ctrl+G', 'Ctrl+U', 'Ctrl+L', 'Ctrl+Shift+L'] },
       { title: { en: 'Boolean', id: 'Boolean' }, keys: ['Ctrl++', 'Ctrl+-', 'Ctrl+0'] },
       { title: { en: 'View & solve', id: 'Tampilan' }, keys: ['#', '%', '3', 'F1', 'F2', 'F3', 'Alt+1', 'Alt+2', 'Alt+3', 'Shift+F', 'F9', '?', 'Shift+Z'] },
-      { title: { en: 'Machine', id: 'Mesin' }, keys: ['Alt+Q', 'Alt+C'] },
+      { title: { en: 'Machine', id: 'Mesin' }, keys: ['Alt+Q'] },
       { title: { en: 'Frame', id: 'Bingkai' }, keys: ['Alt+R'] },
     ];
     const byKey = {};

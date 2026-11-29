@@ -114,6 +114,11 @@
       machineIp: '',
       jobName: 'minisketch_job',
       compressGx: true
+    },
+    pricing: {
+      matPerCm2: 42,            // harga material per cm^2 (Rp/cm^2)
+      ratePerMin: 2000,         // harga jasa mesin/laser per menit (Rp/menit)
+      matMarginMm: 0            // margin kelonggaran bahan per sisi (mm)
     }
   };
 
@@ -127,7 +132,8 @@
         cut: { feed: 16, travel: 80, repeat: 2, zDown: 3.4, powerPct: 100, climb: false },
         tabs: { enabled: true, height: 1.2, length: 3, everyMm: 200, maxTabs: 6, insideTabs: false },
         pocket: { depth: 1.5, stepoverPct: 55, feed: 18 },
-        drill: { autoConvert: true, maxLength: 7, depth: 3.4, feed: 8, peckStep: 1.8 }
+        drill: { autoConvert: true, maxLength: 7, depth: 3.4, feed: 8, peckStep: 1.8 },
+        pricing: { matPerCm2: 5, ratePerMin: 2000 }
       }
     },
     {
@@ -138,7 +144,8 @@
         cut: { feed: 14, travel: 80, repeat: 3, zDown: 6.4, powerPct: 100, climb: false },
         tabs: { enabled: true, height: 1.5, length: 3.5, everyMm: 220, maxTabs: 6, insideTabs: false },
         pocket: { depth: 3.0, stepoverPct: 55, feed: 16 },
-        drill: { autoConvert: true, maxLength: 7, depth: 6.4, feed: 7, peckStep: 2.2 }
+        drill: { autoConvert: true, maxLength: 7, depth: 6.4, feed: 7, peckStep: 2.2 },
+        pricing: { matPerCm2: 9, ratePerMin: 2000 }
       }
     },
     {
@@ -149,7 +156,8 @@
         cut: { feed: 10, travel: 70, repeat: 3, zDown: 3.3, powerPct: 100, climb: true, rampDown: true },
         tabs: { enabled: true, height: 1.0, length: 2.5, everyMm: 160, maxTabs: 6, insideTabs: false },
         pocket: { depth: 1.2, stepoverPct: 45, feed: 10 },
-        drill: { autoConvert: true, maxLength: 5, depth: 3.3, feed: 5, peckStep: 1.0 }
+        drill: { autoConvert: true, maxLength: 5, depth: 3.3, feed: 5, peckStep: 1.0 },
+        pricing: { matPerCm2: 42, ratePerMin: 2000 }
       }
     },
     {
@@ -160,7 +168,8 @@
         cut: { feed: 15, travel: 90, repeat: 2, zDown: 4.3, powerPct: 100, climb: false },
         tabs: { enabled: true, height: 1.2, length: 4.0, everyMm: 280, maxTabs: 6, insideTabs: false },
         pocket: { depth: 2.2, stepoverPct: 55, feed: 16 },
-        drill: { autoConvert: true, maxLength: 7, depth: 4.3, feed: 7, peckStep: 2.0 }
+        drill: { autoConvert: true, maxLength: 7, depth: 4.3, feed: 7, peckStep: 2.0 },
+        pricing: { matPerCm2: 29, ratePerMin: 2000 }
       }
     },
     {
@@ -171,7 +180,8 @@
         cut: { feed: 12, travel: 150, repeat: 1, zDown: 0, powerPct: 90 },
         tabs: { enabled: true, height: 0, length: 0.6, everyMm: 140, maxTabs: 6, insideTabs: false },
         engrave: { feed: 180, powerPct: 35, outlinePass: true, outlineFeed: 50, outlinePowerPct: 45, lineSpacingMm: 0.2, bidirectional: true, engraveFirst: true },
-        mark: { enabled: true, feed: 45, powerPct: 20 }
+        mark: { enabled: true, feed: 45, powerPct: 20 },
+        pricing: { matPerCm2: 5, ratePerMin: 2000 }
       }
     },
     {
@@ -182,7 +192,8 @@
         cut: { feed: 10, travel: 180, repeat: 1, zDown: 0, powerPct: 85 },
         tabs: { enabled: false, height: 0, length: 0.5, everyMm: 160, maxTabs: 4, insideTabs: false },
         engrave: { feed: 220, powerPct: 30, outlinePass: true, outlineFeed: 60, outlinePowerPct: 35, lineSpacingMm: 0.18, bidirectional: true, engraveFirst: true },
-        mark: { enabled: true, feed: 60, powerPct: 18 }
+        mark: { enabled: true, feed: 60, powerPct: 18 },
+        pricing: { matPerCm2: 42, ratePerMin: 2000 }
       }
     },
     {
@@ -193,7 +204,8 @@
         cut: { feed: 35, travel: 200, repeat: 1, zDown: 0, powerPct: 45 },
         tabs: { enabled: true, height: 0, length: 0.4, everyMm: 80, maxTabs: 6, insideTabs: false },
         engrave: { feed: 200, powerPct: 20, outlinePass: false, lineSpacingMm: 0.2, bidirectional: true, engraveFirst: true },
-        mark: { enabled: true, feed: 80, powerPct: 15 }
+        mark: { enabled: true, feed: 80, powerPct: 15 },
+        pricing: { matPerCm2: 2, ratePerMin: 1500 }
       }
     }
   ];
@@ -314,6 +326,11 @@
     p.upload.machineIp = String(p.upload.machineIp || '').trim();
     p.upload.jobName = String(p.upload.jobName || 'minisketch_job').trim().replace(/[^a-zA-Z0-9._-]/g, '_') || 'minisketch_job';
     p.upload.compressGx = p.upload.compressGx !== false;
+
+    p.pricing = p.pricing || {};
+    p.pricing.matPerCm2 = num(p.pricing.matPerCm2, 42, 0, 1000000);
+    p.pricing.ratePerMin = num(p.pricing.ratePerMin, 2000, 0, 1000000);
+    p.pricing.matMarginMm = num(p.pricing.matMarginMm, 0, 0, 200);
 
     return p;
   }
@@ -2133,6 +2150,48 @@
     return m + ':' + String(rem).padStart(2, '0');
   }
 
+  function calculatePricing(stats, params) {
+    const p = (params && params.pricing) || DEFAULT_PARAMS.pricing;
+    const matPerCm2 = num(p.matPerCm2, 42, 0, 1000000);
+    const ratePerMin = num(p.ratePerMin, 2000, 0, 1000000);
+    const marginMm = num(p.matMarginMm, 0, 0, 200);
+    const bbox = (stats && stats.bbox) || { width: 0, height: 0 };
+    const rawW = Math.max(0, Number(bbox.width) || 0);
+    const rawH = Math.max(0, Number(bbox.height) || 0);
+    const hasGeom = rawW > 0 || rawH > 0;
+    const wMm = hasGeom ? (rawW + marginMm * 2) : 0;
+    const hMm = hasGeom ? (rawH + marginMm * 2) : 0;
+    const wCm = wMm / 10;
+    const hCm = hMm / 10;
+    const areaCm2 = wCm * hCm;
+    const timeSec = Math.max(0, Number(stats && stats.totalTimeSec) || 0);
+    const minutes = timeSec / 60;
+    const materialCost = areaCm2 * matPerCm2;
+    const serviceCost = minutes * ratePerMin;
+    const totalCost = materialCost + serviceCost;
+    return {
+      wMm,
+      hMm,
+      wCm,
+      hCm,
+      areaCm2,
+      timeSec,
+      minutes,
+      matPerCm2,
+      ratePerMin,
+      matMarginMm: marginMm,
+      materialCost,
+      serviceCost,
+      totalCost
+    };
+  }
+
+  function formatRupiah(v) {
+    const n = Math.round(Number(v) || 0);
+    const sign = n < 0 ? '-' : '';
+    return sign + 'Rp ' + String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  }
+
   return {
     VERSION: '1.1.0',
     DEFAULT_PARAMS,
@@ -2143,6 +2202,8 @@
     encodeGX,
     decodeGX,
     parseGcodeToMoves,
-    formatDuration
+    formatDuration,
+    calculatePricing,
+    formatRupiah
   };
 });
