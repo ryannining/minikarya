@@ -55,6 +55,33 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
       speed: 5,
       rafId: 0,
       lastTs: 0
+    },
+    // Cached DOM refs, geometry batches, and interactive offscreen snapshot
+    _dom: { wrap: null, canvas: null, ctx: null, hudCoords: null, jobJsonText: null },
+    _canvasRect: null,
+    _rectDirty: true,
+    _renderCache: null,
+    _renderRaf: 0,
+    _pendingInteractive: false,
+    _crispTimer: 0,
+    _lastVectorMs: 0,
+    _jobJsonDirty: false,
+    _snap: {
+      canvas: null,
+      ctx: null,
+      valid: false,
+      zoom: 1,
+      panX: 0,
+      panY: 0,
+      w: 0,
+      h: 0,
+      dpr: 1,
+      padW: 0,
+      padH: 0,
+      cssW: 0,
+      cssH: 0,
+      dark: true,
+      layerMask: 0
     }
   };
 
@@ -540,17 +567,23 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     cam.result = L.generate(cam.jobJson, cam.params, { ClipperLib: window.ClipperLib });
     const dtMs = Math.round(performance.now() - t0);
 
+    cam._renderCache = null;
+    cam._snap.valid = false;
+    cam._lastVectorMs = 0;
     cam.sim.progress = 1;
     cam.sim.timeSec = cam.result.stats.totalTimeSec || 0;
     cam.activeLineIdx = -1;
 
     updateUiPopulated(dtMs);
     if (shouldFit) fitView();
-    else renderCanvas();
+    else renderCanvas(false);
     return cam.result;
   }
 
   function updateUiEmpty() {
+    cam._renderCache = null;
+    cam._snap.valid = false;
+    cam._lastVectorMs = 0;
     const empty = document.getElementById('cam-empty');
     if (empty) empty.classList.remove('hidden');
     const stats = document.getElementById('cam-stats-inline');
@@ -560,7 +593,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     const gList = document.getElementById('cam-gcode-list');
     if (gList) gList.innerHTML = '<div class="cam-gcode-empty">Generate G-code to inspect commands here.</div>';
     setActionButtonsEnabled(false);
-    renderCanvas();
+    renderCanvas(false);
   }
 
   function setActionButtonsEnabled(on) {
@@ -606,20 +639,26 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
       }
     }
 
-    const jText = document.getElementById('cam-jobjson-text');
-    if (jText && document.activeElement !== jText) {
-      try {
-        // Keep preview fast even if job has thousands of points
-        const jsonStr = JSON.stringify(cam.jobJson, null, 2);
-        jText.value = jsonStr.length > 250000
-          ? JSON.stringify(cam.jobJson)
-          : jsonStr;
-      } catch (e) { /* ignore */ }
-    }
+    cam._jobJsonDirty = true;
+    if (cam.inspectorTab === 'jobjson') syncJobJsonEditor();
 
     renderGcodeViewer();
     setActionButtonsEnabled(true);
     updateSimReadout();
+  }
+
+  function syncJobJsonEditor() {
+    if (!cam._jobJsonDirty) return;
+    const jText = cam._dom.jobJsonText || (cam._dom.jobJsonText = document.getElementById('cam-jobjson-text'));
+    if (!jText || document.activeElement === jText || !cam.jobJson) return;
+    cam._jobJsonDirty = false;
+    try {
+      // Keep preview fast even if job has thousands of points
+      const jsonStr = JSON.stringify(cam.jobJson, null, 2);
+      jText.value = jsonStr.length > 250000
+        ? JSON.stringify(cam.jobJson)
+        : jsonStr;
+    } catch (e) { /* ignore */ }
   }
 
   // ---- G-code Syntax Highlighted Viewer (no line numbers, rich token colors)
@@ -706,31 +745,66 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     }
   }
 
-  // ---- Canvas Camera & High-DPI Rendering ----------------------------------
+  // ---- Canvas Camera & High-DPI Batched Rendering --------------------------
+  const HAS_PATH2D = typeof Path2D === 'function';
+  const _dashEmpty = [];
+  const _dash2 = [0, 0];
+  const _dash44 = [4, 4];
+  const _moveDrawOrder = ['rapid', 'engrave', 'pocket', 'cut_in', 'cut_out', 'cut', 'mark', 'drill'];
+  const _palDark = {
+    cut_out: '#38bdf8',
+    cut_in: '#fb923c',
+    cut: '#38bdf8',
+    pocket: '#c084fc',
+    engrave: '#60a5fa',
+    mark: '#f87171',
+    drill: '#f472b6',
+    rapid: 'rgba(251,191,36,0.34)'
+  };
+  const _palLight = {
+    cut_out: '#0284c7',
+    cut_in: '#ea580c',
+    cut: '#0284c7',
+    pocket: '#9333ea',
+    engrave: '#2563eb',
+    mark: '#dc2626',
+    drill: '#db2777',
+    rapid: 'rgba(180,83,9,0.36)'
+  };
+
+  function getLayerMask() {
+    const L = cam.layers;
+    return (L.json ? 1 : 0) |
+      (L.cut ? 2 : 0) |
+      (L.pocket ? 4 : 0) |
+      (L.engrave ? 8 : 0) |
+      (L.rapid ? 16 : 0) |
+      (L.arrows ? 32 : 0) |
+      (L.markers ? 64 : 0);
+  }
+
   function getCanvasMetrics() {
-    const wrap = document.getElementById('cam-canvas-wrap');
-    const canvas = document.getElementById('cam-canvas');
+    const dom = cam._dom;
+    const wrap = dom.wrap || (dom.wrap = document.getElementById('cam-canvas-wrap'));
+    const canvas = dom.canvas || (dom.canvas = document.getElementById('cam-canvas'));
     if (!wrap || !canvas) return null;
     const rect = wrap.getBoundingClientRect();
+    cam._canvasRect = rect;
+    cam._rectDirty = false;
     const w = Math.max(100, Math.floor(rect.width));
     const h = Math.max(100, Math.floor(rect.height));
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
-      canvas.width = Math.floor(w * dpr);
-      canvas.height = Math.floor(h * dpr);
+    const pw = Math.floor(w * dpr);
+    const ph = Math.floor(h * dpr);
+    if (canvas.width !== pw || canvas.height !== ph) {
+      canvas.width = pw;
+      canvas.height = ph;
       canvas.style.width = w + 'px';
       canvas.style.height = h + 'px';
+      cam._snap.valid = false;
     }
-    return { canvas, ctx: canvas.getContext('2d'), w, h, dpr };
-  }
-
-  // Y+ DOWN machine coordinate mapping (matches MiniSketch & KaryaCNC firmware)
-  function w2s(wx, wy) {
-    return [cam.panX + wx * cam.zoom, cam.panY + wy * cam.zoom];
-  }
-
-  function s2w(sx, sy) {
-    return [(sx - cam.panX) / cam.zoom, (sy - cam.panY) / cam.zoom];
+    const ctx = dom.ctx || (dom.ctx = canvas.getContext('2d'));
+    return { canvas, ctx, w, h, dpr };
   }
 
   function fitView() {
@@ -740,7 +814,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
       cam.zoom = 3;
       cam.panX = m.w * 0.15;
       cam.panY = m.h * 0.15;
-      renderCanvas();
+      renderCanvas(false);
       return;
     }
     const b = cam.result.stats.bbox;
@@ -754,7 +828,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     const cy = (b.minY + b.maxY) * 0.5;
     cam.panX = m.w * 0.5 - cx * cam.zoom;
     cam.panY = m.h * 0.5 - cy * cam.zoom;
-    renderCanvas();
+    renderCanvas(false);
   }
 
   function isDarkTheme() {
@@ -793,7 +867,613 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     };
   }
 
-  function renderCanvas() {
+  // Build spatial Path2D render cache once per cam.result
+  function buildRenderCache(res) {
+    const cache = {
+      res,
+      overlayCells: [],
+      overlayStyleKeys: [],
+      overlayStyleMeta: Object.create(null),
+      moveCells: [],
+      hasMoveStyle: Object.create(null),
+      maxArrowLen: 0,
+      seqChunks: null,
+      totalSegments: 0
+    };
+    if (!HAS_PATH2D || !res) return cache;
+
+    // 1. Source Overlay spatial Path2D buckets
+    const overlay = res.sourceOverlay;
+    let totalOverlayPts = 0;
+    if (overlay && overlay.length) {
+      let oMinX = Infinity, oMinY = Infinity, oMaxX = -Infinity, oMaxY = -Infinity;
+      for (let i = 0; i < overlay.length; i++) {
+        const pts = overlay[i].pts;
+        if (!pts || pts.length < 2) continue;
+        totalOverlayPts += pts.length;
+        for (let k = 0; k < pts.length; k++) {
+          const px = pts[k][0], py = pts[k][1];
+          if (px < oMinX) oMinX = px;
+          if (py < oMinY) oMinY = py;
+          if (px > oMaxX) oMaxX = px;
+          if (py > oMaxY) oMaxY = py;
+        }
+      }
+      if (oMinX <= oMaxX) {
+        const oGrid = totalOverlayPts > 2500 ? 8 : 1;
+        const spanX = Math.max(1e-3, oMaxX - oMinX);
+        const spanY = Math.max(1e-3, oMaxY - oMinY);
+        const gridCells = new Array(oGrid * oGrid);
+
+        for (let i = 0; i < overlay.length; i++) {
+          const item = overlay[i];
+          const pts = item.pts;
+          if (!pts || pts.length < 2) continue;
+
+          let ix0 = Infinity, iy0 = Infinity, ix1 = -Infinity, iy1 = -Infinity;
+          for (let k = 0; k < pts.length; k++) {
+            const px = pts[k][0], py = pts[k][1];
+            if (px < ix0) ix0 = px;
+            if (py < iy0) iy0 = py;
+            if (px > ix1) ix1 = px;
+            if (py > iy1) iy1 = py;
+          }
+
+          let cellIdx = 0;
+          if (oGrid > 1) {
+            const mx = (ix0 + ix1) * 0.5;
+            const my = (iy0 + iy1) * 0.5;
+            const gx = Math.max(0, Math.min(oGrid - 1, Math.floor(((mx - oMinX) / spanX) * oGrid)));
+            const gy = Math.max(0, Math.min(oGrid - 1, Math.floor(((my - oMinY) / spanY) * oGrid)));
+            cellIdx = gy * oGrid + gx;
+          }
+          let cell = gridCells[cellIdx];
+          if (!cell) {
+            cell = {
+              minX: ix0, minY: iy0, maxX: ix1, maxY: iy1,
+              fillGray: null, fillYellow: null,
+              strokes: Object.create(null)
+            };
+            gridCells[cellIdx] = cell;
+          } else {
+            if (ix0 < cell.minX) cell.minX = ix0;
+            if (iy0 < cell.minY) cell.minY = iy0;
+            if (ix1 > cell.maxX) cell.maxX = ix1;
+            if (iy1 > cell.maxY) cell.maxY = iy1;
+          }
+
+          if (item.closed) {
+            if (item.fill === '#808000' || item.fill === '#808080' || item.fill === 'gray') {
+              if (!cell.fillGray) cell.fillGray = new Path2D();
+              cell.fillGray.moveTo(pts[0][0], pts[0][1]);
+              for (let k = 1; k < pts.length; k++) cell.fillGray.lineTo(pts[k][0], pts[k][1]);
+              cell.fillGray.closePath();
+            } else if (item.fill === '#ffff00' || item.fill === 'yellow') {
+              if (!cell.fillYellow) cell.fillYellow = new Path2D();
+              cell.fillYellow.moveTo(pts[0][0], pts[0][1]);
+              for (let k = 1; k < pts.length; k++) cell.fillYellow.lineTo(pts[k][0], pts[k][1]);
+              cell.fillYellow.closePath();
+            }
+          }
+
+          const c = (item.color || '#000000').toLowerCase();
+          let styleKey;
+          if (!cache.overlayStyleMeta[styleKey = (
+            c === '#000000' ? 'black' :
+            item.op === 'guide' ? 'guide' :
+            item.op === 'cuttab' ? 'cuttab' :
+            item.op === 'startpoint' ? 'startpoint' :
+            ('c:' + c)
+          )]) {
+            cache.overlayStyleKeys.push(styleKey);
+            if (styleKey === 'black') {
+              cache.overlayStyleMeta[styleKey] = { kind: 'black', color: '', lineWidth: 1.15, dashA: 0, dashB: 0 };
+            } else if (styleKey === 'guide') {
+              cache.overlayStyleMeta[styleKey] = { kind: 'guide', color: '', lineWidth: 1.15, dashA: 6, dashB: 4 };
+            } else if (styleKey === 'cuttab') {
+              cache.overlayStyleMeta[styleKey] = { kind: 'cuttab', color: '', lineWidth: 2, dashA: 3, dashB: 2 };
+            } else if (styleKey === 'startpoint') {
+              cache.overlayStyleMeta[styleKey] = { kind: 'startpoint', color: '', lineWidth: 2, dashA: 0, dashB: 0 };
+            } else {
+              cache.overlayStyleMeta[styleKey] = { kind: 'color', color: c, lineWidth: 1.15, dashA: 0, dashB: 0 };
+            }
+          }
+
+          let sp = cell.strokes[styleKey];
+          if (!sp) sp = cell.strokes[styleKey] = new Path2D();
+          sp.moveTo(pts[0][0], pts[0][1]);
+          for (let k = 1; k < pts.length; k++) sp.lineTo(pts[k][0], pts[k][1]);
+          if (item.closed) sp.closePath();
+        }
+
+        for (let i = 0; i < gridCells.length; i++) {
+          if (gridCells[i]) cache.overlayCells.push(gridCells[i]);
+        }
+      }
+    }
+
+    // 2. Moves spatial Path2D buckets (polyline-chained) + Arrow candidates
+    const moves = res.moves || [];
+    if (moves.length) {
+      let mMinX = Infinity, mMinY = Infinity, mMaxX = -Infinity, mMaxY = -Infinity;
+      for (let i = 0; i < moves.length; i++) {
+        const mv = moves[i];
+        const dx = mv.x2 - mv.x1, dy = mv.y2 - mv.y1;
+        if (dx * dx + dy * dy < 1e-10) continue;
+        if (mv.x1 < mMinX) mMinX = mv.x1;
+        if (mv.y1 < mMinY) mMinY = mv.y1;
+        if (mv.x1 > mMaxX) mMaxX = mv.x1;
+        if (mv.y1 > mMaxY) mMaxY = mv.y1;
+        if (mv.x2 < mMinX) mMinX = mv.x2;
+        if (mv.y2 < mMinY) mMinY = mv.y2;
+        if (mv.x2 > mMaxX) mMaxX = mv.x2;
+        if (mv.y2 > mMaxY) mMaxY = mv.y2;
+      }
+
+      if (mMinX <= mMaxX) {
+        const mGrid = moves.length > 1500 ? 8 : 1;
+        const spanX = Math.max(1e-3, mMaxX - mMinX);
+        const spanY = Math.max(1e-3, mMaxY - mMinY);
+        const gridCells = new Array(mGrid * mGrid);
+
+        for (let i = 0; i < moves.length; i++) {
+          const mv = moves[i];
+          const dx = mv.x2 - mv.x1, dy = mv.y2 - mv.y1;
+          const lenSq = dx * dx + dy * dy;
+          if (lenSq < 1e-10) continue;
+
+          let cellIdx = 0;
+          if (mGrid > 1) {
+            const mx = (mv.x1 + mv.x2) * 0.5;
+            const my = (mv.y1 + mv.y2) * 0.5;
+            const gx = Math.max(0, Math.min(mGrid - 1, Math.floor(((mx - mMinX) / spanX) * mGrid)));
+            const gy = Math.max(0, Math.min(mGrid - 1, Math.floor(((my - mMinY) / spanY) * mGrid)));
+            cellIdx = gy * mGrid + gx;
+          }
+
+          let cell = gridCells[cellIdx];
+          if (!cell) {
+            cell = {
+              minX: Math.min(mv.x1, mv.x2),
+              minY: Math.min(mv.y1, mv.y2),
+              maxX: Math.max(mv.x1, mv.x2),
+              maxY: Math.max(mv.y1, mv.y2),
+              paths: Object.create(null),
+              lastPt: Object.create(null),
+              arrows: [],
+              maxArrowLen: 0
+            };
+            gridCells[cellIdx] = cell;
+          } else {
+            if (mv.x1 < cell.minX) cell.minX = mv.x1;
+            if (mv.y1 < cell.minY) cell.minY = mv.y1;
+            if (mv.x1 > cell.maxX) cell.maxX = mv.x1;
+            if (mv.y1 > cell.maxY) cell.maxY = mv.y1;
+            if (mv.x2 < cell.minX) cell.minX = mv.x2;
+            if (mv.y2 < cell.minY) cell.minY = mv.y2;
+            if (mv.x2 > cell.maxX) cell.maxX = mv.x2;
+            if (mv.y2 > cell.maxY) cell.maxY = mv.y2;
+          }
+
+          const styleKey = mv.isRapid ? 'rapid' : (mv.type || 'cut');
+          cache.hasMoveStyle[styleKey] = true;
+          let path = cell.paths[styleKey];
+          if (!path) {
+            path = cell.paths[styleKey] = new Path2D();
+            cell.lastPt[styleKey] = { x: NaN, y: NaN };
+          }
+          const lp = cell.lastPt[styleKey];
+          if (Math.abs(mv.x1 - lp.x) > 1e-6 || Math.abs(mv.y1 - lp.y) > 1e-6) {
+            path.moveTo(mv.x1, mv.y1);
+          }
+          path.lineTo(mv.x2, mv.y2);
+          lp.x = mv.x2;
+          lp.y = mv.y2;
+
+          if (!mv.isRapid && mv.type !== 'engrave') {
+            const len = Math.sqrt(lenSq);
+            if (len >= 0.15) {
+              cell.arrows.push({
+                mx: (mv.x1 + mv.x2) * 0.5,
+                my: (mv.y1 + mv.y2) * 0.5,
+                len,
+                cos: dx / len,
+                sin: dy / len,
+                styleKey,
+                moveIdx: i
+              });
+              if (len > cell.maxArrowLen) cell.maxArrowLen = len;
+              if (len > cache.maxArrowLen) cache.maxArrowLen = len;
+            }
+          }
+        }
+
+        for (let i = 0; i < gridCells.length; i++) {
+          const c = gridCells[i];
+          if (c) {
+            c.lastPt = null; // free build-only cursor state
+            cache.moveCells.push(c);
+          }
+        }
+      }
+    }
+
+    cache.totalSegments = moves.length + totalOverlayPts;
+    return cache;
+  }
+
+  function ensureSeqChunks(cache, moves) {
+    if (cache.seqChunks || !HAS_PATH2D) return cache.seqChunks;
+    const CHUNK_SIZE = 512;
+    const chunks = [];
+    for (let start = 0; start < moves.length; start += CHUNK_SIZE) {
+      const end = Math.min(moves.length, start + CHUNK_SIZE);
+      const chunk = {
+        startIdx: start,
+        endIdx: end,
+        minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity,
+        paths: Object.create(null)
+      };
+      const lastPt = Object.create(null);
+      let hasAny = false;
+      for (let i = start; i < end; i++) {
+        const mv = moves[i];
+        const dx = mv.x2 - mv.x1, dy = mv.y2 - mv.y1;
+        if (dx * dx + dy * dy < 1e-10) continue;
+        hasAny = true;
+        if (mv.x1 < chunk.minX) chunk.minX = mv.x1;
+        if (mv.y1 < chunk.minY) chunk.minY = mv.y1;
+        if (mv.x1 > chunk.maxX) chunk.maxX = mv.x1;
+        if (mv.y1 > chunk.maxY) chunk.maxY = mv.y1;
+        if (mv.x2 < chunk.minX) chunk.minX = mv.x2;
+        if (mv.y2 < chunk.minY) chunk.minY = mv.y2;
+        if (mv.x2 > chunk.maxX) chunk.maxX = mv.x2;
+        if (mv.y2 > chunk.maxY) chunk.maxY = mv.y2;
+
+        const styleKey = mv.isRapid ? 'rapid' : (mv.type || 'cut');
+        let path = chunk.paths[styleKey];
+        if (!path) {
+          path = chunk.paths[styleKey] = new Path2D();
+          lastPt[styleKey] = { x: NaN, y: NaN };
+        }
+        const lp = lastPt[styleKey];
+        if (Math.abs(mv.x1 - lp.x) > 1e-6 || Math.abs(mv.y1 - lp.y) > 1e-6) {
+          path.moveTo(mv.x1, mv.y1);
+        }
+        path.lineTo(mv.x2, mv.y2);
+        lp.x = mv.x2;
+        lp.y = mv.y2;
+      }
+      if (hasAny) chunks.push(chunk);
+      else chunks.push(null);
+    }
+    cache.seqChunks = chunks;
+    return chunks;
+  }
+
+  function isMoveStyleVisible(styleKey) {
+    if (styleKey === 'rapid') return cam.layers.rapid;
+    if (styleKey === 'pocket') return cam.layers.pocket;
+    if (styleKey === 'engrave') return cam.layers.engrave;
+    return cam.layers.cut;
+  }
+
+  function layerVisibleForMove(mv) {
+    if (mv.isRapid) return cam.layers.rapid;
+    if (mv.type === 'pocket') return cam.layers.pocket;
+    if (mv.type === 'engrave') return cam.layers.engrave;
+    return cam.layers.cut;
+  }
+
+  function drawVectorLayers(ctx, res, cache, w, h, dpr, zoom, panX, panY, dark, palette, snap, isScrubbing) {
+    const padWorld = 6 / zoom;
+    const wx0 = -panX / zoom - padWorld;
+    const wy0 = -panY / zoom - padWorld;
+    const wx1 = (w - panX) / zoom + padWorld;
+    const wy1 = (h - panY) / zoom + padWorld;
+
+    // World-space transform for Path2D layers
+    ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * panX, dpr * panY);
+
+    // 3. Overlay Layer 1: Received JSON Vector Paths (batched by style)
+    if (cam.layers.json && cache.overlayCells.length) {
+      const oCells = cache.overlayCells;
+
+      // Pass 1: Fills
+      ctx.fillStyle = dark ? 'rgba(148,163,184,0.10)' : 'rgba(100,116,139,0.10)';
+      for (let i = 0; i < oCells.length; i++) {
+        const c = oCells[i];
+        if (!c.fillGray || c.maxX < wx0 || c.minX > wx1 || c.maxY < wy0 || c.minY > wy1) continue;
+        ctx.fill(c.fillGray);
+      }
+      ctx.fillStyle = 'rgba(250,204,21,0.13)';
+      for (let i = 0; i < oCells.length; i++) {
+        const c = oCells[i];
+        if (!c.fillYellow || c.maxX < wx0 || c.minX > wx1 || c.maxY < wy0 || c.minY > wy1) continue;
+        ctx.fill(c.fillYellow);
+      }
+
+      // Pass 2: Strokes grouped by style
+      const sKeys = cache.overlayStyleKeys;
+      for (let s = 0; s < sKeys.length; s++) {
+        const key = sKeys[s];
+        const meta = cache.overlayStyleMeta[key];
+        if (meta.kind === 'black') {
+          ctx.strokeStyle = dark ? 'rgba(226,232,240,0.42)' : 'rgba(15,23,42,0.36)';
+          ctx.globalAlpha = 1;
+        } else if (meta.kind === 'guide') {
+          ctx.strokeStyle = dark ? 'rgba(34,197,94,0.45)' : 'rgba(22,163,74,0.48)';
+          ctx.globalAlpha = 1;
+        } else if (meta.kind === 'cuttab') {
+          ctx.strokeStyle = 'rgba(245,158,11,0.85)';
+          ctx.globalAlpha = 1;
+        } else if (meta.kind === 'startpoint') {
+          ctx.strokeStyle = 'rgba(20,184,166,0.9)';
+          ctx.globalAlpha = 1;
+        } else {
+          ctx.strokeStyle = meta.color;
+          ctx.globalAlpha = dark ? 0.55 : 0.45;
+        }
+        ctx.lineWidth = meta.lineWidth / zoom;
+        if (meta.dashA > 0) {
+          _dash2[0] = meta.dashA / zoom;
+          _dash2[1] = meta.dashB / zoom;
+          ctx.setLineDash(_dash2);
+        } else {
+          ctx.setLineDash(_dashEmpty);
+        }
+
+        for (let i = 0; i < oCells.length; i++) {
+          const c = oCells[i];
+          if (c.maxX < wx0 || c.minX > wx1 || c.maxY < wy0 || c.minY > wy1) continue;
+          const p = c.strokes[key];
+          if (p) ctx.stroke(p);
+        }
+      }
+      ctx.globalAlpha = 1;
+      ctx.setLineDash(_dashEmpty);
+    }
+
+    // 4. Overlay Layer 2: Generated G-Code Toolpaths
+    const moves = res.moves || [];
+    const activeMoveIdx = snap ? snap.moveIdx : moves.length;
+
+    if (!isScrubbing) {
+      const mCells = cache.moveCells;
+      for (let s = 0; s < _moveDrawOrder.length; s++) {
+        const styleKey = _moveDrawOrder[s];
+        if (!cache.hasMoveStyle[styleKey] || !isMoveStyleVisible(styleKey)) continue;
+        ctx.strokeStyle = palette[styleKey] || palette.cut;
+        if (styleKey === 'rapid') {
+          ctx.lineWidth = 1 / zoom;
+          _dash2[0] = 4 / zoom;
+          _dash2[1] = 4 / zoom;
+          ctx.setLineDash(_dash2);
+        } else {
+          ctx.lineWidth = 1.85 / zoom;
+          ctx.setLineDash(_dashEmpty);
+        }
+        for (let i = 0; i < mCells.length; i++) {
+          const c = mCells[i];
+          if (c.maxX < wx0 || c.minX > wx1 || c.maxY < wy0 || c.minY > wy1) continue;
+          const p = c.paths[styleKey];
+          if (p) ctx.stroke(p);
+        }
+      }
+      ctx.setLineDash(_dashEmpty);
+    } else {
+      const chunks = ensureSeqChunks(cache, moves);
+      const activeChunkIdx = activeMoveIdx >> 9;
+      if (chunks) {
+        // Draw completed and future chunks batched by style
+        for (let phase = 0; phase < 2; phase++) {
+          const isFuturePhase = phase === 1;
+          const cStart = isFuturePhase ? activeChunkIdx + 1 : 0;
+          const cEnd = isFuturePhase ? chunks.length : activeChunkIdx;
+          if (cStart >= cEnd) continue;
+          ctx.globalAlpha = isFuturePhase ? 0.2 : 1;
+          for (let s = 0; s < _moveDrawOrder.length; s++) {
+            const styleKey = _moveDrawOrder[s];
+            if (!cache.hasMoveStyle[styleKey] || !isMoveStyleVisible(styleKey)) continue;
+            ctx.strokeStyle = palette[styleKey] || palette.cut;
+            if (styleKey === 'rapid') {
+              ctx.lineWidth = 1 / zoom;
+              _dash2[0] = 4 / zoom;
+              _dash2[1] = 4 / zoom;
+              ctx.setLineDash(_dash2);
+            } else {
+              ctx.lineWidth = 1.85 / zoom;
+              ctx.setLineDash(_dashEmpty);
+            }
+            for (let ci = cStart; ci < cEnd; ci++) {
+              const ch = chunks[ci];
+              if (!ch || ch.maxX < wx0 || ch.minX > wx1 || ch.maxY < wy0 || ch.minY > wy1) continue;
+              const p = ch.paths[styleKey];
+              if (p) ctx.stroke(p);
+            }
+          }
+        }
+      }
+
+      // Draw active chunk (<= 512 moves) individually so active move splits cleanly
+      const mStart = activeChunkIdx << 9;
+      const mEnd = Math.min(moves.length, mStart + 512);
+      for (let i = mStart; i < mEnd; i++) {
+        const mv = moves[i];
+        if (!layerVisibleForMove(mv)) continue;
+        const dx = mv.x2 - mv.x1, dy = mv.y2 - mv.y1;
+        if (dx * dx + dy * dy < 1e-10) continue;
+
+        ctx.strokeStyle = mv.isRapid ? palette.rapid : (palette[mv.type] || palette.cut);
+        if (mv.isRapid) {
+          _dash2[0] = 4 / zoom;
+          _dash2[1] = 4 / zoom;
+          ctx.setLineDash(_dash2);
+        } else {
+          ctx.setLineDash(_dashEmpty);
+        }
+
+        if (i === activeMoveIdx) {
+          const mx = mv.x1 + dx * snap.frac;
+          const my = mv.y1 + dy * snap.frac;
+          ctx.globalAlpha = 1;
+          ctx.lineWidth = (mv.isRapid ? 1 : 2.2) / zoom;
+          ctx.beginPath();
+          ctx.moveTo(mv.x1, mv.y1);
+          ctx.lineTo(mx, my);
+          ctx.stroke();
+
+          ctx.globalAlpha = 0.22;
+          ctx.lineWidth = (mv.isRapid ? 1 : 1.4) / zoom;
+          ctx.beginPath();
+          ctx.moveTo(mx, my);
+          ctx.lineTo(mv.x2, mv.y2);
+          ctx.stroke();
+        } else {
+          ctx.globalAlpha = i > activeMoveIdx ? 0.2 : 1;
+          ctx.lineWidth = (mv.isRapid ? 1 : 1.85) / zoom;
+          ctx.beginPath();
+          ctx.moveTo(mv.x1, mv.y1);
+          ctx.lineTo(mv.x2, mv.y2);
+          ctx.stroke();
+        }
+      }
+      ctx.globalAlpha = 1;
+      ctx.setLineDash(_dashEmpty);
+    }
+
+    // Screen-pixel space for fixed-pixel arrowheads & markers
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    // Directional arrowheads (culled by viewport & min pixel length, batched per color)
+    if (cam.layers.arrows && cache.maxArrowLen >= 18 / zoom) {
+      const minWorldLen = 18 / zoom;
+      const mCells = cache.moveCells;
+      const arrowPaths = Object.create(null);
+      let anyArrows = false;
+
+      for (let ci = 0; ci < mCells.length; ci++) {
+        const c = mCells[ci];
+        if (c.maxArrowLen < minWorldLen) continue;
+        if (c.maxX < wx0 || c.minX > wx1 || c.maxY < wy0 || c.minY > wy1) continue;
+        const arr = c.arrows;
+        let arrowAccPx = 0;
+        for (let j = 0; j < arr.length; j++) {
+          const a = arr[j];
+          if (isScrubbing && a.moveIdx > activeMoveIdx) break;
+          if (!isMoveStyleVisible(a.styleKey)) continue;
+          arrowAccPx += a.len * zoom;
+          if (a.len >= minWorldLen && arrowAccPx >= 64) {
+            arrowAccPx = 0;
+            if (a.mx < wx0 || a.mx > wx1 || a.my < wy0 || a.my > wy1) continue;
+            let p = arrowPaths[a.styleKey];
+            if (!p) p = arrowPaths[a.styleKey] = new Path2D();
+            const sx = panX + a.mx * zoom;
+            const sy = panY + a.my * zoom;
+            const cs = a.cos, sn = a.sin;
+            p.moveTo(sx + cs * 4.5, sy + sn * 4.5);
+            p.lineTo(sx - cs * 3.5 + sn * 3, sy - sn * 3.5 - cs * 3);
+            p.lineTo(sx - cs * 2.2, sy - sn * 2.2);
+            p.lineTo(sx - cs * 3.5 - sn * 3, sy - sn * 3.5 + cs * 3);
+            p.closePath();
+            anyArrows = true;
+          }
+        }
+      }
+      if (anyArrows) {
+        for (const styleKey in arrowPaths) {
+          ctx.fillStyle = palette[styleKey] || palette.cut;
+          ctx.fill(arrowPaths[styleKey]);
+        }
+      }
+    }
+
+    // 5. Markers: Cutting Tabs, Dogbones, Drills (viewport-culled & batched)
+    if (cam.layers.markers && res.markers) {
+      const tabs = res.markers.tabs;
+      if (tabs && tabs.length) {
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 4.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        let any = false;
+        for (let i = 0; i < tabs.length; i++) {
+          const tb = tabs[i];
+          if ((tb.x1 < wx0 && tb.x2 < wx0) || (tb.x1 > wx1 && tb.x2 > wx1) ||
+              (tb.y1 < wy0 && tb.y2 < wy0) || (tb.y1 > wy1 && tb.y2 > wy1)) continue;
+          ctx.moveTo(panX + tb.x1 * zoom, panY + tb.y1 * zoom);
+          ctx.lineTo(panX + tb.x2 * zoom, panY + tb.y2 * zoom);
+          any = true;
+        }
+        if (any) ctx.stroke();
+        ctx.lineCap = 'butt';
+      }
+
+      const dogbones = res.markers.dogbones;
+      if (dogbones && dogbones.length) {
+        ctx.strokeStyle = '#22d3ee';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        let any = false;
+        for (let i = 0; i < dogbones.length; i++) {
+          const db = dogbones[i];
+          if (db.x < wx0 || db.x > wx1 || db.y < wy0 || db.y > wy1) continue;
+          const sx = panX + db.x * zoom;
+          const sy = panY + db.y * zoom;
+          ctx.moveTo(sx + 4, sy);
+          ctx.arc(sx, sy, 4, 0, Math.PI * 2);
+          any = true;
+        }
+        if (any) ctx.stroke();
+      }
+
+      const drills = res.markers.drills;
+      if (drills && drills.length) {
+        const padD = 18 / zoom;
+        const dx0 = wx0 - padD, dx1 = wx1 + padD, dy0 = wy0 - padD, dy1 = wy1 + padD;
+        ctx.strokeStyle = palette.drill;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        let any = false;
+        for (let i = 0; i < drills.length; i++) {
+          const dr = drills[i];
+          if (dr.x < dx0 || dr.x > dx1 || dr.y < dy0 || dr.y > dy1) continue;
+          const sx = panX + dr.x * zoom;
+          const sy = panY + dr.y * zoom;
+          const rad = Math.max(4.5, Math.min(14, dr.r * zoom));
+          ctx.moveTo(sx + rad, sy);
+          ctx.arc(sx, sy, rad, 0, Math.PI * 2);
+          ctx.moveTo(sx - rad - 3, sy);
+          ctx.lineTo(sx + rad + 3, sy);
+          ctx.moveTo(sx, sy - rad - 3);
+          ctx.lineTo(sx, sy + rad + 3);
+          any = true;
+        }
+        if (any) ctx.stroke();
+      }
+    }
+  }
+
+  function scheduleCrispRedraw() {
+    if (cam._crispTimer) clearTimeout(cam._crispTimer);
+    cam._crispTimer = setTimeout(() => {
+      cam._crispTimer = 0;
+      if (isCamVisible()) renderCanvas(false);
+    }, 90);
+  }
+
+  function scheduleRender(interactive) {
+    if (interactive) cam._pendingInteractive = true;
+    if (cam._renderRaf) return;
+    cam._renderRaf = requestAnimationFrame(() => {
+      cam._renderRaf = 0;
+      const isInt = cam._pendingInteractive;
+      cam._pendingInteractive = false;
+      renderCanvas(isInt);
+    });
+  }
+
+  function renderCanvas(interactive) {
     const m = getCanvasMetrics();
     if (!m) return;
     const { ctx, w, h, dpr } = m;
@@ -811,8 +1491,10 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
       if (px10 < 14) step = 50;
       if (50 * cam.zoom < 14) step = 100;
       if (px10 > 120) step = 1;
-      const [wx0, wy0] = s2w(0, 0);
-      const [wx1, wy1] = s2w(w, h);
+      const wx0 = -cam.panX / cam.zoom;
+      const wy0 = -cam.panY / cam.zoom;
+      const wx1 = (w - cam.panX) / cam.zoom;
+      const wy1 = (h - cam.panY) / cam.zoom;
       const xStart = Math.floor(wx0 / step) * step;
       const yStart = Math.floor(wy0 / step) * step;
 
@@ -832,7 +1514,8 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
       ctx.stroke();
 
       // Origin axes (0,0) — X+ right (red), Y+ down (green)
-      const [ox, oy] = w2s(0, 0);
+      const ox = cam.panX;
+      const oy = cam.panY;
       ctx.strokeStyle = dark ? 'rgba(239,68,68,0.45)' : 'rgba(220,38,38,0.45)';
       ctx.beginPath();
       ctx.moveTo(0, oy); ctx.lineTo(w, oy);
@@ -849,240 +1532,121 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
       return;
     }
 
-    // 2. Job Bounding Box + Dimension Callouts (Y+ down: minY at top, maxY at bottom)
+    if (!cam._renderCache || cam._renderCache.res !== res) {
+      cam._renderCache = buildRenderCache(res);
+    }
+    const cache = cam._renderCache;
+    const snap = getSimSnapshot();
+    const isScrubbing = !!(snap && cam.sim.progress < 0.9999);
+    const palette = dark ? _palDark : _palLight;
+    const layerMask = getLayerMask();
+    const heavy = cache.totalSegments > 4000 || cam._lastVectorMs > 14;
+
+    // 2. Job Bounding Box + Dimension Callouts (always crisp)
     const bb = res.stats.bbox;
     if (bb && (bb.width > 0 || bb.height > 0)) {
-      const [x1, y1] = w2s(bb.minX, bb.minY);
-      const [x2, y2] = w2s(bb.maxX, bb.maxY);
-      ctx.save();
+      const x1 = cam.panX + bb.minX * cam.zoom;
+      const y1 = cam.panY + bb.minY * cam.zoom;
+      const x2 = cam.panX + bb.maxX * cam.zoom;
+      const y2 = cam.panY + bb.maxY * cam.zoom;
       ctx.strokeStyle = dark ? 'rgba(148,163,184,0.32)' : 'rgba(100,116,139,0.42)';
-      ctx.setLineDash([4, 4]);
+      ctx.setLineDash(_dash44);
       ctx.lineWidth = 1;
       ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
-      ctx.setLineDash([]);
+      ctx.setLineDash(_dashEmpty);
       ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace';
       ctx.fillStyle = dark ? '#9aa4b2' : '#4b5563';
       ctx.textAlign = 'center';
       ctx.fillText(bb.width.toFixed(1) + ' mm', (x1 + x2) * 0.5, y1 - 7);
       ctx.textAlign = 'left';
       ctx.fillText(bb.height.toFixed(1) + ' mm', x2 + 7, (y1 + y2) * 0.5 + 4);
-      ctx.restore();
     }
 
-    // 3. Overlay Layer 1: Received JSON Vector Paths
-    if (cam.layers.json && res.sourceOverlay && res.sourceOverlay.length) {
-      ctx.save();
-      for (const item of res.sourceOverlay) {
-        const pts = item.pts;
-        if (!pts || pts.length < 2) continue;
-        ctx.beginPath();
-        const [sx0, sy0] = w2s(pts[0][0], pts[0][1]);
-        ctx.moveTo(sx0, sy0);
-        for (let i = 1; i < pts.length; i++) {
-          const [sx, sy] = w2s(pts[i][0], pts[i][1]);
-          ctx.lineTo(sx, sy);
-        }
-        if (item.closed) ctx.closePath();
-
-        // Subtle fill indicator for Gray container / Yellow flip
-        if (item.closed && (item.fill === '#808000' || item.fill === '#808080' || item.fill === 'gray')) {
-          ctx.fillStyle = dark ? 'rgba(148,163,184,0.10)' : 'rgba(100,116,139,0.10)';
-          ctx.fill();
-        } else if (item.closed && (item.fill === '#ffff00' || item.fill === 'yellow')) {
-          ctx.fillStyle = 'rgba(250,204,21,0.13)';
-          ctx.fill();
-        }
-
-        const c = (item.color || '#000000').toLowerCase();
-        if (c === '#000000') {
-          ctx.strokeStyle = dark ? 'rgba(226,232,240,0.42)' : 'rgba(15,23,42,0.36)';
-        } else if (item.op === 'guide') {
-          ctx.strokeStyle = dark ? 'rgba(34,197,94,0.45)' : 'rgba(22,163,74,0.48)';
-        } else if (item.op === 'cuttab') {
-          ctx.strokeStyle = 'rgba(245,158,11,0.85)';
-        } else if (item.op === 'startpoint') {
-          ctx.strokeStyle = 'rgba(20,184,166,0.9)';
-        } else {
-          ctx.strokeStyle = c;
-          ctx.globalAlpha = dark ? 0.55 : 0.45;
-        }
-        ctx.lineWidth = item.op === 'cuttab' || item.op === 'startpoint' ? 2 : 1.15;
-        ctx.setLineDash(item.op === 'cuttab' ? [3, 2] : (item.op === 'guide' ? [6, 4] : []));
-        ctx.stroke();
-        ctx.globalAlpha = 1;
+    // 3-5. Vector Overlays, Toolpaths, Arrows & Markers
+    const sc = cam._snap;
+    if (interactive && !isScrubbing && heavy && sc.valid && sc.dark === dark && sc.layerMask === layerMask) {
+      // Fast 60fps interactive pan/zoom preview using cached high-DPI offscreen snapshot
+      const scale = cam.zoom / sc.zoom;
+      const dx = cam.panX - (sc.panX + sc.padW) * scale;
+      const dy = cam.panY - (sc.panY + sc.padH) * scale;
+      ctx.drawImage(
+        sc.canvas,
+        0, 0, sc.canvas.width, sc.canvas.height,
+        dx, dy, sc.cssW * scale, sc.cssH * scale
+      );
+      scheduleCrispRedraw();
+    } else if (!isScrubbing && heavy && typeof document !== 'undefined') {
+      if (cam._crispTimer) {
+        clearTimeout(cam._crispTimer);
+        cam._crispTimer = 0;
       }
-      ctx.restore();
+      const padW = (w * 1.5 * dpr <= 4096 && h * 1.5 * dpr <= 4096) ? Math.round(w * 0.25) : 0;
+      const padH = (w * 1.5 * dpr <= 4096 && h * 1.5 * dpr <= 4096) ? Math.round(h * 0.25) : 0;
+      const cssW = w + padW * 2;
+      const cssH = h + padH * 2;
+      const physW = Math.floor(cssW * dpr);
+      const physH = Math.floor(cssH * dpr);
+      if (!sc.canvas) {
+        sc.canvas = document.createElement('canvas');
+        sc.ctx = sc.canvas.getContext('2d');
+      }
+      if (sc.canvas.width !== physW || sc.canvas.height !== physH) {
+        sc.canvas.width = physW;
+        sc.canvas.height = physH;
+      }
+      const sctx = sc.ctx;
+      sctx.setTransform(1, 0, 0, 1, 0, 0);
+      sctx.clearRect(0, 0, physW, physH);
+
+      const t0 = performance.now();
+      drawVectorLayers(
+        sctx, res, cache, cssW, cssH, dpr,
+        cam.zoom, cam.panX + padW, cam.panY + padH,
+        dark, palette, snap, false
+      );
+      cam._lastVectorMs = performance.now() - t0;
+
+      sc.valid = true;
+      sc.zoom = cam.zoom;
+      sc.panX = cam.panX;
+      sc.panY = cam.panY;
+      sc.w = w;
+      sc.h = h;
+      sc.dpr = dpr;
+      sc.padW = padW;
+      sc.padH = padH;
+      sc.cssW = cssW;
+      sc.cssH = cssH;
+      sc.dark = dark;
+      sc.layerMask = layerMask;
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.drawImage(
+        sc.canvas,
+        padW * dpr, padH * dpr, w * dpr, h * dpr,
+        0, 0, w, h
+      );
+    } else {
+      if (cam._crispTimer) {
+        clearTimeout(cam._crispTimer);
+        cam._crispTimer = 0;
+      }
+      const t0 = performance.now();
+      drawVectorLayers(
+        ctx, res, cache, w, h, dpr,
+        cam.zoom, cam.panX, cam.panY,
+        dark, palette, snap, isScrubbing
+      );
+      if (!isScrubbing) cam._lastVectorMs = performance.now() - t0;
     }
 
-    // 4. Overlay Layer 2: Generated G-Code Toolpaths (with simulation progress split!)
-    const moves = res.moves || [];
-    const snap = getSimSnapshot();
-    const isScrubbing = snap && cam.sim.progress < 0.9999;
-    const activeMoveIdx = snap ? snap.moveIdx : moves.length;
-
-    const palette = dark
-      ? {
-          cut_out: '#38bdf8',
-          cut_in: '#fb923c',
-          cut: '#38bdf8',
-          pocket: '#c084fc',
-          engrave: '#60a5fa',
-          mark: '#f87171',
-          drill: '#f472b6',
-          rapid: 'rgba(251,191,36,0.34)'
-        }
-      : {
-          cut_out: '#0284c7',
-          cut_in: '#ea580c',
-          cut: '#0284c7',
-          pocket: '#9333ea',
-          engrave: '#2563eb',
-          mark: '#dc2626',
-          drill: '#db2777',
-          rapid: 'rgba(180,83,9,0.36)'
-        };
-
-    function layerVisibleForMove(mv) {
-      if (mv.isRapid) return cam.layers.rapid;
-      if (mv.type === 'pocket') return cam.layers.pocket;
-      if (mv.type === 'engrave') return cam.layers.engrave;
-      return cam.layers.cut;
-    }
-
-    let arrowAccPx = 0;
-    const arrowHeads = [];
-
-    for (let i = 0; i < moves.length; i++) {
-      const mv = moves[i];
-      if (!layerVisibleForMove(mv)) continue;
-      // Ignore pure Z-only plunges in 2D XY line draw (drill markers show them cleanly)
-      if (Math.hypot(mv.x2 - mv.x1, mv.y2 - mv.y1) < 1e-5) continue;
-
-      const [x1, y1] = w2s(mv.x1, mv.y1);
-      const [x2, y2] = w2s(mv.x2, mv.y2);
-
-      const isFuture = isScrubbing && i > activeMoveIdx;
-      const isCurrent = isScrubbing && i === activeMoveIdx;
-
-      ctx.beginPath();
-      if (isCurrent) {
-        const mx = x1 + (x2 - x1) * snap.frac;
-        const my = y1 + (y2 - y1) * snap.frac;
-        // Draw completed portion of active move
-        ctx.moveTo(x1, y1);
-        ctx.lineTo(mx, my);
-        ctx.strokeStyle = mv.isRapid ? palette.rapid : (palette[mv.type] || palette.cut);
-        ctx.lineWidth = mv.isRapid ? 1 : 2.2;
-        ctx.setLineDash(mv.isRapid ? [4, 4] : []);
-        ctx.stroke();
-
-        // Draw remaining portion dimmed
-        ctx.beginPath();
-        ctx.moveTo(mx, my);
-        ctx.lineTo(x2, y2);
-        ctx.globalAlpha = 0.22;
-        ctx.lineWidth = mv.isRapid ? 1 : 1.4;
-        ctx.stroke();
-        ctx.globalAlpha = 1;
-        ctx.setLineDash([]);
-        continue;
-      }
-
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.strokeStyle = mv.isRapid ? palette.rapid : (palette[mv.type] || palette.cut);
-      ctx.lineWidth = mv.isRapid ? 1 : 1.85;
-      ctx.globalAlpha = isFuture ? 0.2 : 1;
-      ctx.setLineDash(mv.isRapid ? [4, 4] : []);
-      ctx.stroke();
-
-      // Collect sparse directional arrows on non-rapid cut/pocket paths
-      if (cam.layers.arrows && !mv.isRapid && mv.type !== 'engrave' && !isFuture) {
-        const segPx = Math.hypot(x2 - x1, y2 - y1);
-        arrowAccPx += segPx;
-        if (segPx >= 18 && arrowAccPx >= 64) {
-          arrowAccPx = 0;
-          arrowHeads.push({
-            mx: (x1 + x2) * 0.5,
-            my: (y1 + y2) * 0.5,
-            ang: Math.atan2(y2 - y1, x2 - x1),
-            color: palette[mv.type] || palette.cut
-          });
-        }
-      }
-    }
-    ctx.setLineDash([]);
-    ctx.globalAlpha = 1;
-
-    // Draw directional arrowheads
-    if (arrowHeads.length) {
-      for (const a of arrowHeads) {
-        ctx.save();
-        ctx.translate(a.mx, a.my);
-        ctx.rotate(a.ang);
-        ctx.fillStyle = a.color;
-        ctx.beginPath();
-        ctx.moveTo(4.5, 0);
-        ctx.lineTo(-3.5, -3);
-        ctx.lineTo(-2.2, 0);
-        ctx.lineTo(-3.5, 3);
-        ctx.closePath();
-        ctx.fill();
-        ctx.restore();
-      }
-    }
-
-    // 5. Markers: Cutting Tabs (CNC & Laser), Dogbones, Drills, Start Points
-    if (cam.layers.markers && res.markers) {
-      // Tabs (bright amber bridge segment)
-      for (const tb of res.markers.tabs || []) {
-        const [tx1, ty1] = w2s(tb.x1, tb.y1);
-        const [tx2, ty2] = w2s(tb.x2, tb.y2);
-        ctx.save();
-        ctx.strokeStyle = '#f59e0b';
-        ctx.lineWidth = 4.5;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(tx1, ty1);
-        ctx.lineTo(tx2, ty2);
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      // Dogbone corners
-      for (const db of res.markers.dogbones || []) {
-        const [dx, dy] = w2s(db.x, db.y);
-        ctx.save();
-        ctx.strokeStyle = '#22d3ee';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(dx, dy, 4, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      // Drills
-      for (const dr of res.markers.drills || []) {
-        const [dx, dy] = w2s(dr.x, dr.y);
-        const rad = Math.max(4.5, Math.min(14, dr.r * cam.zoom));
-        ctx.save();
-        ctx.strokeStyle = palette.drill;
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.arc(dx, dy, rad, 0, Math.PI * 2);
-        ctx.moveTo(dx - rad - 3, dy); ctx.lineTo(dx + rad + 3, dy);
-        ctx.moveTo(dx, dy - rad - 3); ctx.lineTo(dx, dy + rad + 3);
-        ctx.stroke();
-        ctx.restore();
-      }
-    }
-
-    // 6. Animated Toolhead Reticle
+    // 6. Animated Toolhead Reticle (always crisp in CSS pixel space)
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (snap) {
-      const [tx, ty] = w2s(snap.x, snap.y);
+      const tx = cam.panX + snap.x * cam.zoom;
+      const ty = cam.panY + snap.y * cam.zoom;
       const toolRpx = Math.max(5, (cam.params.machine.toolDiameter * 0.5) * cam.zoom);
       const activeCut = !snap.isRapid && (cam.params.machine.mode === 'laser' ? snap.power > 0 : snap.z < -0.01);
-      ctx.save();
       ctx.beginPath();
       ctx.arc(tx, ty, toolRpx, 0, Math.PI * 2);
       ctx.fillStyle = activeCut ? 'rgba(239,68,68,0.22)' : 'rgba(79,140,255,0.18)';
@@ -1101,7 +1665,6 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
       ctx.arc(tx, ty, 2.5, 0, Math.PI * 2);
       ctx.fillStyle = activeCut ? '#ef4444' : '#4f8cff';
       ctx.fill();
-      ctx.restore();
     }
 
     ctx.restore();
@@ -1161,7 +1724,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
       cam.sim.progress = cam.sim.timeSec / total;
     }
     updateSimReadout();
-    renderCanvas();
+    renderCanvas(false);
     if (cam.sim.playing) {
       cam.sim.rafId = requestAnimationFrame(simTick);
     }
@@ -1197,7 +1760,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     cam.sim.progress = Math.max(0, Math.min(1, found.cumTimeSec / total));
     highlightActiveGcodeLine(found.lineIndex);
     updateSimReadout();
-    renderCanvas();
+    renderCanvas(false);
   }
 
   // ---- HTTP Upload to KaryaCNC Firmware Machine ----------------------------
@@ -1562,7 +2125,8 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
         btn.setAttribute('aria-expanded', open ? 'true' : 'false');
       }
       syncDrawerBackdrop();
-      if (!opts || !opts.silent) requestAnimationFrame(() => renderCanvas());
+      cam._rectDirty = true;
+      if (!opts || !opts.silent) scheduleRender(false);
     };
 
     const setInspectorOpen = (open, opts) => {
@@ -1574,7 +2138,8 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
         btn.classList.toggle('is-on', cam.inspectorOpen);
         btn.setAttribute('aria-expanded', cam.inspectorOpen ? 'true' : 'false');
       }
-      if (!opts || !opts.silent) requestAnimationFrame(() => renderCanvas());
+      cam._rectDirty = true;
+      if (!opts || !opts.silent) scheduleRender(false);
     };
 
     cam._setParamsOpen = setParamsOpen;
@@ -1623,7 +2188,8 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
         const key = btn.getAttribute('data-cam-layer');
         cam.layers[key] = !cam.layers[key];
         btn.classList.toggle('is-on', cam.layers[key]);
-        renderCanvas();
+        if (key !== 'grid') cam._snap.valid = false;
+        renderCanvas(false);
       });
     });
 
@@ -1637,7 +2203,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
       cam.zoom = 4;
       cam.panX = 60;
       cam.panY = 60;
-      renderCanvas();
+      renderCanvas(false);
     });
 
     const inspToggleBtn = document.getElementById('cam-btn-inspector');
@@ -1654,6 +2220,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
         document.getElementById('cam-pane-jobjson').classList.toggle('hidden', cam.inspectorTab !== 'jobjson');
         document.getElementById('cam-pane-paramsjson').classList.toggle('hidden', cam.inspectorTab !== 'paramsjson');
         document.getElementById('cam-gcode-subtabs').classList.toggle('hidden', cam.inspectorTab !== 'gcode');
+        if (cam.inspectorTab === 'jobjson') syncJobJsonEditor();
       });
     });
 
@@ -1781,7 +2348,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
       cam.sim.progress = 0;
       cam.sim.timeSec = 0;
       updateSimReadout();
-      renderCanvas();
+      renderCanvas(false);
     });
 
     const scrubEl = document.getElementById('cam-sim-scrub');
@@ -1792,7 +2359,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
         cam.sim.progress = Math.max(0, Math.min(1, Number(scrubEl.value) / 1000));
         cam.sim.timeSec = cam.sim.progress * (cam.result.stats.totalTimeSec || 0);
         updateSimReadout();
-        renderCanvas();
+        scheduleRender(false);
       });
     }
 
@@ -1844,8 +2411,19 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     // Canvas Pan / Pinch-Zoom / Wheel-Zoom / Coordinates
     const canvas = document.getElementById('cam-canvas');
     if (canvas) {
+      cam._dom.canvas = canvas;
+      cam._dom.wrap = document.getElementById('cam-canvas-wrap');
+      cam._dom.hudCoords = document.getElementById('cam-hud-coords');
       const activePtrs = new Map();
       let pinchState = null;
+
+      const getRect = () => {
+        if (cam._rectDirty || !cam._canvasRect) {
+          cam._canvasRect = canvas.getBoundingClientRect();
+          cam._rectDirty = false;
+        }
+        return cam._canvasRect;
+      };
 
       const getPinchMetrics = () => {
         const pts = Array.from(activePtrs.values());
@@ -1863,6 +2441,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
       canvas.addEventListener('pointerdown', (ev) => {
         activePtrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
         try { canvas.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+        cam._rectDirty = true;
         if (activePtrs.size === 1) {
           pinchState = null;
           cam.dragging = true;
@@ -1873,31 +2452,32 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
         } else if (activePtrs.size >= 2) {
           cam.dragging = false;
           const m = getPinchMetrics();
-          const rect = canvas.getBoundingClientRect();
+          const rect = getRect();
           if (m) {
             const sx = m.midX - rect.left;
             const sy = m.midY - rect.top;
-            const [wx, wy] = s2w(sx, sy);
             pinchState = {
               startDist: m.dist,
               startZoom: cam.zoom,
-              worldX: wx,
-              worldY: wy
+              worldX: (sx - cam.panX) / cam.zoom,
+              worldY: (sy - cam.panY) / cam.zoom
             };
           }
         }
       });
 
       canvas.addEventListener('pointermove', (ev) => {
-        const rect = canvas.getBoundingClientRect();
+        const rect = getRect();
         if (activePtrs.has(ev.pointerId)) {
           activePtrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
         }
         const sx = ev.clientX - rect.left;
         const sy = ev.clientY - rect.top;
-        const [wx, wy] = s2w(sx, sy);
-        cam.mouseWorld = [wx, wy];
-        const hud = document.getElementById('cam-hud-coords');
+        const wx = (sx - cam.panX) / cam.zoom;
+        const wy = (sy - cam.panY) / cam.zoom;
+        if (!cam.mouseWorld) cam.mouseWorld = [wx, wy];
+        else { cam.mouseWorld[0] = wx; cam.mouseWorld[1] = wy; }
+        const hud = cam._dom.hudCoords || (cam._dom.hudCoords = document.getElementById('cam-hud-coords'));
         if (hud) hud.textContent = 'X ' + wx.toFixed(2) + '  Y ' + wy.toFixed(2);
 
         if (activePtrs.size >= 2 && pinchState) {
@@ -1909,12 +2489,12 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
             const curSy = m.midY - rect.top;
             cam.panX = curSx - pinchState.worldX * cam.zoom;
             cam.panY = curSy - pinchState.worldY * cam.zoom;
-            renderCanvas();
+            scheduleRender(true);
           }
         } else if (cam.dragging && activePtrs.size === 1) {
           cam.panX = cam.dragOriginPanX + (ev.clientX - cam.dragStartX);
           cam.panY = cam.dragOriginPanY + (ev.clientY - cam.dragStartY);
-          renderCanvas();
+          scheduleRender(true);
         }
       });
 
@@ -1930,8 +2510,14 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
           cam.dragOriginPanX = cam.panX;
           cam.dragOriginPanY = cam.panY;
         } else if (activePtrs.size === 0) {
+          const wasInteractive = cam.dragging || !!pinchState;
           pinchState = null;
           cam.dragging = false;
+          if (wasInteractive && cam._crispTimer) {
+            clearTimeout(cam._crispTimer);
+            cam._crispTimer = 0;
+            scheduleRender(false);
+          }
         }
       };
       canvas.addEventListener('pointerup', endDrag);
@@ -1939,23 +2525,25 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
 
       canvas.addEventListener('wheel', (ev) => {
         ev.preventDefault();
-        const rect = canvas.getBoundingClientRect();
+        const rect = getRect();
         const sx = ev.clientX - rect.left;
         const sy = ev.clientY - rect.top;
-        const [wx, wy] = s2w(sx, sy);
+        const wx = (sx - cam.panX) / cam.zoom;
+        const wy = (sy - cam.panY) / cam.zoom;
         const factor = ev.deltaY < 0 ? 1.15 : (1 / 1.15);
         cam.zoom = Math.max(0.05, Math.min(120, cam.zoom * factor));
         cam.panX = sx - wx * cam.zoom;
         cam.panY = sy - wy * cam.zoom;
-        renderCanvas();
+        scheduleRender(true);
       }, { passive: false });
 
       canvas.addEventListener('dblclick', fitView);
     }
 
     window.addEventListener('resize', () => {
+      cam._rectDirty = true;
       if (cam._syncDrawerBackdrop) cam._syncDrawerBackdrop();
-      if (isCamVisible()) renderCanvas();
+      if (isCamVisible()) scheduleRender(false);
     });
   }
 
@@ -1977,8 +2565,9 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     const rootEl = document.getElementById('cam-workspace');
     if (!rootEl) return;
     if (cam.mounted) {
+      cam._rectDirty = true;
       if (cam._syncDrawerBackdrop) cam._syncDrawerBackdrop();
-      renderCanvas();
+      renderCanvas(false);
       return;
     }
     loadStoredState();
@@ -2018,17 +2607,27 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     mount();
     requestAnimationFrame(() => {
       if (!isCamVisible()) return;
+      cam._rectDirty = true;
       if (cam.result) fitView();
-      else renderCanvas();
+      else renderCanvas(false);
     });
   }
 
   function onDeactivate() {
     stopSim();
+    if (cam._renderRaf) {
+      cancelAnimationFrame(cam._renderRaf);
+      cam._renderRaf = 0;
+    }
+    if (cam._crispTimer) {
+      clearTimeout(cam._crispTimer);
+      cam._crispTimer = 0;
+    }
   }
 
   function onThemeChange() {
-    if (cam.mounted && isCamVisible()) renderCanvas();
+    cam._snap.valid = false;
+    if (cam.mounted && isCamVisible()) renderCanvas(false);
   }
 
   return {
