@@ -317,6 +317,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
             <summary class="cam-sec-title">Sort &amp; Custom G-Code</summary>
             <div class="cam-sec-body">
               <label class="cam-chk"><input type="checkbox" data-param="sort.safeInsideOut"><span>Safe inside-out (holes first)</span></label>
+              <label class="cam-chk"><input type="checkbox" data-param="sort.finishPerPart"><span>Finish per part</span></label>
               <div class="cam-grid-2">
                 <label class="cam-field"><span>X weight</span><input type="text" inputmode="decimal" spellcheck="false" data-num="1" data-step="0.5" data-min="-100" data-max="100" data-param="sort.xWeight"></label>
                 <label class="cam-field"><span>Y weight</span><input type="text" inputmode="decimal" spellcheck="false" data-num="1" data-step="0.5" data-min="-100" data-max="100" data-param="sort.yWeight"></label>

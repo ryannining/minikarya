@@ -104,6 +104,7 @@
     },
     sort: {
       safeInsideOut: true,      // cut holes/children before parent contour
+      finishPerPart: true,      // finish one part (holes + outer contour) before moving to another part
       xWeight: 0,
       yWeight: 0,
       sizeWeight: 0,
@@ -317,6 +318,7 @@
     p.mark.repeat = Math.max(1, Math.round(num(p.mark.repeat, 1, 1, 50)));
 
     p.sort.safeInsideOut = p.sort.safeInsideOut !== false;
+    p.sort.finishPerPart = p.sort.finishPerPart !== false;
     p.sort.xWeight = num(p.sort.xWeight, 0, -100, 100);
     p.sort.yWeight = num(p.sort.yWeight, 0, -100, 100);
     p.sort.sizeWeight = num(p.sort.sizeWeight, 0, -100, 100);
@@ -958,6 +960,16 @@
       if (grayFlips % 2 === 1) inside = !inside;
       items[i].isInside = inside;
     }
+
+    // Root ancestor (top-level part) id for each item — used by "finish per part" sorting
+    for (let i = 0; i < items.length; i++) {
+      let cur = i, guard = 0;
+      while (items[cur].parent >= 0 && guard < 64) {
+        guard++;
+        cur = items[cur].parent;
+      }
+      items[i].rootId = items[cur].id;
+    }
   }
 
   // ---- Smart Path Ordering (Safe Inside-Out + Weighted Nearest-Neighbor) ---
@@ -986,13 +998,28 @@
       return false;
     }
 
+    // "Finish per part": once a part is started, finish all its ops before moving on
+    const finishPerPart = !!sortCfg.finishPerPart;
+    let currentPart = null;
+
     while (remaining.size > 0) {
+      // If the locked part is fully done, release the lock so another part can start
+      if (finishPerPart && currentPart != null) {
+        let stillHasOps = false;
+        for (const idx of remaining) {
+          if (ops[idx].partId === currentPart) { stillHasOps = true; break; }
+        }
+        if (!stillHasOps) currentPart = null;
+      }
+
       let bestIdx = -1;
       let bestScore = Infinity;
 
       for (const idx of remaining) {
         const op = ops[idx];
         if (hasUnfinishedChild(op)) continue;
+        // Stay within the current part until it is completely finished
+        if (finishPerPart && currentPart != null && op.partId !== currentPart) continue;
 
         const sx = op.startPt[0], sy = op.startPt[1];
         const dx = sx - curX;
@@ -1028,6 +1055,8 @@
       remaining.delete(bestIdx);
       const chosen = ops[bestIdx];
       ordered.push(chosen);
+      // Lock onto this part so the whole part is completed before the next one
+      if (finishPerPart && currentPart == null) currentPart = chosen.partId;
       curX = chosen.endPt[0];
       curY = chosen.endPt[1];
     }
@@ -1641,6 +1670,7 @@
           op: 'drill',
           sourceId: it.id,
           childSourceIds: childIds,
+          partId: it.rootId,
           depth: it.depth,
           weight: it.weight,
           closed: false,
@@ -1681,6 +1711,7 @@
             op: 'pocket',
             sourceId: it.id,
             childSourceIds: childIds,
+            partId: it.rootId,
             depth: it.depth + 1,
             weight: it.weight,
             closed: true,
@@ -1719,6 +1750,7 @@
           op: opName,
           sourceId: it.id,
           childSourceIds: childIds,
+          partId: it.rootId,
           depth: it.depth,
           weight: it.weight,
           closed: false,
@@ -1789,6 +1821,7 @@
             op: opName,
             sourceId: it.id,
             childSourceIds: childIds,
+            partId: it.rootId,
             depth: it.depth,
             weight: it.weight + (pc.isFinish ? 0.5 : 0),
             closed: true,
