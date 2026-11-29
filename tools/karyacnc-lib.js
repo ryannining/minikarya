@@ -573,35 +573,39 @@
             by /= blen;
             const halfSin = Math.max(0.25, Math.sin(interiorAngle * 0.5));
             const depth = toolRadius * (1 / halfSin - 1) + cfg.overcutExtra;
-            const tip = [curr[0] + bx * depth, curr[1] + by * depth];
-            if (markers) markers.push({ x: tip[0], y: tip[1], cx: curr[0], cy: curr[1], mode: cfg.mode });
-
             if (cfg.mode === 'bezier') {
-              // Smooth rounded dogbone loop: enter slightly before corner, curve to tip, exit slightly after
-              const back = Math.min(toolRadius * 0.45, len1 * 0.25, len2 * 0.25);
-              const pIn = [curr[0] + u1x * back, curr[1] + u1y * back];
-              const pOut = [curr[0] + u2x * back, curr[1] + u2y * back];
-              const px = -by, py = bx;
-              const sideW = Math.min(toolRadius * 0.22, depth * 0.45);
-              const c1 = [tip[0] + px * sideW, tip[1] + py * sideW];
-              const c2 = [tip[0] - px * sideW, tip[1] - py * sideW];
-              // Orient loop consistently with pIn -> tip -> pOut
-              const d1 = dist2(pIn, c1) + dist2(pOut, c2);
-              const d2 = dist2(pIn, c2) + dist2(pOut, c1);
-              const ctrlA = d1 <= d2 ? c1 : c2;
-              const ctrlB = d1 <= d2 ? c2 : c1;
-              out.push(pIn);
-              for (let s = 1; s <= 5; s++) {
-                const t = s / 6;
+              // KaryaCNC Bezier dogbone: goes all the way to the corner vertex `curr`,
+              // loops out into the sharp corner tangent to both walls, and returns to `curr`.
+              // For 90deg corners, P1 = curr - u1*L and P2 = curr - u2*L with L = 2.25*(R + extra)
+              // has exact perpendicular excursion (4/9)*L = R + extra, touching the original contour.
+              const handleLen = Math.max(
+                2.25 * (toolRadius + cfg.overcutExtra),
+                depth / Math.max(0.25, 0.75 * Math.cos(interiorAngle * 0.5))
+              );
+              const p1 = [curr[0] - u1x * handleLen, curr[1] - u1y * handleLen];
+              const p2 = [curr[0] - u2x * handleLen, curr[1] - u2y * handleLen];
+              const apexX = 0.25 * curr[0] + 0.375 * (p1[0] + p2[0]);
+              const apexY = 0.25 * curr[1] + 0.375 * (p1[1] + p2[1]);
+              if (markers) markers.push({ x: apexX, y: apexY, cx: curr[0], cy: curr[1], mode: cfg.mode });
+              out.push(curr);
+              const SEGS = 12;
+              for (let s = 1; s < SEGS; s++) {
+                const t = s / SEGS;
                 const mt = 1 - t;
-                const qx = mt * mt * mt * pIn[0] + 3 * mt * mt * t * ctrlA[0] + 3 * mt * t * t * ctrlB[0] + t * t * t * pOut[0];
-                const qy = mt * mt * mt * pIn[1] + 3 * mt * mt * t * ctrlA[1] + 3 * mt * t * t * ctrlB[1] + t * t * t * pOut[1];
-                out.push([qx, qy]);
+                const w0 = mt * mt * mt + t * t * t;
+                const w1 = 3 * mt * mt * t;
+                const w2 = 3 * mt * t * t;
+                out.push([
+                  w0 * curr[0] + w1 * p1[0] + w2 * p2[0],
+                  w0 * curr[1] + w1 * p1[1] + w2 * p2[1]
+                ]);
               }
-              out.push(pOut);
+              out.push(curr);
               continue;
             } else {
               // Classic Line dogbone: corner -> tip -> corner
+              const tip = [curr[0] + bx * depth, curr[1] + by * depth];
+              if (markers) markers.push({ x: tip[0], y: tip[1], cx: curr[0], cy: curr[1], mode: cfg.mode });
               out.push(curr, tip, curr);
               continue;
             }
