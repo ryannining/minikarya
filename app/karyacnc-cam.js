@@ -318,6 +318,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
             <div class="cam-sec-body">
               <label class="cam-chk"><input type="checkbox" data-param="sort.safeInsideOut"><span>Safe inside-out (holes first)</span></label>
               <label class="cam-chk"><input type="checkbox" data-param="sort.finishPerPart"><span>Finish per part</span></label>
+              <label class="cam-chk" title="Rotate each finished contour to exit at the point closest to the next cut, so rapid moves do not stride over separated small parts"><input type="checkbox" data-param="sort.safeCut"><span>Safe cut (exit near next part)</span></label>
               <div class="cam-grid-2">
                 <label class="cam-field"><span>X weight</span><input type="text" inputmode="decimal" spellcheck="false" data-num="1" data-step="0.5" data-min="-100" data-max="100" data-param="sort.xWeight"></label>
                 <label class="cam-field"><span>Y weight</span><input type="text" inputmode="decimal" spellcheck="false" data-num="1" data-step="0.5" data-min="-100" data-max="100" data-param="sort.yWeight"></label>
@@ -975,7 +976,8 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     const moves = (cam.result && cam.result.moves) || [];
     if (!moves.length) return null;
     const total = cam.result.stats.totalTimeSec || 0;
-    const targetT = cam.sim.progress >= 0.9999 ? total : (cam.sim.progress * total);
+    const done = cam.sim.progress >= 0.9999;
+    const targetT = done ? total : (cam.sim.progress * total);
 
     // Binary search for active move
     let lo = 0, hi = moves.length - 1;
@@ -987,7 +989,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     const mv = moves[lo];
     const prevT = lo > 0 ? moves[lo - 1].cumTimeSec : 0;
     const span = Math.max(1e-6, mv.cumTimeSec - prevT);
-    const frac = cam.sim.progress >= 0.9999 ? 1 : Math.max(0, Math.min(1, (targetT - prevT) / span));
+    const frac = done ? 1 : Math.max(0, Math.min(1, (targetT - prevT) / span));
     return {
       moveIdx: lo,
       frac,
@@ -1199,7 +1201,11 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
             cell.lastPt[styleKey] = { x: NaN, y: NaN };
           }
           const lp = cell.lastPt[styleKey];
-          if (Math.abs(mv.x1 - lp.x) > 1e-6 || Math.abs(mv.y1 - lp.y) > 1e-6) {
+          // Use a loose geometric epsilon (world units), not bit-precision. With a
+          // tight 1e-6 threshold, consecutive segments that should connect get split
+          // into separate subpaths; stroking many subpaths with a thick lineJoin
+          // leaves visible gaps — the missing cut_in/cut_out lines with many objects.
+          if (!(Math.abs(mv.x1 - lp.x) <= 1e-4 && Math.abs(mv.y1 - lp.y) <= 1e-4)) {
             path.moveTo(mv.x1, mv.y1);
           }
           path.lineTo(mv.x2, mv.y2);
@@ -1273,7 +1279,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
           lastPt[styleKey] = { x: NaN, y: NaN };
         }
         const lp = lastPt[styleKey];
-        if (Math.abs(mv.x1 - lp.x) > 1e-6 || Math.abs(mv.y1 - lp.y) > 1e-6) {
+        if (!(Math.abs(mv.x1 - lp.x) <= 1e-4 && Math.abs(mv.y1 - lp.y) <= 1e-4)) {
           path.moveTo(mv.x1, mv.y1);
         }
         path.lineTo(mv.x2, mv.y2);
@@ -1673,6 +1679,10 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     }
     const cache = cam._renderCache;
     const snap = getSimSnapshot();
+    // At progress=1 the sim is fully played: render the complete path instead of
+    // running scrub logic. Scrub logic dims moves after activeMoveIdx, but when the
+    // active move is a trailing rapid/return, preceding cut segments get caught in
+    // the dim sweep (activeChunkIdx boundary) and vanish. Full render avoids that.
     const isScrubbing = !!(snap && cam.sim.progress < 0.9999);
     const palette = dark ? _palDark : _palLight;
     const layerMask = getLayerMask();
@@ -1856,6 +1866,9 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
       cam.sim.timeSec = total;
       cam.sim.progress = 1;
       stopSim();
+      // Render one final frame now that playing=false and progress=1: the last
+      // scrub frame left future moves dimmed, which read as "missing" gcode lines.
+      renderCanvas(false);
     } else {
       cam.sim.progress = cam.sim.timeSec / total;
     }
@@ -2892,6 +2905,8 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
       runGenerate(false);
     },
     getLastResult: () => cam.result,
-    getJobJson: () => cam.jobJson
+	getJobJson: () => cam.jobJson,
+    _buildRenderCache: buildRenderCache,
+    _ensureSeqChunks: ensureSeqChunks
   };
 };

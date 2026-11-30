@@ -9,6 +9,7 @@ HARD VALIDATOR RULES
 - Never access global `state.*` directly — ALWAYS `api.state.*`.
 - Never call `api.*` or `document.getElementById` at top-level IIFE (only inside `open`, `wire`, `apply`).
 - Helpers defined OUTSIDE `apply`/`open`/`wire` MUST take `api` as a parameter (`function helper(api, ...)`).
+- REUSE THE SHARED HELPERS — `api.rectPts`, `api.ensureCCW`/`api.ensureCW`, `api.polyCentroid`, `api.pointInRings`, `api.minDistToRings`, `api.ringsBBox`, `api.mulberry32`, `api.makeCollisionGrid`, `api.createFlowField`, `api.cubicPt`, `api.circlePts`, `api.hexPts`, `api.selectedContainerRings`, `api.clipRingsToContainer` (documented below) exist specifically so extensions DON'T paste private copies of this boilerplate (the panel container/clip pipeline alone is 70–100 lines per extension). If you catch yourself writing any of these by hand, call the `api.*` version instead — that is the single biggest lever for short generated code.
 - Never call `alert`/`confirm`/`prompt`/`window.open` — use `api.toast(msg)`.
 - `id`: 2-40 chars `[a-z][a-z0-9-]*`. Forbidden built-in IDs: `box`, `slot`, `gear`, `wall`, `hinge`, `slidetop`, `pulltop`, `paintrack`, `paneliklan`, `flex`, `finger`, `spiral`, `textweld`.
 - Every ID read via `document.getElementById('x')` / `el('x')` MUST exist as `id="x"` inside `modal`.
@@ -88,6 +89,21 @@ CONTRACT: `MiniSketchTools.register({...})`
 API `api` (world mm, +X right, +Y DOWN)
 - Core & Viewport: `api.state` (getter — never cache across undo/load), `api.ui` (`selection`, `color`, `activeLayer`), `api.settings` (`joinTol`, `bakeJoinTol`, `noteSize`), `api.P(pid)` -> `{x,y,pr?}`, `api.newId()`, `api.clamp(v,lo,hi)`, `api.fmt(n)`, `api.round2(n)`, `api.TAU`, `api.getW()`, `api.getH()`, `api.s2w(sx,sy)`, `api.contentBounds()`, `api.toast(msg)`.
 - Core.js Globals (callable inside `open`/`wire`/`apply`/`onChange`, NEVER top-level): `polyBBox(pts)`, `bboxOverlap(a,b)`, `segmentsIntersect(a,b,c,d)`, `polylineIntersectsPolyline(ptsA,closedA,ptsB,closedB)`, `interiorProbe(pts)`, `splineSamples(cps,hs,closed)`, `dist(a,b)`.
+- Shared Geometry/Procedural Helpers (already on `api` — USE THESE instead of re-implementing):
+  - `api.rectPts(cx, cy, w, h)` -> rectangle ring `[{x,y},...]` centered at `(cx,cy)`.
+  - `api.ensureCCW(pts)` / `api.ensureCW(pts)` -> copy normalized to outer (positive area) / hole (negative area) winding; `api.signedAreaPts(pts)` gives the signed area.
+  - `api.polyCentroid(pts)` -> `{x,y}` centroid (average of points).
+  - `api.pointInRing(pt, ring)` -> even-odd point-in-single-ring; `api.pointInRings(pt, rings)` -> even-odd across ALL rings (outer CCW + holes CW), so hole interiors reject points.
+  - `api.distToSegmentSq(px,py, ax,ay, bx,by)` -> squared point-to-segment distance; `api.minDistToRings(pt, rings)` -> closest distance in mm from a point to any ring boundary.
+  - `api.ringsBBox(rings)` -> `{minX,minY,maxX,maxY}` across all ring points.
+  - `api.mulberry32(seed)` -> deterministic seeded RNG `() => [0,1)` (fixed seed = reproducible patterns).
+  - `api.makeCollisionGrid(cellSize)` -> `{canPlace(circles, bridge), insert(circles)}` spatial-hash packer; `circles` are `[{x,y,r}]`, `bridge` is the minimum spacing between them. Use it to scatter non-overlapping holes/shapes.
+  - `api.createFlowField(bbox, curlScale, seed)` -> `(x,y) => angleRad` smooth pseudo-random vector field over the bbox (organic vine/sweep guides).
+  - `api.cubicPt(p0, p1, p2, p3, t)` -> point on a cubic Bézier at `t` (0..1) — for sweeping/leaf/spine curves.
+  - `api.circlePts(cx, cy, r, segs?)` -> polygon ring approximating a circle (default 24 segments); `api.hexPts(cx, cy, r)` -> 6-point flat-top hexagon ring (circumradius `r`).
+  - CONTAINER PIPELINE (the boilerplate every perforated-panel extension repeats — use both together):
+    - `api.selectedContainerRings(ignoreGenKind?)` -> `{hasSelection, rings, bbox}`. Derives work rings from the CURRENT selection: bakes non-green selected entities into closed contours (outer rings CCW+, holes CW−), falls back to the selection-bounds rectangle when there is no closed geometry, and returns `hasSelection:false` only when there is NO selection at all. Pass your tool's `ID` as `ignoreGenKind` so re-editing your own previous output does NOT treat it as the container. When `hasSelection` is true but `rings` is empty, toast an error (the selection is not a valid closed container).
+    - `api.clipRingsToContainer(childRings, clipRings, minArea)` -> array of hole rings oriented CW (hole cutouts). Fast-rejects children outside the clip bbox, keeps fully-inside children whole, crops boundary-crossing children exactly with `polyBoolOp('intersection')`, and drops nested islands + sub-`minArea` pieces — the "hole-only, zero floating islands" guarantee.
 - Selection, Polylines & Bounds (`{minX,minY,maxX,maxY}` — exact uppercase X/Y; never guess `maxx`/`w`/`h`):
   - `api.selectedEntities()`, `api.colorOf(e)`, `api.entityPointIds(e)`, `api.selectionBounds()`, `api.entityBounds(id)`, `api.boundsOf(ids)`.
   - `api.entityWorldPolylines(e)` -> `[{ pts: [{x,y}, ...], closed: boolean }]` (one entry per contour/stroke; each entry is an OBJECT with a `pts` array — NEVER a plain point array, so always read `p.pts`, e.g. `for (const p of api.entityWorldPolylines(e)) { const pts = p.pts; ... }`). `api.pathChainsOf(ents, tol)`, `api.flattenSpline`, `api.fitPolylineCurve`, `api.bakeContours(ents, {joinTol, keepCurve})` -> `{ contours:[{pts,closed,color,fill}], curves }`. (`keepCurve:true` keeps Bezier `curveSrc`).
@@ -109,8 +125,8 @@ const selCenter = sb ? { x: (sb.minX + sb.maxX) / 2, y: (sb.minY + sb.maxY) / 2 
 // container contours (bake of non-green entities) if present — but never rely on
 // them alone: if bake yields nothing, still build the work rectangle from sb:
 if (outerRings.length === 0) {
-  if (sb) outerRings = [rectPts(selCenter.x, selCenter.y, sb.maxX - sb.minX, sb.maxY - sb.minY)];
-  else    outerRings = [rectPts(canvasCenter.x, canvasCenter.y, w, h)];
+  if (sb) outerRings = [api.rectPts(selCenter.x, selCenter.y, sb.maxX - sb.minX, sb.maxY - sb.minY)];
+  else    outerRings = [api.rectPts(canvasCenter.x, canvasCenter.y, w, h)];
 }
 ```
 Never decide "no selection" from `selectedEntities()` alone — consult `api.selectionBounds()` first, then center work on `selCenter`.
@@ -188,7 +204,6 @@ CANONICAL SKELETON
   const ID = 'plate-maker';
   const KEY = 'minisketch.v1.ext.' + ID;
   const el = (id) => document.getElementById(id);
-  const rectPts = (cx, cy, w, h) => { const x = w / 2, y = h / 2; return [{ x: cx - x, y: cy - y }, { x: cx + x, y: cy - y }, { x: cx + x, y: cy + y }, { x: cx - x, y: cy + y }]; };
   const read = (p) => {
     let s = {}; try { s = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) {}
     const n = (k, d, lo) => { const v = p && p[k] != null && p[k] !== '' ? +p[k] : +s[k]; return isFinite(v) && v >= lo ? v : d; };
@@ -211,7 +226,7 @@ CANONICAL SKELETON
       if (prev) { const pw = api.P(prev.pw), ph = api.P(prev.ph); if (pw && ph) c = { x: (pw.x + ph.x) / 2, y: (pw.y + ph.y) / 2 }; }
       api.pushHistory();
       if (prev) api.removeEntity(prev.id);
-      const madeIds = [api.addPanelEntity(rectPts(c.x, c.y, w, h), '#000000')].filter(Boolean);
+      const madeIds = [api.addPanelEntity(api.rectPts(c.x, c.y, w, h), '#000000')].filter(Boolean);
       api.commit();
       if (!madeIds.length) return;
       api.ui.selection = madeIds.map(id => ({ kind: 'entity', id }));

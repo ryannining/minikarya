@@ -64,8 +64,11 @@ console.log('karyacnc pricing: presets & end-to-end generate');
     pricing: { matPerCm2: 42, ratePerMin: 2000, matMarginMm: 0 }
   });
   const res = KaryaCNCLib.generate(job, params);
-  check('green guide excluded from billable bbox (100x50)',
-    Math.abs(res.stats.bbox.width - 100) < 1e-6 && Math.abs(res.stats.bbox.height - 50) < 1e-6,
+  check('green guide excluded from billable cutBbox (100x50)',
+    Math.abs(res.stats.cutBbox.width - 100) < 1e-6 && Math.abs(res.stats.cutBbox.height - 50) < 1e-6,
+    JSON.stringify(res.stats.cutBbox));
+  check('green stock still defines the job bbox (250x250)',
+    Math.abs(res.stats.bbox.width - 250) < 1e-6 && Math.abs(res.stats.bbox.height - 250) < 1e-6,
     JSON.stringify(res.stats.bbox));
   const quote = KaryaCNCLib.calculatePricing(res.stats, params);
   check('end-to-end quote sums material + service',

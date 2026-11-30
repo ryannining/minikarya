@@ -444,6 +444,8 @@
       'btn.cleanup': 'Rapikan',
       'btn.union': 'Gabung',
       'btn.cut': 'Potong',
+      'btn.cut2': 'Potong 2',
+      'btn.cut': 'Potong',
       'btn.intersect': 'Irisan',
       'btn.boolToolN': 'Tool N',
       'btn.join': 'Sambung',

@@ -6,18 +6,6 @@
   const ID = 'mashrabiya';
   const el = (id) => document.getElementById(id);
 
-  function ptsBBox(pts) {
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (let i = 0; i < pts.length; i++) {
-      const p = pts[i];
-      if (p.x < minX) minX = p.x;
-      if (p.y < minY) minY = p.y;
-      if (p.x > maxX) maxX = p.x;
-      if (p.y > maxY) maxY = p.y;
-    }
-    return { minX, minY, maxX, maxY };
-  }
-
   function cleanRing(pts, tol) {
     const out = [];
     const t2 = tol * tol;
@@ -37,33 +25,8 @@
     return out;
   }
 
-  function centroidOf(pts) {
-    let sx = 0, sy = 0;
-    for (let i = 0; i < pts.length; i++) { sx += pts[i].x; sy += pts[i].y; }
-    const n = pts.length || 1;
-    return { x: sx / n, y: sy / n };
-  }
-
-  function rectPts(cx, cy, w, h) {
-    const x = w / 2, y = h / 2;
-    return [
-      { x: cx - x, y: cy - y },
-      { x: cx + x, y: cy - y },
-      { x: cx + x, y: cy + y },
-      { x: cx - x, y: cy + y }
-    ];
-  }
-
   function bboxOverlapCheck(a, b) {
     return a.maxX >= b.minX && a.minX <= b.maxX && a.maxY >= b.minY && a.minY <= b.maxY;
-  }
-
-  function pointInRings(api, pt, rings) {
-    let inside = false;
-    for (let i = 0; i < rings.length; i++) {
-      if (api.pointInPoly(pt, rings[i])) inside = !inside;
-    }
-    return inside;
   }
 
   function polar(cx, cy, r, deg) {
@@ -382,7 +345,7 @@
       <label class="opt">Grid Pitch (mm) <input type="number" id="mb-pitch" value="150" min="20" step="5"></label>
       <label class="opt">Rib Min (mm) <input type="number" id="mb-ribmin" value="10" min="2" step="1"></label>
       <label class="opt">Rib Max (mm) <input type="number" id="mb-ribmax" value="35" min="2" step="1"></label>
-      <label class="opt">Gradasi Sekat <select id="mb-grad"><option value="vertical">Vertikal (Atas–Bawah)</option><option value="radial">Radial (Tengah–Tepi)</option><option value="horizontal">Horisontal (Kiri–Kanan)</option><option value="diagonal">Diagonal</option></select></label>
+      <label class="opt">Gradasi Sekat <select id="mb-grad"><option value="none" selected>Tanpa gradasi</option><option value="vertical">Vertikal (Atas–Bawah)</option><option value="radial">Radial (Tengah–Tepi)</option><option value="horizontal">Horisontal (Kiri–Kanan)</option><option value="diagonal">Diagonal</option></select></label>
       <label class="opt">Corner Fillet (mm) <input type="number" id="mb-fillet" value="2" min="0" step="0.5"></label>
       <label class="opt">Margin Bingkai (mm) <input type="number" id="mb-margin" value="20" min="0" step="1"></label>
     </div><div class="cnc-status" data-guide="main">Sel bintang & roset di-inset sesuai tebal sekat (#000000 cut). Lubang lebih kecil dari mata potong 6 mm otomatis dihapus.</div></div><div class="modal-actions"><button class="btn" id="${ID}-cancel">Cancel</button><button class="btn primary" id="${ID}-ok">Create</button></div></div></div>`,
@@ -455,7 +418,7 @@
             api.toast('Area seleksi minimal 20 mm');
             return;
           }
-          outerRings = [rectPts(selCenter.x, selCenter.y, sw, sh)];
+          outerRings = [api.rectPts(selCenter.x, selCenter.y, sw, sh)];
           useCustomBoundary = true;
           emitOuterRect = true;
         }
@@ -467,14 +430,13 @@
           const pw = api.P(prev.pw), ph = api.P(prev.ph);
           if (pw && ph) c = { x: (pw.x + ph.x) / 2, y: (pw.y + ph.y) / 2 };
         }
-        outerRings = [rectPts(c.x, c.y, w, h)];
+        outerRings = [api.rectPts(c.x, c.y, w, h)];
         emitOuterRect = true;
       }
 
-      const probePos = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 }];
-      const probeSq = api.signedAreaPts(probePos) >= 0 ? probePos : probePos.slice().reverse();
+      const probeSq = api.rectPts(0, 0, 200, 200);
       const probeRes = api.offsetClosedChains([{ pts: probeSq, closed: true }], -10, { join: 'miter', miterLimit: 2.5, arcTol: 0.05 });
-      const shrinkNeedsPos = !!(probeRes && probeRes.length && Math.abs(api.signedAreaPts(probeRes[0].pts)) < 10000);
+      const shrinkNeedsPos = !!(probeRes && probeRes.length && Math.abs(api.signedAreaPts(probeRes[0].pts)) < 40000);
       const normOffsetOuter = (pts) => {
         const a = api.signedAreaPts(pts);
         return (shrinkNeedsPos ? a < 0 : a > 0) ? pts.slice().reverse() : pts;
@@ -523,8 +485,8 @@
         return;
       }
 
-      const workBB = ptsBBox(innerRings.flat());
-      const outerBB = ptsBBox(outerRings.flat());
+      const workBB = api.ringsBBox(innerRings);
+      const outerBB = api.ringsBBox(outerRings);
       const cx0 = (outerBB.minX + outerBB.maxX) / 2;
       const cy0 = (outerBB.minY + outerBB.maxY) / 2;
       const workW = Math.max(1e-6, workBB.maxX - workBB.minX);
@@ -550,12 +512,14 @@
 
       for (let i = 0; i < rawCells.length; i++) {
         const cell = rawCells[i];
-        const cbb = ptsBBox(cell);
+        const cbb = api.ringsBBox([cell]);
         if (!bboxOverlapCheck(cbb, workBB)) continue;
 
-        const cen = centroidOf(cell);
+        const cen = api.polyCentroid(cell);
         let t = 0.5;
-        if (grad === 'vertical') {
+        if (grad === 'none') {
+          t = 0.5;
+        } else if (grad === 'vertical') {
           t = 1 - api.clamp((cen.y - workBB.minY) / workH, 0, 1);
         } else if (grad === 'horizontal') {
           t = api.clamp((cen.x - workBB.minX) / workW, 0, 1);
@@ -572,7 +536,7 @@
         for (let rIdx = 0; rIdx < insetRes.length; rIdx++) {
           const rPts = insetRes[rIdx].pts;
           if (!rPts || rPts.length < 3) continue;
-          const rbb = ptsBBox(rPts);
+          const rbb = api.ringsBBox([rPts]);
           if (!bboxOverlapCheck(rbb, workBB)) continue;
 
           let clippedList = null;
@@ -597,7 +561,7 @@
           for (let cIdx = 0; cIdx < clippedList.length; cIdx++) {
             const fPts = cleanRing(clippedList[cIdx], 0.05);
             if (fPts.length < 3) continue;
-            const fbb = ptsBBox(fPts);
+            const fbb = api.ringsBBox([fPts]);
             if ((fbb.maxX - fbb.minX) < 6 || (fbb.maxY - fbb.minY) < 6) continue;
             if (Math.abs(api.signedAreaPts(fPts)) < 28.27) continue;
             const fit = api.offsetClosedChains([{ pts: normOffsetOuter(fPts), closed: true }], -3.0, { join: 'miter', miterLimit: 2, arcTol: 0.1 });

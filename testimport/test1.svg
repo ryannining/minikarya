@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000">
+  
+  <g id="layer-base">
+    <rect x="0" y="0" width="1000" height="1000" rx="28" ry="28" fill="#9ec0c4" />
+  </g>
+
+  
+  <g id="layer-ornamen">
+    
+    <rect x="364" y="0" width="524" height="1000" fill="#292c2d" />
+
+    
+    <g id="ornament-paths" fill="#536968">
+      
+      <path d="M 635,0 C 615,130 675,270 888,370 L 888,415 C 640,305 570,150 595,0 Z" />
+      <path d="M 730,0 C 715,115 765,205 888,265 L 888,315 C 725,245 670,130 685,0 Z" />
+      <path d="M 770,18 C 820,45 865,105 882,195 C 835,175 795,120 770,18 Z" />
+
+      
+      <path d="M 555,0 C 540,185 620,335 888,455 L 888,505 C 585,375 495,210 512,0 Z" />
+
+      
+      <path d="M 480,0 C 440,85 435,180 480,260 C 525,340 645,405 888,530 L 888,575 C 625,440 495,365 445,275 C 395,185 405,75 455,0 Z" />
+
+      
+      <path d="M 520,95 C 485,150 485,235 535,305 C 555,245 555,160 520,95 Z" />
+      <path d="M 523,165 C 510,205 512,245 528,275 C 534,240 534,200 523,165 Z" fill="#292c2d" />
+      <path d="M 445,0 C 395,45 385,115 415,185 C 425,115 445,55 480,0 Z" />
+      <path d="M 380,10 C 350,60 350,135 385,185 C 375,130 385,70 415,20 Z" />
+
+      
+      <path d="M 588,260 C 562,295 555,335 572,365 C 598,350 605,310 588,260 Z" />
+      <path d="M 615,315 C 600,345 602,370 622,380 C 636,365 632,338 615,315 Z" />
+
+      
+      <path d="M 385,190 C 355,250 365,330 445,380 C 515,425 605,455 645,440 C 575,415 495,380 440,335 C 405,305 400,250 415,205 Z" />
+      <path d="M 455,375 C 505,415 575,442 635,448 C 585,415 515,385 455,375 Z" />
+
+      
+      <path d="M 364,335 C 455,435 595,535 888,675 L 888,735 C 580,585 445,485 364,395 Z" />
+      <path d="M 364,455 C 485,540 645,640 888,775 L 888,835 C 635,695 475,595 364,515 Z" />
+      <path d="M 364,575 C 495,650 645,745 845,875 C 885,900 885,945 845,965 C 795,990 735,965 685,925 C 555,825 455,745 364,685 Z" />
+      <path d="M 364,745 C 475,820 575,905 655,1000 L 565,1000 C 495,925 425,865 364,820 Z" />
+      <path d="M 364,885 C 415,925 455,960 490,1000 L 364,1000 Z" />
+
+      
+      <path d="M 608,520 C 665,555 735,585 805,595 C 745,555 675,525 608,520 Z" />
+      <path d="M 632,590 C 618,625 628,665 655,685 C 668,655 662,615 632,590 Z" />
+      <path d="M 672,625 C 665,655 675,682 695,692 C 702,670 695,642 672,625 Z" />
+      <path d="M 888,685 C 915,730 915,785 888,820 Z" />
+      <path d="M 888,845 C 918,885 915,935 888,965 Z" />
+    </g>
+  </g>
+
+  
+  <g id="layer-bingkai" fill="none" stroke-width="3.5">
+    
+    <polyline points="88,68 76,742 364,746" stroke="#292c2d" />
+    <polyline points="888,752 942,752 945,82 888,82" stroke="#292c2d" />
+    
+    <line x1="364" y1="74" x2="888" y2="82" stroke="#b8d5d8" />
+    <line x1="364" y1="746" x2="888" y2="752" stroke="#b8d5d8" />
+  </g>
+
+  
+  <g id="layer-teks-blok" fill="#2f514f" font-family="Times New Roman, Georgia, serif">
+    <text transform="translate(232, 718) rotate(-90)" font-size="96" letter-spacing="3">GRAHA</text>
+    <text transform="translate(328, 715) rotate(-90)" font-size="124" letter-spacing="3">TARUNA A</text>
+  </g>
+
+  
+  <g id="layer-nomor-rumah">
+    <text id="nomor-rumah" x="625" y="905" text-anchor="middle" fill="#a5c7cb" font-family="Times New Roman, Georgia, serif" font-weight="bold" font-size="635" letter-spacing="-12">47</text>
+  </g>
+
+  
+  <g id="layer-logo-placeholder" transform="translate(232, 860)">
+    <path d="M 0,-105 C 22,-85 52,-82 72,-78 C 72,-20 82,25 92,48 C 92,72 68,85 45,82 C 25,80 12,88 0,102 C -12,88 -25,80 -45,82 C -68,85 -92,72 -92,48 C -82,25 -72,-20 -72,-78 C -52,-82 -22,-85 0,-105 Z" fill="#1e2221" stroke="#c8d8d6" stroke-width="3" />
+    <path d="M -52,-65 C -68,-25 -65,25 -45,58" fill="none" stroke="#c5b342" stroke-width="10" stroke-linecap="round" stroke-dasharray="4 10" />
+    <path d="M 52,-65 C 68,-25 65,25 45,58" fill="none" stroke="#3c7a47" stroke-width="10" stroke-linecap="round" stroke-dasharray="6 10" />
+    <path d="M -38,25 C -45,-15 -22,-35 0,-55 C 22,-35 45,-15 38,25 Z" fill="#c84b28" />
+    <polygon points="-8,25 0,-42 8,25" fill="#e2b43b" />
+    <path d="M -42,24 Q -20,18 0,26 Q 20,18 42,24 L 38,48 Q 20,42 0,48 Q -20,42 -38,48 Z" fill="#e6ecec" />
+    <path d="M -58,62 Q 0,85 58,62 L 52,76 Q 0,98 -52,76 Z" fill="#d8c348" />
+    <text x="0" y="95" text-anchor="middle" font-family="sans-serif" font-size="11" fill="#292c2d" font-weight="bold">GANTI LOGO</text>
+  </g>
+</svg>

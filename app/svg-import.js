@@ -351,15 +351,27 @@ window.MiniSketchModules["svg-import"] = function init_svg_import(_H) {
         ? svgLenToMm(fsRaw)
         : (isFinite(fsNum) ? fsNum : 16) * mScale;
       const color = svgColorToHex(style.fill) || '#000000';
-      // text-anchor: start|middle|end -> left|center|right (kept through import)
+      // SVG text-anchor: start|middle|end -> left|center|right (kept through import)
       const anchorRaw = String(el.getAttribute('text-anchor') || style.textAnchor || '').toLowerCase();
       const anchor = anchorRaw === 'middle' ? 'center'
         : anchorRaw === 'end' ? 'right' : 'left';
-      // SVG y is the baseline; a comment/text frame hangs from its top-left,
-      // so lift the anchor to the cap line (0.75 em)
-      const anchorY = p.y - size * 0.75;
-      ctx.items.push({ kind: 'note', x: p.x, y: anchorY, text: raw, size,
-        color, group, source: 'text', anchor });
+      // SVG y is the baseline; a text frame hangs from its top-left. Lift the
+      // anchor to the cap line along the text's own up axis, and hand the
+      // rotated axes to the text object as its dir — otherwise a rotate(-90)
+      // label imports flat, only its anchor moved.
+      // CTM column 0 is the text-flow axis (u); column 2 is SVG's DOWN axis,
+      // but the text frame wants UP (addImportedTextObject builds the height
+      // point at -v, so v must point up). Negate it or the frame's handedness
+      // flips and the glyphs render mirrored.
+      let ux = m[0], uy = m[1];
+      let vx = -m[2], vy = -m[3];
+      const ul = Math.hypot(ux, uy) || 1;
+      const vl = Math.hypot(vx, vy) || 1;
+      ux /= ul; uy /= ul; vx /= vl; vy /= vl;
+      const capLift = size * 0.75;
+      ctx.items.push({ kind: 'note', x: p.x + vx * capLift, y: p.y + vy * capLift,
+        text: raw, size, color, group, source: 'text', anchor,
+        dir: { ux, uy, vx, vy } });
       ctx.colors.set(color, (ctx.colors.get(color) || 0) + 1);
       ctx.textCount = (ctx.textCount || 0) + 1;
       return;
@@ -778,8 +790,9 @@ window.MiniSketchModules["svg-import"] = function init_svg_import(_H) {
         if (!text) continue;
         if (o.textMode === 'skip') continue;
         if (o.textMode === 'text') {
+          const d = item.dir || { ux: 1, uy: 0, vx: 0, vy: -1 };
           const id = addImportedTextObject(item.x + off.x, item.y + off.y, text,
-            item.size || 5, { ux: 1, uy: 0, vx: 0, vy: -1 }, item.anchor);
+            item.size || 5, d, item.anchor);
           made.entities.push(id);
           made.framed++;
         } else {

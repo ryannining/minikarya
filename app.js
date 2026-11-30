@@ -7034,6 +7034,49 @@
     return true;
   }
 
+  // Ctrl+V of ordinary plain text (from any app/tab): create a new editable
+  // text object at the cursor instead of silently dropping the paste. Vector
+  // SVG and MiniSketch payloads take their own routes above.
+  async function pastePlainText(text) {
+    const value = String(text == null ? '' : text).replace(/\r\n/g, '\n').trim().slice(0, 2000);
+    if (!value) return false;
+    // Resolve the remembered text style up front, and load the face BEFORE the
+    // entity exists, so its very first frame draws real glyphs — an unloaded
+    // face would render an empty box until something else happened to load it.
+    const st = loadTextStyle();
+    const family = (st && st.font) || TEXT_DEFAULT_FONT;
+    const wantW = (st && st.weight) || 400;
+    const wantS = (st && st.italic) ? 'italic' : 'normal';
+    await ensureTextFaceLoaded(family, wantW, wantS);
+    pushHistory();
+    const fallback = s2w(W / 2, H / 2);
+    let tx = ui.raw ? ui.raw.x : (ui.lastWorld ? ui.lastWorld.x : fallback.x);
+    let ty = ui.raw ? ui.raw.y : (ui.lastWorld ? ui.lastWorld.y : fallback.y);
+    if (lastPastePoint && Math.hypot(tx - lastPastePoint.x, ty - lastPastePoint.y) < 1e-9) {
+      tx += 12 / view.zoom;
+      ty -= 12 / view.zoom;
+    }
+    lastPastePoint = { x: tx, y: ty };
+    const id = addImportedTextObject(tx, ty, value, loadTextHeight(), null, 'left');
+    const ent = state.entities[id];
+    if (ent) {
+      ent.font = family;
+      ent.weight = wantW;
+      ent.italic = !!st.italic;
+      ent.tracking = isFinite(+st.tracking) ? +st.tracking : 0;
+      refitImportedText(ent);
+    }
+    ui.selection = [{ kind: 'entity', id }];
+    requestSolve();
+    invalidateLoops();
+    commit();
+    updateUI();
+    render();
+    logAndEnsureTextFonts('paste');
+    toast('Text pasted — double-click to edit');
+    return true;
+  }
+
   // Ctrl+D: copy in place. The duplicate lands exactly on top of the original
   // and is selected (geometry + points), so one arrow-key nudge separates them —
   // the usual CAD "duplicate and drag away" flow without a mouse round trip.
@@ -12292,7 +12335,12 @@
     const lineHeight = textLineHeightPx(e, TEXT_REF);
     let width = 1;
     for (const line of lines) {
-      const w = window.MiniSketchHershey ? window.MiniSketchHershey.layout(line, TEXT_REF, lineHeight, e.align, textTrackingPx(e, TEXT_REF)).width : 1;
+      let w = 1;
+      if (hersheyLayoutReady()) {
+        w = window.MiniSketchHershey.layout(line, TEXT_REF, lineHeight, e.align, textTrackingPx(e, TEXT_REF)).width;
+      } else {
+        ensureHersheyLoaded();
+      }
       if (w > width) width = w;
     }
     // ascent/descent from the cap band: caps 0.72*size above baseline, no
@@ -12921,15 +12969,74 @@
   // ---- Single-line (Hershey) strokes --------------------------------------
   // Open polylines in the text's local reference pixels (origin = box
   // top-left, y down), mirroring the contour convention above.
+  let _hersheyEnsurePending = false;
+  // True once the hershey bundle (glyph data + layout) is fully usable.
+  function hersheyLayoutReady() {
+    const H = window.MiniSketchHershey;
+    return !!(H && typeof H.layout === 'function');
+  }
+  // Ask for the hershey bundle once (data + layout). When it arrives, a render
+  // is triggered so single-line text that was drawn empty while it loaded paints
+  // its strokes. Safe to call from any render/measure path.
+  function ensureHersheyLoaded() {
+    if (_hersheyEnsurePending || !window.MiniSketchLoader || hersheyLayoutReady()) return;
+    _hersheyEnsurePending = true;
+    window.MiniSketchLoader.bundle('hershey')
+      .then(() => { _hersheyEnsurePending = false; invalidateLoops(); render(); })
+      .catch(() => { _hersheyEnsurePending = false; });
+  }
+  let _sysScanAttempted = false;
+  // Load one text face (bundled, system, or single-line Hershey). Returns true
+  // once bytes are registered. For a system family that has not been scanned
+  // yet, asks the Local Font Access list ONCE per session when the permission is
+  // already granted (never prompts the user).
+  async function ensureTextFaceLoaded(family, w, s) {
+    const reg = window.MiniSketchFonts;
+    if (HERSHEY_FAMILIES.includes(String(family))) {
+      if (window.MiniSketchLoader && !window.MiniSketchHershey) {
+        try { await window.MiniSketchLoader.bundle('hershey'); } catch (err) {}
+      }
+      return hersheyLayoutReady();
+    }
+    if (!reg || typeof reg.load !== 'function') return false;
+    const ww = +w || 400;
+    const ss = s || 'normal';
+    // A family counts as available when ANY member is registered (a system family
+    // may only ship one weight, e.g. Arial Bold; the closest member then serves).
+    const avail = () => !!((reg.registered && reg.registered(family, ww, ss)) ||
+      (reg.registeredAny && reg.registeredAny(family)));
+    if (avail()) return true;
+    try { if (await reg.load(family, ww, ss)) return avail(); } catch (err) {}
+    if (reg.querySystemFonts && !_sysScanAttempted) {
+      _sysScanAttempted = true;
+      try {
+        if (navigator.permissions && typeof navigator.permissions.query === 'function') {
+          const status = await navigator.permissions.query({ name: 'local-fonts' });
+          if (status && status.state === 'granted') {
+            await reg.importSystemFonts();
+            if (reg.registered && reg.registered(family, ww, ss)) return true;
+            if (await reg.load(family, ww, ss)) return true;
+          }
+        }
+      } catch (err) {}
+    }
+    return false;
+  }
   function textLocalStrokes(e, mNow) {
     let m = mNow || textMetricsOf(e);
     if (!m) return []; // font still loading: no stroke layout this frame
-    const lay = window.MiniSketchHershey
-      ? window.MiniSketchHershey.layout(e.text, TEXT_REF, m.lineHeight, e.align, textTrackingPx(e, TEXT_REF))
-      : { strokes: [], width: 1, height: m.height };
+    if (!hersheyLayoutReady()) {
+      // The hershey bundle is not ready yet — ask for it once (a restored
+      // single-line document loads itself) and draw nothing this frame instead
+      // of crashing.
+      ensureHersheyLoaded();
+      return [];
+    }
+    const H = window.MiniSketchHershey;
     // layout y is already down-positive with the baseline at 0 (a cap is
     // negative); the local box wants y measured from its top, so the baseline
     // simply moves down by the ascent.
+    const lay = H.layout(e.text, TEXT_REF, m.lineHeight, e.align, textTrackingPx(e, TEXT_REF));
     const dy = m.ascent;
     return lay.strokes.map(st => st.map(p => ({ x: p.x, y: dy + p.y })));
   }
@@ -16038,6 +16145,268 @@
     }
   }
 
+  // ---- shared geometry / procedural helpers (exposed on toolApi) --------------
+  // Pure, stateless utilities so extensions do NOT have to re-implement common
+  // boilerplate (rectangle rings, winding normalization, seeded RNG, point-in-
+  // polygon tests, circle packing, vector fields). Same world-mm conventions as
+  // core.js (+X right, +Y down). Documented in ai/system-prompt-ext.txt.
+  function rectPts(cx, cy, w, h) {
+    const hw = w / 2, hh = h / 2;
+    return [
+      { x: cx - hw, y: cy - hh },
+      { x: cx + hw, y: cy - hh },
+      { x: cx + hw, y: cy + hh },
+      { x: cx - hw, y: cy + hh }
+    ];
+  }
+  function ensureCCW(pts) {
+    return signedAreaPts(pts) < 0 ? pts.slice().reverse() : pts.slice();
+  }
+  function ensureCW(pts) {
+    return signedAreaPts(pts) > 0 ? pts.slice().reverse() : pts.slice();
+  }
+  function polyCentroid(pts) {
+    let x = 0, y = 0;
+    for (const p of pts) { x += p.x; y += p.y; }
+    const n = pts.length || 1;
+    return { x: x / n, y: y / n };
+  }
+  function distToSegmentSq(px, py, ax, ay, bx, by) {
+    const dx = bx - ax, dy = by - ay;
+    const lenSq = dx * dx + dy * dy;
+    let t = lenSq > 1e-9 ? ((px - ax) * dx + (py - ay) * dy) / lenSq : 0;
+    t = Math.max(0, Math.min(1, t));
+    const ex = px - (ax + t * dx), ey = py - (ay + t * dy);
+    return ex * ex + ey * ey;
+  }
+  function pointInRings(pt, rings) {
+    let count = 0;
+    for (let i = 0; i < rings.length; i++) if (pointInPoly(pt, rings[i])) count++;
+    return (count % 2) === 1;
+  }
+  function minDistToRings(pt, rings) {
+    let minSq = Infinity;
+    for (let r = 0; r < rings.length; r++) {
+      const ring = rings[r];
+      for (let i = 0, n = ring.length; i < n; i++) {
+        const a = ring[i], b = ring[(i + 1) % n];
+        const dSq = distToSegmentSq(pt.x, pt.y, a.x, a.y, b.x, b.y);
+        if (dSq < minSq) minSq = dSq;
+      }
+    }
+    return Math.sqrt(minSq);
+  }
+  function ringsBBox(rings) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const r of rings) {
+      for (const p of r) {
+        if (p.x < minX) minX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y > maxY) maxY = p.y;
+      }
+    }
+    return { minX, minY, maxX, maxY };
+  }
+  function mulberry32(seed) {
+    let a = (seed >>> 0) || 1;
+    return function () {
+      a |= 0;
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function makeCollisionGrid(cellSize) {
+    const cs = Math.max(10, cellSize);
+    const cells = new Map();
+    const key = (cx, cy) => cx + ',' + cy;
+    return {
+      canPlace(circles, bridge) {
+        for (let i = 0; i < circles.length; i++) {
+          const c = circles[i];
+          const rad = c.r + bridge;
+          const minCx = Math.floor((c.x - rad) / cs), maxCx = Math.floor((c.x + rad) / cs);
+          const minCy = Math.floor((c.y - rad) / cs), maxCy = Math.floor((c.y + rad) / cs);
+          for (let gx = minCx; gx <= maxCx; gx++) {
+            for (let gy = minCy; gy <= maxCy; gy++) {
+              const bucket = cells.get(key(gx, gy));
+              if (!bucket) continue;
+              for (let k = 0; k < bucket.length; k++) {
+                const o = bucket[k];
+                const req = c.r + o.r + bridge;
+                const dx = c.x - o.x, dy = c.y - o.y;
+                if (dx * dx + dy * dy < req * req) return false;
+              }
+            }
+          }
+        }
+        return true;
+      },
+      insert(circles) {
+        for (let i = 0; i < circles.length; i++) {
+          const c = circles[i];
+          const minCx = Math.floor((c.x - c.r) / cs), maxCx = Math.floor((c.x + c.r) / cs);
+          const minCy = Math.floor((c.y - c.r) / cs), maxCy = Math.floor((c.y + c.r) / cs);
+          for (let gx = minCx; gx <= maxCx; gx++) {
+            for (let gy = minCy; gy <= maxCy; gy++) {
+              const k = key(gx, gy);
+              let bucket = cells.get(k);
+              if (!bucket) { bucket = []; cells.set(k, bucket); }
+              bucket.push(c);
+            }
+          }
+        }
+      }
+    };
+  }
+  function createFlowField(bbox, curlScale, seed) {
+    const rng = mulberry32(seed);
+    const waves = [];
+    const baseAngle = rng() * Math.PI * 2;
+    const span = Math.max(bbox.maxX - bbox.minX, bbox.maxY - bbox.minY, 200);
+    for (let i = 0; i < 4; i++) {
+      const freq = ((1.2 + i * 0.85) * (0.4 + curlScale * 1.1)) / span * Math.PI * 2;
+      const ang = baseAngle + i * 1.15 + (rng() - 0.5) * 0.6;
+      waves.push({
+        kx: Math.cos(ang) * freq,
+        ky: Math.sin(ang) * freq,
+        phase: rng() * Math.PI * 2,
+        amp: (0.65 / (i + 1)) * (0.5 + curlScale * 0.9)
+      });
+    }
+    return function (x, y) {
+      let theta = baseAngle * 0.35;
+      for (let i = 0; i < waves.length; i++) {
+        const w = waves[i];
+        theta += Math.sin(x * w.kx + y * w.ky + w.phase) * w.amp;
+      }
+      return theta;
+    };
+  }
+
+  function cubicPt(p0, p1, p2, p3, t) {
+    const u = 1 - t;
+    const tt = t * t, uu = u * u;
+    return {
+      x: uu * u * p0.x + 3 * uu * t * p1.x + 3 * u * tt * p2.x + tt * t * p3.x,
+      y: uu * u * p0.y + 3 * uu * t * p1.y + 3 * u * tt * p2.y + tt * t * p3.y
+    };
+  }
+  function circlePts(cx, cy, r, segs) {
+    const n = Math.max(3, Math.round(segs) || 24);
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      pts.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r });
+    }
+    return pts;
+  }
+  function hexPts(cx, cy, r) {
+    const pts = [];
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      pts.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r });
+    }
+    return pts;
+  }
+
+  // Container-pipeline helpers (the block every perforated panel extension repeats):
+  // derive work rings from the current selection, then clip child holes to them
+  // keeping ONLY clean hole cutouts (no floating islands).
+  function selectedContainerRings(ignoreGenKind) {
+    const sel = selectedEntities().filter((e) => !(ignoreGenKind && e.type === 'art' && e.gen && e.gen.kind === ignoreGenKind));
+    const sb = selectionBounds();
+    if (!sel.length && !sb) return { hasSelection: false, rings: [], bbox: null };
+
+    const nonGreen = sel.filter((e) => (colorOf(e) || '').toLowerCase() !== '#00ff00');
+    const rings = [];
+    if (nonGreen.length) {
+      const baked = bakeContours(nonGreen, { joinTol: settings.joinTol || 0.1 });
+      for (const ct of (baked && baked.contours) || []) {
+        if (!ct || !Array.isArray(ct.pts) || ct.pts.length < 3) continue;
+        const first = ct.pts[0], last = ct.pts[ct.pts.length - 1];
+        const closed = !!ct.closed || Math.hypot(last.x - first.x, last.y - first.y) < 0.5;
+        if (!closed) continue;
+        const clean = ct.pts.slice();
+        if (Math.hypot(clean[clean.length - 1].x - clean[0].x, clean[clean.length - 1].y - clean[0].y) < 1e-6) clean.pop();
+        if (clean.length >= 3 && Math.abs(signedAreaPts(clean)) > 1) rings.push(clean);
+      }
+    }
+    if (!rings.length && sb) {
+      const w = sb.maxX - sb.minX, h = sb.maxY - sb.minY;
+      if (w > 1 && h > 1) rings.push(ensureCCW(rectPts((sb.minX + sb.maxX) / 2, (sb.minY + sb.maxY) / 2, w, h)));
+    }
+    if (!rings.length) return { hasSelection: true, rings: [], bbox: null };
+
+    // Normalize winding: outer rings CCW (+), inner hole rings CW (-)
+    const normalized = rings.map((r, idx) => {
+      const probe = r[0];
+      let depth = 0;
+      for (let j = 0; j < rings.length; j++) {
+        if (idx !== j && pointInPoly(probe, rings[j])) depth++;
+      }
+      return (depth % 2 === 0) ? ensureCCW(r) : ensureCW(r);
+    });
+
+    return { hasSelection: true, rings: normalized, bbox: ringsBBox(normalized) };
+  }
+
+  function clipRingsToContainer(childRings, clipRings, minArea) {
+    const normalizedClip = clipRings.map((r, idx) => {
+      const probe = r[0];
+      let depth = 0;
+      for (let j = 0; j < clipRings.length; j++) {
+        if (idx !== j && pointInPoly(probe, clipRings[j])) depth++;
+      }
+      return (depth % 2 === 0) ? ensureCCW(r) : ensureCW(r);
+    });
+
+    const cBox = ringsBBox(normalizedClip);
+    const validHoles = [];
+
+    for (let i = 0; i < childRings.length; i++) {
+      const child = ensureCCW(childRings[i]);
+      let lMinX = Infinity, lMinY = Infinity, lMaxX = -Infinity, lMaxY = -Infinity;
+      for (let k = 0; k < child.length; k++) {
+        const p = child[k];
+        if (p.x < lMinX) lMinX = p.x;
+        if (p.y < lMinY) lMinY = p.y;
+        if (p.x > lMaxX) lMaxX = p.x;
+        if (p.y > lMaxY) lMaxY = p.y;
+      }
+
+      // Fast reject outside clip bbox
+      if (lMaxX <= cBox.minX || lMinX >= cBox.maxX || lMaxY <= cBox.minY || lMinY >= cBox.maxY) continue;
+
+      // Fast accept if completely inside clip region and away from boundaries
+      const marginCheck = Math.max(lMaxX - lMinX, lMaxY - lMinY) + 2;
+      let allInside = true;
+      for (let k = 0; k < child.length; k++) {
+        if (!pointInRings(child[k], normalizedClip)) { allInside = false; break; }
+      }
+      if (allInside && minDistToRings(child[0], normalizedClip) > marginCheck) {
+        if (Math.abs(signedAreaPts(child)) >= minArea) validHoles.push(ensureCW(child));
+        continue;
+      }
+
+      // Exact polygon intersection with clip boundary (crops overflow cleanly)
+      const clipped = polyBoolOp('intersection', [child], normalizedClip);
+      if (!clipped || !clipped.length) continue;
+
+      // Hole-only enforcement: keep ONLY outer boundaries of clipped pieces
+      // (signedArea > 0), discarding nested sub-islands inside holes.
+      for (let c = 0; c < clipped.length; c++) {
+        const ring = clipped[c];
+        if (!ring || ring.length < 3) continue;
+        if (signedAreaPts(ring) > minArea) validHoles.push(ensureCW(ring));
+      }
+    }
+
+    return validHoles;
+  }
+
   function toolApi() {
     return {
       // `state` is let and REPLACED (undo, new, load, demo), so it must be read
@@ -16057,6 +16426,12 @@
       // and the result can be fitted back to real curves
       pathChainsOf, flattenSpline, fitPolylineCurve, addFittedCurve: addFittedSpline,
       rdpSimplify,
+      // shared geometry / procedural helpers (pure; documented in system-prompt-ext.txt)
+      rectPts, ensureCCW, ensureCW, polyCentroid,
+      distToSegmentSq, pointInRing: pointInPoly, pointInRings, minDistToRings, ringsBBox,
+      mulberry32, makeCollisionGrid, createFlowField,
+      cubicPt, circlePts, hexPts,
+      selectedContainerRings, clipRingsToContainer,
       offsetClosedChains, clipperLib, polyBoolOp, boolLoopsExact, signedAreaPts, pointInPoly,
       offsetScale: OFFSET_SCALE,
       offsetPrecision: OFFSET_PRECISION,
@@ -17014,6 +17389,67 @@
     return true;
   }
 
+  // Diagnostic + auto-load for every text entity: logs the object list to the
+  // console and makes sure each referenced face is loaded (bundled / system via
+  // MiniSketchFonts, single-line Hershey via the hershey bundle). Called after
+  // paste / import / reload so an unloaded font never silently leaves empty
+  // glyphs behind.
+  function logAndEnsureTextFonts(reason, opts) {
+    if (typeof console === 'undefined') return;
+    // During entity creation (addImportedTextObject) the caller still has to set
+    // the final font/style afterwards, so never pin a fallback there — only log
+    // and kick off loads.
+    const allowFallback = !(opts && opts.noFallback);
+    (async () => {
+      const reg = window.MiniSketchFonts;
+      const report = [];
+      let anyLoading = false;
+      let fallbacks = 0;
+      for (const e of Object.values(state.entities)) {
+        if (!e || e.type !== 'text') continue;
+        const origFamily = e.font || TEXT_DEFAULT_FONT;
+        const w = e.weight || 400;
+        const s = e.italic ? 'italic' : 'normal';
+        const single = HERSHEY_FAMILIES.includes(origFamily);
+        let loaded = null;
+        let fallback = false;
+        if (single) {
+          loaded = hersheyLayoutReady();
+          if (!loaded) { anyLoading = true; ensureHersheyLoaded(); }
+        } else if (reg && typeof reg.registered === 'function') {
+          loaded = !!((reg.registered(origFamily, w, s)) ||
+            (reg.registeredAny && reg.registeredAny(origFamily)));
+          if (!loaded) {
+            anyLoading = true;
+            try { loaded = await ensureTextFaceLoaded(origFamily, w, s); } catch (err) { loaded = false; }
+          }
+          if (!loaded && origFamily !== TEXT_DEFAULT_FONT && allowFallback) {
+            // The exact face is unavailable (e.g. a system font whose Local Font
+            // Access permission is denied): pin a bundled fallback so the glyphs
+            // are never invisible.
+            e.font = TEXT_DEFAULT_FONT;
+            e.weight = 400;
+            e.italic = false;
+            const defLoaded = await ensureTextFaceLoaded(TEXT_DEFAULT_FONT, 400, 'normal');
+            refitImportedText(e);
+            fallback = true;
+            fallbacks++;
+            loaded = defLoaded;
+          }
+        }
+        report.push({ id: e.id, text: String(e.text == null ? '' : e.text).slice(0, 32), font: e.font, weight: e.weight || 400, style: e.italic ? 'italic' : 'normal', single, loaded, fallback });
+      }
+      console.info('[minisketch] text fonts after ' + reason + ':', JSON.stringify(report));
+      if (anyLoading || fallbacks) {
+        requestSolve();
+        invalidateLoops();
+        render();
+      }
+      if (anyLoading) console.info('[minisketch] some fonts were still loading — re-render scheduled when ready');
+      if (fallbacks) console.info('[minisketch] ' + fallbacks + ' text object(s) pinned to fallback font (face unavailable)');
+    })();
+  }
+
   function addImportedTextObject(x, y, text, sizeMm, dir, align) {
     const d = dir || {};
     const ux = isFinite(d.ux) ? d.ux : 1, uy = isFinite(d.uy) ? d.uy : 0;
@@ -17060,6 +17496,7 @@
     };
     state.entities[id] = ent;
     refitImportedText(ent);
+    logAndEnsureTextFonts('import', { noFallback: true });
     return id;
   }
 
@@ -17622,7 +18059,17 @@
       }
     }
 
-    // 5. the browser handed us nothing at all (clipboard write was blocked
+    // 5. ordinary plain text (not an SVG document, not a MiniSketch payload):
+    // restore Ctrl+V of normal text from another tab/app as an editable text
+    // object at the cursor, instead of silently dropping it.
+    if (text && String(text).trim()) {
+      pasteTrace('route: plain text → text object (' + String(text).trim().length + ' chars)');
+      ev.preventDefault();
+      pastePlainText(text);
+      return;
+    }
+
+    // 6. the browser handed us nothing at all (clipboard write was blocked
     // earlier, or the platform hides it): fall back to what this tab copied.
     // Any declared type means the event had content of its own, so never paste
     // our objects over it.
@@ -19259,6 +19706,11 @@
   function pbFontVisibleRows() {
     let sel = document.getElementById('text-font');
     if (sel && !sel.options.length) fillTextFonts();
+    if (!sel && window.MiniSketchModals && window.MiniSketchModals.ensure) {
+      // The Text modal owns the hidden #text-font select; make sure it is
+      // mounted before the toolbar picker gives up (it stays hidden).
+      window.MiniSketchModals.ensure('text-modal').catch(() => {});
+    }
     sel = document.getElementById('text-font');
     if (!sel) return [];
     const box = document.getElementById('pb-font-box');
@@ -31933,8 +32385,19 @@ function cmdSplitCurve() {
       document.body.classList.remove('sidebar-open');
       resize();
     };
+    // Tablet/touch slide-over vs desktop docked panels share the same hamburger.
+    const SIDEBAR_HIDDEN_KEY = 'minisketch.sidebar.hidden';
+    const sidebarSlideOverMQ = window.matchMedia('(max-width: 1100px), (pointer: coarse) and (max-width: 1400px)');
+    const sidebarSlideOver = () => !!sidebarSlideOverMQ.matches;
     if (sidebarBtn) sidebarBtn.addEventListener('click', () => {
-      document.body.classList.toggle('sidebar-open');
+      if (sidebarSlideOver()) {
+        // Tablet/touch: slide the drawer over the canvas, as before.
+        document.body.classList.toggle('sidebar-open');
+      } else {
+        // Desktop: hide/show the docked panels; the canvas takes the freed space.
+        const hidden = document.body.classList.toggle('sidebar-hidden');
+        try { localStorage.setItem(SIDEBAR_HIDDEN_KEY, hidden ? '1' : '0'); } catch (err) {}
+      }
       resize();
     });
     if (sidebarCloseBtn) sidebarCloseBtn.addEventListener('click', closeSidebar);
@@ -32282,15 +32745,26 @@ function cmdSplitCurve() {
     });
 
     // Tool loops (compound): the number of LAST selected loops that act as the
-    // boolean tool for Cut / Intersect. Lives in the Edit ribbon boolean panel.
-    const boolToolNEl = document.getElementById('bool-tool-loops');
-    if (boolToolNEl) {
-      boolToolNEl.value = clamp(Math.round(+settings.boolToolLoops || 1), 1, 4);
-      boolToolNEl.addEventListener('change', () => {
-        settings.boolToolLoops = clamp(Math.round(+boolToolNEl.value || 1), 1, 4);
-        boolToolNEl.value = settings.boolToolLoops;
+    // boolean tool for Cut / Intersect / Union. A single numeric spinner input
+    // (1..4) with native browser up/down arrows; 1 = single loop tool (default),
+    // 2+ = the last N loops are fused into ONE tool region (e.g. two concentric
+    // circles form a ring-shaped tool).
+    const boolToolLoopsInput = document.getElementById('bool-tool-loops');
+    if (boolToolLoopsInput) {
+      const applyBoolToolN = (n) => {
+        const v = clamp(Math.round(n) || 1, 1, 4);
+        settings.boolToolLoops = v;
+        boolToolLoopsInput.value = v;
         saveSettings();
+      };
+      boolToolLoopsInput.addEventListener('change', () => {
+        applyBoolToolN(+boolToolLoopsInput.value);
       });
+      boolToolLoopsInput.addEventListener('input', () => {
+        const v = parseInt(boolToolLoopsInput.value, 10);
+        if (v >= 1 && v <= 4) { settings.boolToolLoops = v; saveSettings(); }
+      });
+      boolToolLoopsInput.value = clamp(Math.round(+settings.boolToolLoops || 1), 1, 4);
     }
 
     // arrange buttons (Align / Distribute on the Arrange tab)
@@ -34937,6 +35411,13 @@ function cmdSplitCurve() {
 
     restoreSaved();
 
+    // Restore the desktop hide/show state (never in tablet slide-over mode).
+    try {
+      if (!isSlideOver() && localStorage.getItem(SIDEBAR_HIDDEN_KEY) === '1') {
+        document.body.classList.add('sidebar-hidden');
+      }
+    } catch (err) { /* private mode */ }
+
     let dragging = false;
     const onMove = (ev) => {
       if (!dragging) return;
@@ -35601,6 +36082,13 @@ function cmdSplitCurve() {
       }, 2000);
     }
     initModalBehavior();
+    // The toolbar font picker and the Text dialog read their options from the
+    // hidden #text-font select that lives inside the Text modal. Mount that
+    // modal at startup (it stays hidden) so the font list is available before
+    // the dialog is ever opened — the lazy-modal optimisation must not hide it.
+    if (window.MiniSketchModals && window.MiniSketchModals.ensure) {
+      window.MiniSketchModals.ensure('text-modal').catch(() => {});
+    }
     bindCanvas();
     bindUI();
     initTouchMode();
@@ -35732,6 +36220,11 @@ function cmdSplitCurve() {
           render();
         });
       }
+    }
+
+    logAndEnsureTextFonts('reload');
+    if (typeof setTimeout === 'function') {
+      setTimeout(() => logAndEnsureTextFonts('reload-settled'), 2500);
     }
 
     resize();

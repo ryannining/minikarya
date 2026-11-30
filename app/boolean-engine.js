@@ -978,8 +978,22 @@ window.MiniSketchModules["boolean"] = function init_boolean(_H) {
         : 'Select the target object first, then the tool object last');
       return;
     }
-    const toolEnt = ents[ents.length - 1];
-    const targets = ents.slice(0, -1);
+    const isContainerType = (e) => e && (e.type === 'art' || e.type === 'array' || e.type === 'text' || e.type === 'image');
+    // Mixed selection of containers + plain curves/lines: the containers are the
+    // target and EVERY selected non-container is the tool (one fused unit). This
+    // matches the common workflow "pick the art first, then the curves" — a
+    // single-line tool would otherwise leave the polyline curves unusable.
+    const containers = ents.filter(isContainerType);
+    const curves = ents.filter(e => !isContainerType(e));
+    let toolEnts;
+    let targets;
+    if (containers.length && curves.length) {
+      targets = containers;
+      toolEnts = curves;
+    } else {
+      toolEnts = [ents[ents.length - 1]];
+      targets = ents.slice(0, -1);
+    }
     const toPath = (pts) => pts.map(p => ({
       X: Math.round(p.x * OFFSET_SCALE), Y: Math.round(p.y * OFFSET_SCALE)
     }));
@@ -990,34 +1004,128 @@ window.MiniSketchModules["boolean"] = function init_boolean(_H) {
     };
     const polysOf = (e) => {
       const out = [];
-      for (const pl of entityWorldPolylines(e)) {
-        if (pl && Array.isArray(pl.pts) && pl.pts.length >= 3) out.push(pl.pts);
+      let got = false;
+      try {
+        for (const pl of entityWorldPolylines(e)) {
+          if (pl && Array.isArray(pl.pts) && pl.pts.length >= 3) { out.push(pl.pts); got = true; }
+        }
+      } catch (err) { /* fall through to the point-id fallback */ }
+      if (!got && e && Array.isArray(e.pts) && _H && _H.state && _H.state.points) {
+        // Fallback: resolve a point-id list directly (covers splines/polylines
+        // whose world-contour sampler returned nothing).
+        const ps = e.pts.map(pid => _H.state.points[+pid]).filter(Boolean);
+        if (ps.length >= 3) out.push(ps.map(p => ({ x: p.x, y: p.y })));
       }
       return out;
     };
 
+    // Assign NonZero-correct winding to a set of closed loops by their
+    // containment hierarchy: a loop nested inside an odd number of other loops
+    // is a HOLE and winds opposite (reversed) to the solids. This mirrors the
+    // ring convention used by the exact engine (outer positive, holes negative)
+    // and is what keeps an Art's inner shapes behaving as holes instead of
+    // being unioned into a solid blob.
+    const assignWindingByHierarchy = (loops) => {
+      const n = loops.length;
+      const levels = new Array(n).fill(0);
+      for (let i = 0; i < n; i++) {
+        const probe = (typeof interiorProbe === 'function') ? interiorProbe(loops[i]) : null;
+        if (!probe) continue;
+        for (let j = 0; j < n; j++) {
+          if (i === j) continue;
+          if (pointInPoly(probe, loops[j])) levels[i] = Math.max(levels[i], levels[j] + 1);
+        }
+      }
+      return loops.map((pts, i) => {
+        const fixed = fixPts(pts);
+        if (levels[i] % 2 === 1) fixed.reverse();
+        return fixed;
+      });
+    };
+
     const cl = new Lib.Clipper();
-    // subject = every target contour, each as its own loop (targets are NOT
-    // unioned with each other, matching the loop-based pipeline)
-    for (const t of targets) {
-      for (const pts of polysOf(t)) {
-        cl.AddPaths([toPath(fixPts(pts))], Lib.PolyType.ptSubject, true);
+    // subject = every target contour, each with its hierarchy-correct winding
+    // (targets are NOT unioned with each other, matching the loop-based pipeline).
+    // For a UNION every picked entity takes part — there is no separate tool.
+    const subjectEnts = (mode === 'union') ? ents : targets;
+    for (const t of subjectEnts) {
+      for (const pts of assignWindingByHierarchy(polysOf(t))) {
+        cl.AddPaths([toPath(pts)], Lib.PolyType.ptSubject, true);
       }
     }
     if (mode !== 'union') {
-      // tool = ONE unit: union all of its contours into a single region first
-      const tpaths = [];
-      for (const pts of polysOf(toolEnt)) tpaths.push(toPath(fixPts(pts)));
+      // tool = ONE unit made of every tool entity (usually the selected curves).
+      // First try each entity's explicit world polylines (art/array/spline/
+      // circles). If none yields a contour, chain the segment entities into
+      // closed loops — polyline "curves" built from many line entities.
+      let tpaths = [];
+      for (const te of toolEnts) tpaths = tpaths.concat(polysOf(te));
       if (!tpaths.length) {
+        const keyPt = (p) => String(Math.round(p.x * 1e4)) + ',' + String(Math.round(p.y * 1e4));
+        const segs = [];
+        const pushSeg = (a, b) => { if (a && b) segs.push([a, b]); };
+        for (const te of toolEnts) {
+          let polys = [];
+          try { polys = entityWorldPolylines(te) || []; } catch (err) {}
+          if (!polys.length && Array.isArray(te.pts) && _H && _H.state && _H.state.points) {
+            const ps = te.pts.map(pid => _H.state.points[+pid]).filter(Boolean);
+            if (ps.length >= 3) polys = [{ pts: ps.map(p => ({ x: p.x, y: p.y })), closed: !!te.closed }];
+          }
+          for (const pl of polys) {
+            const a = pl && pl.pts;
+            if (!Array.isArray(a) || a.length < 2) continue;
+            if (a.length === 2) pushSeg(a[0], a[1]);
+            else if (pl.closed) { for (let i = 0; i < a.length; i++) pushSeg(a[i], a[(i + 1) % a.length]); }
+            else { for (let i = 0; i < a.length - 1; i++) pushSeg(a[i], a[i + 1]); }
+          }
+        }
+        const byPoint = new Map();
+        const addTo = (k, i) => { if (!byPoint.has(k)) byPoint.set(k, []); byPoint.get(k).push(i); };
+        for (let i = 0; i < segs.length; i++) { addTo(keyPt(segs[i][0]), i); addTo(keyPt(segs[i][1]), i); }
+        const used = new Uint8Array(segs.length);
+        for (let i = 0; i < segs.length; i++) {
+          if (used[i]) continue;
+          used[i] = 1;
+          const loop = [segs[i][0], segs[i][1]];
+          let tip = segs[i][1];
+          let guard = segs.length + 8;
+          while (guard-- > 0) {
+            const k = keyPt(tip);
+            if (k === keyPt(loop[0])) break;
+            const cand = byPoint.get(k);
+            let ni = -1;
+            if (cand) for (const ci of cand) { if (!used[ci]) { ni = ci; break; } }
+            if (ni < 0) break;
+            used[ni] = 1;
+            const s = segs[ni];
+            const other = keyPt(s[0]) === k ? s[1] : s[0];
+            loop.push(other);
+            tip = other;
+          }
+          if (loop.length >= 3 && keyPt(loop[0]) === keyPt(loop[loop.length - 1])) {
+            loop.pop();
+            if (loop.length >= 3) tpaths.push(loop);
+          }
+        }
+      }
+      if (!tpaths.length) {
+        if (typeof console !== 'undefined') {
+          console.warn('[boolean] tool produced no usable geometry', {
+            toolTypes: toolEnts.map(te => te && te.type),
+            keys: toolEnts[0] ? Object.keys(toolEnts[0]) : [],
+            polyCount: tpaths.length
+          });
+        }
         toast('Tool has no usable geometry');
         return;
       }
+      const wound = assignWindingByHierarchy(tpaths);
       let clipPaths;
-      if (tpaths.length === 1) {
-        clipPaths = tpaths;
+      if (wound.length === 1) {
+        clipPaths = [toPath(wound[0])];
       } else {
         const tc = new Lib.Clipper();
-        tc.AddPaths(tpaths, Lib.PolyType.ptSubject, true);
+        tc.AddPaths(wound.map(toPath), Lib.PolyType.ptSubject, true);
         const fused = new Lib.Paths();
         tc.Execute(Lib.ClipType.ctUnion, fused, Lib.PolyFillType.pftNonZero, Lib.PolyFillType.pftNonZero);
         clipPaths = [];
@@ -1045,6 +1153,15 @@ window.MiniSketchModules["boolean"] = function init_boolean(_H) {
       if (pts.length >= 3 && Math.abs(signedAreaPts(pts)) > 1e-6) result.push(pts);
     }
     if (!result.length) {
+      if (typeof console !== 'undefined') {
+        console.warn('[boolean] container op left nothing', {
+          mode,
+          rawPaths: raw ? raw.length : -1,
+          subjectEnts: subjectEnts.length,
+          targetTypes: targets.map(t => t && t.type),
+          toolEnts: toolEnts.length
+        });
+      }
       toast('That operation leaves nothing');
       return;
     }
@@ -1055,7 +1172,7 @@ window.MiniSketchModules["boolean"] = function init_boolean(_H) {
     const removed = new Set();
     if (!keep) {
       for (const t of targets) removed.add(+t.id);
-      if (!keepTool) removed.add(+toolEnt.id);
+      if (!keepTool) for (const te of toolEnts) removed.add(+te.id);
     } else if (mode === 'cut') {
       // cut-keep: only the tool stays; targets are consumed
       for (const t of targets) removed.add(+t.id);

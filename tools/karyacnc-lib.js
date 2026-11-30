@@ -105,6 +105,7 @@
     sort: {
       safeInsideOut: true,      // cut holes/children before parent contour
       finishPerPart: true,      // finish one part (holes + outer contour) before moving to another part
+      safeCut: true,            // safesort: exit each finished contour at the vertex nearest the next cut
       xWeight: 0,
       yWeight: 0,
       sizeWeight: 0,
@@ -320,6 +321,7 @@
 
     p.sort.safeInsideOut = p.sort.safeInsideOut !== false;
     p.sort.finishPerPart = p.sort.finishPerPart !== false;
+    p.sort.safeCut = p.sort.safeCut !== false;
     p.sort.xWeight = num(p.sort.xWeight, 0, -100, 100);
     p.sort.yWeight = num(p.sort.yWeight, 0, -100, 100);
     p.sort.sizeWeight = num(p.sort.sizeWeight, 0, -100, 100);
@@ -1004,6 +1006,12 @@
     const finishPerPart = !!sortCfg.finishPerPart;
     let currentPart = null;
 
+    // Safe cut (safesort): rotate each finished closed contour so it exits at
+    // the vertex closest to the next cut's start point. Keeps the connecting
+    // rapid (G0) move short and inside the scrap web instead of striding across
+    // already-separated small parts that may lift or snag the tool.
+    const safeCut = !!sortCfg.safeCut;
+
     while (remaining.size > 0) {
       // If the locked part is fully done, release the lock so another part can start
       if (finishPerPart && currentPart != null) {
@@ -1056,6 +1064,27 @@
 
       remaining.delete(bestIdx);
       const chosen = ops[bestIdx];
+
+      // Safe cut: rotate the previously committed CLOSED contour so its start/end
+      // seam is the vertex closest to the upcoming contour's start point. Tab
+      // intervals are arc-length based, so rotation does not misalign them.
+      if (safeCut && ordered.length > 0) {
+        const prev = ordered[ordered.length - 1];
+        if (prev.closed && prev.pts.length >= 3 && chosen.startPt) {
+          const n = prev.pts.length;
+          let bestV = 0, bestD = Infinity;
+          for (let v = 0; v < n; v++) {
+            const d = dist2(prev.pts[v], chosen.startPt);
+            if (d < bestD) { bestD = d; bestV = v; }
+          }
+          if (bestV > 0) {
+            prev.pts = prev.pts.slice(bestV).concat(prev.pts.slice(0, bestV));
+            prev.startPt = prev.pts[0];
+            prev.endPt = prev.pts[0];
+          }
+        }
+      }
+
       ordered.push(chosen);
       // Lock onto this part so the whole part is completed before the next one
       if (finishPerPart && currentPart == null) currentPart = chosen.partId;
@@ -1468,6 +1497,7 @@
         markers: { tabs: [], dogbones: [], drills: [], starts: [] },
         stats: {
           bbox: { minX: 0, minY: 0, maxX: 0, maxY: 0, width: 0, height: 0 },
+          cutBbox: { minX: 0, minY: 0, maxX: 0, maxY: 0, width: 0, height: 0 },
           cutMm: 0, pocketMm: 0, engraveMm: 0, markMm: 0, drillMm: 0, rapidMm: 0,
           totalTimeSec: 0, lineCount: 0, rawBytes: 0, gxBytesLen: 4,
           pathCountsByOp: { cut: 0, pocket: 0, engrave: 0, drill: 0, mark: 0 }
@@ -1555,9 +1585,12 @@
       warnings.push('No machinable geometry found (green guides are never converted to G-code).');
     }
 
-    // 2. Compute global bounding box & normalize to machine coordinates (minX=0, minY=0)
-    // Use machinable paths for job origin & size so green stock/guide boxes don't shift (0,0)
-    const bboxItems = machinableItems.length ? machinableItems : geomItems;
+    // 2. Stock bounding box — INCLUDES green material/guide boxes: they define the
+    // physical sheet, so machine origin 0,0 sits at the stock corner and the job
+    // size is the full stock. Green never generates G-code, but it must anchor the
+    // coordinate system, otherwise cuts are offset from where the machine was
+    // zeroed. A separate machinable bbox is kept for billing (calculatePricing).
+    const bboxItems = geomItems;
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const it of bboxItems) {
       for (const p of it.pts) {
@@ -1570,6 +1603,18 @@
     if (!Number.isFinite(minX)) { minX = 0; minY = 0; maxX = 0; maxY = 0; }
     const jobW = maxX - minX;
     const jobH = maxY - minY;
+
+    // Machinable-only bbox (excludes green guides) for billable area / margins.
+    let cutMinX = Infinity, cutMinY = Infinity, cutMaxX = -Infinity, cutMaxY = -Infinity;
+    for (const it of machinableItems) {
+      for (const p of it.pts) {
+        if (p[0] < cutMinX) cutMinX = p[0];
+        if (p[0] > cutMaxX) cutMaxX = p[0];
+        if (p[1] < cutMinY) cutMinY = p[1];
+        if (p[1] > cutMaxY) cutMaxY = p[1];
+      }
+    }
+    if (!Number.isFinite(cutMinX)) { cutMinX = 0; cutMinY = 0; cutMaxX = 0; cutMaxY = 0; }
 
     // Optional Teal custom origin (>2-pt teal shape shifts 0,0 to its center)
     let originX = minX;
@@ -2148,6 +2193,16 @@
           width: jobW,
           height: jobH
         },
+        // Billable bounds: machinable geometry only — green stock/guides don't
+        // inflate the quoted material area.
+        cutBbox: {
+          minX: cutMinX - originX,
+          minY: cutMinY - originY,
+          maxX: cutMaxX - originX,
+          maxY: cutMaxY - originY,
+          width: cutMaxX - cutMinX,
+          height: cutMaxY - cutMinY
+        },
         cutMm: parsed.cutMm,
         pocketMm: parsed.pocketMm,
         engraveMm: parsed.engraveMm,
@@ -2194,7 +2249,9 @@
     const matPerCm2 = num(p.matPerCm2, 42, 0, 1000000);
     const ratePerMin = num(p.ratePerMin, 2000, 0, 1000000);
     const marginMm = num(p.matMarginMm, 0, 0, 200);
-    const bbox = (stats && stats.bbox) || { width: 0, height: 0 };
+    // Bill on the MACHINABLE footprint (green stock/guides never inflate the
+    // price); fall back to the job bbox for old callers that pass raw stats.
+    const bbox = (stats && (stats.cutBbox || stats.bbox)) || { width: 0, height: 0 };
     const rawW = Math.max(0, Number(bbox.width) || 0);
     const rawH = Math.max(0, Number(bbox.height) || 0);
     const hasGeom = rawW > 0 || rawH > 0;
@@ -2237,6 +2294,7 @@
     MATERIAL_PRESETS,
     normalizeParams,
     resolveEngraveStepMm,
+    sortMachineOps,
     generate,
     encodeGX,
     decodeGX,

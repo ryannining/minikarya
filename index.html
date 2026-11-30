@@ -174,9 +174,9 @@
               <button class="rb-btn qb-act" data-quick="union" title="Boolean union (Ctrl++ or Ctrl+=; Shift+click = keep original loops)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9.5" cy="12" r="5.5" fill="currentColor" opacity="0.85"/><circle cx="14.5" cy="12" r="5.5" fill="currentColor"/></svg><span data-i18n="btn.union">Union</span></button>
               <button class="rb-btn" data-quick="cut" title="Boolean cut (Ctrl+-; Shift+click = keep cutting tool)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9.5" cy="12" r="5.5" fill="currentColor"/><circle cx="14.5" cy="12" r="5.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-dasharray="2.6 2"/></svg><span data-i18n="btn.cut">Cut</span></button>
               <button class="rb-btn" data-quick="intersect" title="Boolean intersect (Ctrl+0; Shift+click = keep original loops)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9.5" cy="12" r="5.5" fill="none" stroke="currentColor" stroke-width="1.4" opacity="0.6"/><circle cx="14.5" cy="12" r="5.5" fill="none" stroke="currentColor" stroke-width="1.4" opacity="0.6"/><path d="M12 8.2a5.5 5.5 0 0 1 0 7.6 5.5 5.5 0 0 1 0-7.6z" fill="currentColor"/></svg><span data-i18n="btn.intersect">Intersect</span></button>
-              <label class="rb-num" title="Tool loops (compound): how many of the LAST selected loops act as the boolean tool for Cut / Intersect. 1 (default) = only the last loop is the tool. 2..4 = the last N loops are fused into ONE tool region — e.g. two concentric circles form a ring tool (outer + inner hole)." id="rb-bool-num">
-                <span data-i18n="btn.boolToolN">Tool&nbsp;N</span>
+              <label class="rb-num" title="Tool N (compound boolean): how many of the LAST selected loops form the boolean tool. 1 = single loop tool (default). 2+ = last N loops fused into ONE tool region (e.g. two concentric circles form a ring)." id="rb-bool-num">
                 <input type="number" id="bool-tool-loops" value="1" min="1" max="4" step="1" aria-label="Number of last loops used as boolean tool">
+                <span data-i18n="btn.boolToolN">Tool&nbsp;N</span>
               </label>
             </div>
             <div class="rb-panel">

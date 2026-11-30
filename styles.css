@@ -1755,6 +1755,9 @@ details.settings-group.hidden {
 .rb-btn.tool-btn.active { background: var(--accent); color: var(--accent-ink, #fff); }
 .rb-btn.tool-btn { display: inline-flex; position: relative; }
 .rb-btn.tool-btn span { display: inline; }
+
+/* Tool-N spinner (numeric input with native up/down arrows): label + small
+   numeric field, sits inline with the boolean buttons on the Edit ribbon. */
 .rb-num {
   display: inline-flex;
   flex-direction: column;
@@ -1777,10 +1780,7 @@ details.settings-group.hidden {
   background: var(--surface-1, transparent);
   border: 1px solid var(--line-strong);
   border-radius: 5px;
-  -moz-appearance: textfield;
 }
-.rb-num input::-webkit-outer-spin-button,
-.rb-num input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .rb-num input:focus-visible {
   outline: 2px solid var(--accent, #4f8cff);
   outline-offset: 1px;
@@ -2116,7 +2116,7 @@ details.settings-group.hidden {
 .tf-toggle-wrapper { display: none; }
 
 /* sidebar toggle: only shown on tablet/narrow layouts (see media queries) */
-#btn-sidebar { display: none; }
+#btn-sidebar { display: inline-flex; }
 #btn-sidebar svg { width: 18px; height: 18px; }
 #btn-sidebar { color: var(--ink); }
 
@@ -2448,6 +2448,16 @@ textarea:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+/* Desktop docked panels: the header hamburger can hide the whole sidebar (and
+   its splitter) so the canvas takes the full width. The same class must NOT
+   affect tablet slide-over mode, so it only applies on real-desktop sizes. */
+@media (min-width: 1101px) and ((pointer: fine) or (min-width: 1401px)) {
+  body.sidebar-hidden .sidebar,
+  body.sidebar-hidden #vsplit {
+    display: none;
+  }
 }
 
 .panel {
@@ -6703,6 +6713,14 @@ body.touch-mode .ctx-bar {
 }
 
 .cam-sim-readout {
+  /* Reserve a fixed slot so the changing readout text (position, time, feed)
+     never resizes the slider to its left — only elide when it overflows. */
+  flex: 0 0 auto;
+  width: min(300px, 34vw);
+  max-width: 300px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 11px;
   font-variant-numeric: tabular-nums;

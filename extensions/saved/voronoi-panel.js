@@ -136,15 +136,15 @@
     id: ID,
     label: 'Voronoi',
     title: 'Parametric Gradient Voronoi Panel',
-    version: '1.2.0',
+    version: '1.3.0',
     author: 'AI Builder',
     category: 'Signage & Art',
-    description: 'Voronoi panel sized from the selected object and inset inside it by the outer margin. Falls back to modal WxH at canvas center. Density gradient, wall thickness, green guide support.',
+    description: 'Voronoi pattern sized from the selected object and inset inside it by the outer margin — no outer frame drawn, only the cell wall network. Falls back to modal WxH at canvas center. Density gradient, wall thickness, green guide support.',
     icon: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="1.5" y="1.5" width="13" height="13" rx="1"/><path d="M5 1.5L7 6L2 9M7 6L12 5L14.5 9M7 6L8 11L14.5 12M8 11L4 14.5"/></svg>',
     modalId: ID + '-modal',
     guide: {
-      en: { main: 'Select a shape: panel uses its WxH and is placed inside it by Outer Margin. No selection = WxH at canvas center. Green line = gradient angle, green circles = radial gradient.' },
-      id: { main: 'Pilih objek: panel memakai WxH objek dan diletakkan di dalamnya sesuai Outer Margin. Tanpa seleksi = WxH di tengah kanvas. Garis hijau = arah gradasi, lingkaran hijau = gradasi radial.' }
+      en: { main: 'Select a shape: the Voronoi pattern uses its WxH and is placed inside it by Outer Margin — no outer box is drawn, only the cell walls. No selection = WxH at canvas center. Green line = gradient angle, green circles = radial gradient.' },
+      id: { main: 'Pilih objek: pola Voronoi memakai WxH objek dan diletakkan di dalamnya sesuai Outer Margin — tanpa kotak terluar, hanya dinding sel. Tanpa seleksi = WxH di tengah kanvas. Garis hijau = arah gradasi, lingkaran hijau = gradasi radial.' }
     },
     modal: `<div id="${ID}-modal" class="modal hidden"><div class="modal-box wide-cols"><h3>Voronoi Panel</h3><div class="modal-cols"><div class="opt-col">
       <label class="opt">Width (mm) <input type="number" id="vp-w" value="1220" min="50"></label>
@@ -234,6 +234,7 @@
       }
 
       // Panel = work area inset by Outer Margin; cells live inside the panel.
+      // This panel is used ONLY as a clipping container — it is NOT drawn as geometry.
       let panelRings = workRings;
       if (margin > 0) {
         const off = api.offsetClosedChains(
@@ -349,11 +350,9 @@
       api.pushHistory();
       if (prev) api.removeEntity(prev.id);
 
+      // OUT: only the Voronoi cell wall network is drawn. The clipped panel rings
+      // (outer frame) are intentionally NOT emitted — no outer box.
       const madeIds = [];
-      for (const r of panelRings) {
-        const id = api.addPanelEntity(r, '#000000');
-        if (id) madeIds.push(id);
-      }
       for (const hPts of finalHoles) {
         if (hPts && hPts.length >= 3) {
           const id = api.addPanelEntity(hPts, '#000000');
