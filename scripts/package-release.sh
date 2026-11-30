@@ -2,20 +2,24 @@
 # package-release.sh — Buat paket distribusi MiniSketch (Go server + frontend
 # runtime) siap kirim ke customer.
 #
-#   ./scripts/package-release.sh [version]
+#   ./scripts/package-release.sh
 #
-# Hasil: SATU zip release/minisketch-go-<version>.zip berisi binary + launcher
-# Linux DAN Windows sekaligus (satu unduhan untuk semua OS), plus file frontend
-# RUNTIME saja (TANPA .git, node_modules, server Node, testing/, tests/, docs
-# dev, skrip build, contoh .sketch, dll).
+# Hasil: SATU zip bernama TETAP release/minikarya.zip (ditimpa setiap rilis,
+# jadi nama unduhan selalu sama), berisi binary + launcher Linux DAN Windows
+# sekaligus (satu unduhan untuk semua OS), plus file frontend RUNTIME saja
+# (TANPA .git, node_modules, server Node, testing/, tests/, docs dev, skrip
+# build, contoh .sketch, dll).
+#
+# Optional arg $1 masih diterima dan diabaikan (kompatibel pemanggilan lama).
 
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO"
 
-VERSION="${1:-$(git describe --tags 2>/dev/null || git rev-parse --short HEAD 2>/dev/null || date +%Y%m%d)}"
-VERSION="${VERSION//\//-}"
+# Nama paket TETAP — setiap rilis menimpa file yang sama agar pengguna tidak
+# bingung memilih versi. Argumen $1 (jika ada) diabaikan.
+PKG_NAME="minikarya"
 
 # ---------- frontend runtime: file & dir di root ----------
 ROOT_FILES=(
@@ -136,7 +140,7 @@ mkdir -p release
 rm -rf release/stage
 mkdir -p release/stage
 
-STAGE="release/stage/minisketch-go-$VERSION"
+STAGE="release/stage/$PKG_NAME"
 rm -rf "$STAGE"
 
 echo "==> siapkan binary"
@@ -150,10 +154,10 @@ cp server-go/bin/minisketch-go.exe "$STAGE/"
 launcher_linux   "$STAGE"
 launcher_windows "$STAGE"
 
-OUT="release/minisketch-go-$VERSION.zip"
+OUT="release/$PKG_NAME.zip"
 rm -f "$OUT"
 ( cd release/stage && zip -r -9 "../$(basename "$OUT")" "$(basename "$STAGE")" >/dev/null )
 echo "   -> $OUT ($(du -h "$OUT" | cut -f1))"
 
 rm -rf release/stage
-echo "Selesai. Paket di folder release/"
+echo "Selesai. Paket di folder release/$PKG_NAME.zip"
