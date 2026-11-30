@@ -226,6 +226,14 @@
     if (_msMods && _msMods['karyacnc-cam'] && typeof _msMods['karyacnc-cam'].onThemeChange === 'function') {
       _msMods['karyacnc-cam'].onThemeChange();
     }
+    // Invoice workspace runs as a same-origin iframe; keep its theme in sync
+    // (matches the ?theme= + karyacnc-set-theme contract invoice.html already
+    // implements). Live push so toggling the theme updates an open invoice tab.
+    try {
+      const invFrame = document.querySelector('#invoice-workspace iframe.invoice-frame');
+      if (invFrame && invFrame.contentWindow)
+        invFrame.contentWindow.postMessage({ type: 'karyacnc-set-theme', theme: themeName }, '*');
+    } catch (err) { /* ignore */ }
   }
 
   function toggleTheme() {
@@ -2737,14 +2745,24 @@
     if (!quiet) setSavedLabel('saved');
     if (window.MiniSketchCloud && window.MiniSketchCloud.scheduleSync) window.MiniSketchCloud.scheduleSync('doc');
   }
-  function failPersist(quiet) {
+  function failPersist(quiet, err) {
     // keep dirty so the UI still shows the work is not safely stored
     docDirty = true;
     paintFileDirty(true);
     setSavedLabel('saving failed');
-    if (!quiet && !fullWarned) {
+    if (quiet) return;
+    // Always surface the real reason in the console; the toast text depends on
+    // whether this is a true quota problem or storage being unavailable.
+    if (typeof console !== 'undefined' && err) {
+      console.warn('[minisketch] persist failed:', err && err.name, err && err.message, err);
+    }
+    if (fullWarned) return;
+    if (storageFull(err)) {
       fullWarned = true;
       toast('Local storage is full — this drawing is too large for browser storage. Export it (Ctrl+E SVG / Ctrl+Shift+S .sketch) or sign in to Cloud so it syncs.', { type: 'error', sticky: true });
+    } else {
+      fullWarned = true;
+      toast('Browser storage is unavailable (private mode / blocked) — your work may not auto-save. Export it (Ctrl+E SVG / Ctrl+Shift+S .sketch) to keep a copy.', { type: 'warn', sticky: true });
     }
   }
   function persistNow(quiet) {
@@ -2772,8 +2790,7 @@
       lastSavedDocStr = next;
       finishPersist(quiet);
     } catch (err) {
-      if (!storageFull(err)) console.warn('[minisketch] persist failed', err);
-      failPersist(quiet);
+      failPersist(quiet, err);
     }
   }
 
@@ -32239,14 +32256,16 @@ function cmdSplitCurve() {
   }
 
   async function switchWorkspaceTab(tab) {
-    const next = tab === 'cam' ? 'cam' : 'sketch';
+    const next = tab === 'cam' ? 'cam' : (tab === 'invoice' ? 'invoice' : 'sketch');
     if (next === activeWorkspaceTab && next === 'sketch') return;
     activeWorkspaceTab = next;
     const appEl = document.getElementById('app');
     const sketchWs = document.getElementById('sketch-workspace');
     const camWs = document.getElementById('cam-workspace');
+    const invoiceWs = document.getElementById('invoice-workspace');
     const btnSketch = document.getElementById('wstab-sketch');
     const btnCam = document.getElementById('wstab-cam');
+    const btnInvoice = document.getElementById('wstab-invoice');
     if (appEl) appEl.dataset.ws = next;
     if (sketchWs) {
       sketchWs.classList.toggle('hidden', next !== 'sketch');
@@ -32256,6 +32275,10 @@ function cmdSplitCurve() {
       camWs.classList.toggle('hidden', next !== 'cam');
       camWs.hidden = next !== 'cam';
     }
+    if (invoiceWs) {
+      invoiceWs.classList.toggle('hidden', next !== 'invoice');
+      invoiceWs.hidden = next !== 'invoice';
+    }
     if (btnSketch) {
       btnSketch.classList.toggle('active', next === 'sketch');
       btnSketch.setAttribute('aria-selected', next === 'sketch' ? 'true' : 'false');
@@ -32263,6 +32286,10 @@ function cmdSplitCurve() {
     if (btnCam) {
       btnCam.classList.toggle('active', next === 'cam');
       btnCam.setAttribute('aria-selected', next === 'cam' ? 'true' : 'false');
+    }
+    if (btnInvoice) {
+      btnInvoice.classList.toggle('active', next === 'invoice');
+      btnInvoice.setAttribute('aria-selected', next === 'invoice' ? 'true' : 'false');
     }
     if (next === 'cam') {
       try {
@@ -32277,7 +32304,7 @@ function cmdSplitCurve() {
       if (camMod && typeof camMod.onDeactivate === 'function') camMod.onDeactivate();
       requestAnimationFrame(() => {
         resize();
-        render();
+        if (next === 'sketch') render();
       });
     }
   }
@@ -32305,13 +32332,41 @@ function cmdSplitCurve() {
     }
   };
 
+  // ---- Workspace tab rotation (Ctrl+Tab next, Ctrl+Shift+Tab prev) ----------
+  const WS_TAB_ORDER = ['sketch', 'cam', 'invoice'];
+
+  function rotateWorkspaceTab(dir) {
+    const idx = WS_TAB_ORDER.indexOf(activeWorkspaceTab);
+    const next = WS_TAB_ORDER[(idx + dir + WS_TAB_ORDER.length) % WS_TAB_ORDER.length];
+    switchWorkspaceTab(next);
+  }
+
+  function handleWorkspaceTabMessage(e) {
+    const d = e.data;
+    if (d && d.type === 'karyacnc-next-tab') rotateWorkspaceTab(1);
+    else if (d && d.type === 'karyacnc-prev-tab') rotateWorkspaceTab(-1);
+  }
+
   function bindUI() {
     const wsSketchBtn = document.getElementById('wstab-sketch');
     const wsCamBtn = document.getElementById('wstab-cam');
+    const wsInvoiceBtn = document.getElementById('wstab-invoice');
     const qbOpenCam = document.getElementById('qb-open-cam');
     if (wsSketchBtn) wsSketchBtn.addEventListener('click', () => switchWorkspaceTab('sketch'));
     if (wsCamBtn) wsCamBtn.addEventListener('click', () => switchWorkspaceTab('cam'));
+    if (wsInvoiceBtn) wsInvoiceBtn.addEventListener('click', () => switchWorkspaceTab('invoice'));
     if (qbOpenCam) qbOpenCam.addEventListener('click', () => switchWorkspaceTab('cam'));
+    // Ctrl+Tab / Ctrl+Shift+Tab rotate workspaces (capture phase so it wins over
+    // canvas/input handlers). Iframes (invoice) post karyacnc-next/prev-tab up
+    // to us since the keydown lands there when an iframe has focus.
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Tab' && e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault();
+        e.stopPropagation();
+        rotateWorkspaceTab(e.shiftKey ? -1 : 1);
+      }
+    }, true);
+    window.addEventListener('message', handleWorkspaceTabMessage);
     document.querySelectorAll('.tool-btn').forEach(btn => {
       btn.addEventListener('click', () => toolIconTapped(btn.dataset.tool));
     });

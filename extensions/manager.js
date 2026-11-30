@@ -16,6 +16,10 @@
   let mktItems = [];
   let mktLoading = false;
   let mktError = '';
+  // Static/clean deployment (Vercel, file://): there is no local server, so
+  // the marketplace catalog and the AI bridge are unreachable. Point users at
+  // the GitHub release (local app with built-in server) instead of a bare error.
+  const GITHUB_RELEASES_URL = 'https://github.com/ryannining/minikarya/releases';
   let mktSourceResolved = '';
   const availableUpdates = new Map();
   let checkingUpdates = false;
@@ -953,7 +957,21 @@
     if (mktError) {
       const er = document.createElement('div');
       er.className = 'ext-empty is-err';
-      er.textContent = mktError;
+      const lang = (window.MiniSketchI18n && typeof window.MiniSketchI18n.getLang === 'function')
+        ? window.MiniSketchI18n.getLang() : 'en';
+      const id = lang === 'id';
+      const title = id ? 'Katalog Marketplace gagal dimuat' : 'Marketplace catalog could not be loaded';
+      const linkLbl = id
+        ? 'Unduh rilis terbaru dari GitHub Releases: '
+        : 'Download the latest release from GitHub Releases: ';
+      const steps = id
+        ? 'Ekstrak, lalu jalankan <b>start-windows.bat</b> (Windows) atau <b>./start-linux.sh</b> (Linux/macOS); buka <b>http://localhost:8090</b> — katalog marketplace & AI lengkap aktif di sana.'
+        : 'Extract, then run <b>start-windows.bat</b> (Windows) or <b>./start-linux.sh</b> (Linux/macOS); open <b>http://localhost:8090</b> — the marketplace catalog & full AI work there.';
+      er.innerHTML =
+        '<div class="ext-empty-title">' + title + '</div>' +
+        '<div>' + escHtml(mktError) + '</div>' +
+        '<div>' + linkLbl + '<a href="' + GITHUB_RELEASES_URL + '" target="_blank" rel="noopener">' + GITHUB_RELEASES_URL + '</a></div>' +
+        '<div>' + steps + '</div>';
       listEl.appendChild(er);
       return;
     }

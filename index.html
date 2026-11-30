@@ -40,9 +40,12 @@
 <div id="app" data-ws="sketch">
   <div class="ribbon" id="ribbon">
     <div class="ribbon-tabs">
-      <div class="brand">
-        <div class="brand-mark">M</div>
+      <div class="ws-tabs" id="ws-tabs" role="tablist" aria-label="Workspace">
+        <button class="ws-tab active" data-wstab="sketch" id="wstab-sketch" role="tab" type="button" aria-selected="true">Sketch</button>
+        <button class="ws-tab" data-wstab="cam" id="wstab-cam" role="tab" type="button" aria-selected="false">KaryaCNC CAM<span class="ws-tab-dot hidden" id="wstab-cam-dot" aria-hidden="true"></span></button>
+        <button class="ws-tab" data-wstab="invoice" id="wstab-invoice" role="tab" type="button" aria-selected="false">Invoice</button>
       </div>
+
       <nav class="menubar" id="menubar">
         <div class="menu" data-menu="file">
         <button class="menu-btn" id="menu-file" aria-haspopup="true" aria-expanded="false" data-i18n="menu.file">File</button>
@@ -83,11 +86,6 @@
         </div>
       </div>
     </nav>
-
-    <div class="ws-tabs" id="ws-tabs" role="tablist" aria-label="Workspace">
-      <button class="ws-tab active" data-wstab="sketch" id="wstab-sketch" role="tab" type="button" aria-selected="true">Sketch</button>
-      <button class="ws-tab" data-wstab="cam" id="wstab-cam" role="tab" type="button" aria-selected="false">KaryaCNC CAM<span class="ws-tab-dot hidden" id="wstab-cam-dot" aria-hidden="true"></span></button>
-    </div>
 
     <div class="ribbon-tab-group" role="tablist">
       <button class="ribbon-tab active" data-rtab="draw" id="rtab-draw" role="tab" type="button" aria-controls="rpage-draw" aria-selected="true" data-i18n="tab.draw">Draw</button>
@@ -462,11 +460,12 @@
       </div>
       <details class="panel" id="chat-panel">
         <summary class="panel-title"><span data-i18n="side.aiChat">AI Chat</span> <span class="count" id="chat-count">0</span></summary>
-        <div class="panel-body">
+        <div class="panel-body" id="chat-panel-body">
           <div class="chat-tabs" role="tablist" aria-label="AI chat views">
             <button type="button" class="chat-tab is-on" role="tab" aria-selected="true" data-chat-tab="chat" data-i18n="chat.tabChat">Chat</button>
             <button type="button" class="chat-tab" role="tab" aria-selected="false" data-chat-tab="log" data-i18n="chat.tabHistory">History</button>
           </div>
+          <div id="chat-bridge-note" class="chat-bridge-note hidden"></div>
           <div class="row chat-model-row" id="chat-model-row">
             <select id="chat-model-sel" data-i18n-title="chat.modelSelTitle" title="Model (🔄 loads active provider list) — sorted free first" style="flex:1 1 auto;min-width:0;font:inherit;font-size:11px;padding:2px 5px;border:1px solid var(--line);border-radius:6px;background:var(--surface-2);color:var(--ink)"></select>
             <button class="btn small" id="chat-model-refresh" data-i18n-title="chat.modelRefreshTitle" title="Load the model list from the active provider">🔄</button>
@@ -613,6 +612,26 @@
     </aside>
   </div>
   <div class="cam-workspace hidden" id="cam-workspace" role="tabpanel" aria-labelledby="wstab-cam"></div>
+  <div class="workspace hidden" id="invoice-workspace" role="tabpanel" aria-labelledby="wstab-invoice">
+    <iframe src="invoice.html" class="invoice-frame" title="Invoice"></iframe>
+    <script>
+      // Seed the invoice iframe's theme from the saved preference so it opens in
+      // the same theme as the shell (invoice.html also accepts a live
+      // karyacnc-set-theme postMessage for later toggles — see app.js applyTheme).
+      (function () {
+        try {
+          var f = document.querySelector('#invoice-workspace iframe.invoice-frame');
+          if (!f) return;
+          var t = 'dark';
+          try {
+            var s = localStorage.getItem('minisketch.theme');
+            if (s === 'light' || s === 'dark') t = s;
+          } catch (err) {}
+          f.src = 'invoice.html?theme=' + t;
+        } catch (err) {}
+      })();
+    </script>
+  </div>
   <section class="vpad-dock hidden" id="vpad-dock" role="region" aria-label="Virtual mouse touchpad">
     <div class="vpad-controls">
       <div class="vpad-mods" role="group" aria-label="Modifier toggles">

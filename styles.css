@@ -161,29 +161,6 @@ button {
   #app { height: 100dvh; }
 }
 
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: 0 0 auto;
-  min-width: 0;
-  margin-right: 6px;
-}
-
-.brand-mark {
-  width: 26px;
-  height: 26px;
-  border-radius: 7px;
-  background: linear-gradient(145deg, var(--brand-a), var(--brand-b));
-  color: var(--on-accent);
-  display: grid;
-  place-items: center;
-  font-weight: 700;
-  font-size: 13px;
-  letter-spacing: -0.02em;
-  box-shadow: 0 2px 6px var(--brand-glow);
-}
-
 .doc-actions {
   display: flex;
   align-items: center;
@@ -3613,6 +3590,37 @@ body.wall-drag-active .stage::after {
 
 /* AI chat tab: reuse .panel/.row/.list/.btn, only the log needs wrapping lines */
 /* ---- AI Chat: ribbon-style tab strip (Chat | History) ------------------- */
+.chat-bridge-note {
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  background: var(--surface-2, var(--bg));
+  font-size: 11.5px;
+  line-height: 1.5;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.chat-bridge-note-title {
+  font-weight: 700;
+}
+.chat-bridge-note a {
+  color: var(--accent);
+  text-decoration: underline;
+}
+/* Static/clean deployment: the chat UI (tabs, model row, builder bar, log,
+   input row) is useless without a server — hide it, leaving only the note. */
+#chat-panel-body.chat-static .chat-tabs,
+#chat-panel-body.chat-static .chat-model-row,
+#chat-panel-body.chat-static .chat-builder-bar,
+#chat-panel-body.chat-static #chat-log,
+#chat-panel-body.chat-static #chat-ext-dock,
+#chat-panel-body.chat-static .chat-pending,
+#chat-panel-body.chat-static .chat-input-row {
+  display: none;
+}
 .chat-tabs {
   display: flex;
   gap: 3px;
@@ -4601,6 +4609,20 @@ details.chat-ext-code pre {
   color: var(--muted);
 }
 .ext-empty.is-err { color: #dc2626; }
+.ext-empty.is-err .ext-empty-title {
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.ext-empty.is-err {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+}
+.ext-empty.is-err a {
+  color: var(--accent);
+  text-decoration: underline;
+}
 
 .ext-code-wrap {
   position: relative;
@@ -5866,8 +5888,45 @@ body.touch-mode .ctx-bar {
 /* Strictly show only ONE workspace at a time (zero layout/paint cost for inactive tab) */
 #app[data-ws="cam"] #sketch-workspace,
 #app:not([data-ws="cam"]) #cam-workspace,
-.cam-workspace.hidden {
+.cam-workspace.hidden,
+#app[data-ws="invoice"] #sketch-workspace,
+#app[data-ws="invoice"] #cam-workspace,
+#app:not([data-ws="invoice"]) #invoice-workspace {
   display: none !important;
+}
+
+/* File/Tool menus belong to the Sketch mode only. */
+#app[data-ws="cam"] .menu[data-menu="file"],
+#app[data-ws="cam"] .menu[data-menu="tool"],
+#app[data-ws="invoice"] .menu[data-menu="file"],
+#app[data-ws="invoice"] .menu[data-menu="tool"] {
+  display: none !important;
+}
+
+/* Invoice workspace: clean top chrome like CAM, brand kept visible. */
+#app[data-ws="invoice"] .ribbon-body,
+#app[data-ws="invoice"] .ribbon-tab-group,
+#app[data-ws="invoice"] .topbar-status,
+#app[data-ws="invoice"] #prop-bar,
+#app[data-ws="invoice"] #vpad-dock,
+#app[data-ws="invoice"] #btn-sidebar,
+#app[data-ws="invoice"] #btn-touch-mode {
+  display: none !important;
+}
+#app[data-ws="invoice"] .ribbon {
+  border-bottom: 1px solid var(--line);
+}
+#app[data-ws="invoice"] .ribbon-tabs {
+  justify-content: flex-start;
+}
+#app[data-ws="invoice"] .doc-actions {
+  margin-left: auto;
+}
+.invoice-frame {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  flex: 1 1 auto;
 }
 
 /* Mode visibility toggles (Router CNC vs Laser) */

@@ -2,25 +2,24 @@
 # package-release.sh — Buat paket distribusi MiniSketch (Go server + frontend
 # runtime) siap kirim ke customer.
 #
-#   ./scripts/package-release.sh [linux|windows|both] [version]
+#   ./scripts/package-release.sh [version]
 #
-# Hasil: release/minisketch-go-<version>-<os>-<arch>.zip
-# Isi paket: binary Go + launcher + file frontend RUNTIME saja
-# (TANPA .git, node_modules, server Node, testing/, tests/, docs dev, skrip
-# build, contoh .sketch, dll).
+# Hasil: SATU zip release/minisketch-go-<version>.zip berisi binary + launcher
+# Linux DAN Windows sekaligus (satu unduhan untuk semua OS), plus file frontend
+# RUNTIME saja (TANPA .git, node_modules, server Node, testing/, tests/, docs
+# dev, skrip build, contoh .sketch, dll).
 
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$REPO"
 
-PLAT="${1:-both}"
-VERSION="${2:-$(git describe --tags 2>/dev/null || git rev-parse --short HEAD 2>/dev/null || date +%Y%m%d)}"
+VERSION="${1:-$(git describe --tags 2>/dev/null || git rev-parse --short HEAD 2>/dev/null || date +%Y%m%d)}"
 VERSION="${VERSION//\//-}"
 
 # ---------- frontend runtime: file & dir di root ----------
 ROOT_FILES=(
-  index.html styles.css loader.js ui-i18n.js core.js app.js help.js
+  index.html invoice.html styles.css loader.js ui-i18n.js core.js app.js help.js
   manifest.webmanifest icon.svg
   pwa-192x192.png pwa-512x512.png pwa-maskable-512x512.png
   apple-touch-icon.png favicon.ico
@@ -89,7 +88,7 @@ EOF
 }
 
 launcher_linux() {
-  local stage="$1" os="$2"
+  local stage="$1"
   cat > "$stage/start-linux.sh" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -137,36 +136,24 @@ mkdir -p release
 rm -rf release/stage
 mkdir -p release/stage
 
-case "$PLAT" in
-  linux|windows)
-    PLAN="$PLAT"
-    ;;
-  both|"")
-    PLAN="linux windows"
-    ;;
-  *)
-    echo "platform tidak dikenal: $PLAT (linux|windows|both)"; exit 1;;
-esac
+STAGE="release/stage/minisketch-go-$VERSION"
+rm -rf "$STAGE"
 
-for os in $PLAN; do
-  echo "==> paket: $os"
-  build_binary "$os"
-  STAGE="release/stage/minisketch-go-$VERSION-$os"
-  rm -rf "$STAGE"
-  stage_assets "$STAGE"
-  if [ "$os" = "windows" ]; then
-    cp server-go/bin/minisketch-go.exe "$STAGE/"
-    launcher_windows "$STAGE"
-    OUT="release/minisketch-go-$VERSION-windows-x64.zip"
-  else
-    cp server-go/bin/minisketch-go "$STAGE/"
-    launcher_linux "$STAGE" "$os"
-    OUT="release/minisketch-go-$VERSION-linux-x64.zip"
-  fi
-  rm -f "$OUT"
-  ( cd release/stage && zip -r -9 "../$(basename "$OUT")" "minisketch-go-$VERSION-$os" >/dev/null )
-  echo "   -> $OUT ($(du -h "$OUT" | cut -f1))"
-done
+echo "==> siapkan binary"
+build_binary linux
+build_binary windows
+
+echo "==> kumpulkan runtime frontend + binary & launcher (satu paket)"
+stage_assets "$STAGE"
+cp server-go/bin/minisketch-go     "$STAGE/"
+cp server-go/bin/minisketch-go.exe "$STAGE/"
+launcher_linux   "$STAGE"
+launcher_windows "$STAGE"
+
+OUT="release/minisketch-go-$VERSION.zip"
+rm -f "$OUT"
+( cd release/stage && zip -r -9 "../$(basename "$OUT")" "$(basename "$STAGE")" >/dev/null )
+echo "   -> $OUT ($(du -h "$OUT" | cut -f1))"
 
 rm -rf release/stage
 echo "Selesai. Paket di folder release/"

@@ -60,7 +60,7 @@
 
             .layout {
                 display: grid;
-                grid-template-columns: 1fr 1.4fr 380px;
+                grid-template-columns: 1fr 1.4fr;
                 gap: 16px;
                 -max-width: 1500px;
                 margin: 0 auto;
@@ -104,11 +104,6 @@
                 gap: 8px;
                 align-items: end;
             }
-            .form-row-ongkir {
-                display: grid;
-                grid-template-columns: 1fr 1fr 1fr 1fr;
-                gap: 8px;
-            }
 
             input[type="text"],
             input[type="number"],
@@ -136,24 +131,6 @@
                 background: #f3f4f6;
                 color: #6b7280;
                 cursor: not-allowed;
-            }
-            .ship-status {
-                font-size: 11px;
-                color: #6b7280;
-                margin-top: 6px;
-                min-height: 14px;
-            }
-            .ship-status.ok { color: #059669; }
-            .ship-status.err { color: #b91c1c; }
-            .ship-status.loading { color: #2563eb; }
-            .ship-key-warning {
-                font-size: 12px;
-                color: #92400e;
-                background: #fef3c7;
-                border: 1px solid #fcd34d;
-                border-radius: 6px;
-                padding: 8px 10px;
-                margin-top: 6px;
             }
             textarea {
                 resize: vertical;
@@ -426,8 +403,13 @@
                 background: #1f2937;
                 border-radius: 12px;
                 padding: 20px;
-                position: sticky;
-                top: 20px;
+                /* Preview disembunyikan dari layout, tapi tetap ter-render di luar
+                   layar agar #receipt terukur saat di-clone oleh exportImage(). */
+                position: fixed;
+                left: -99999px;
+                top: 0;
+                width: 360px;
+                pointer-events: none;
             }
             .preview-panel h2 {
                 color: #f9fafb;
@@ -768,6 +750,10 @@
                 border-color: var(--border);
             }
 
+            .saved-bar-head h2 {
+                color: var(--ink-strong);
+            }
+
             .preview-panel,
             .preview-wrap {
                 background: var(--panel);
@@ -845,19 +831,15 @@
                         />
                         <div class="autocomplete-list" id="acCustomer"></div>
                     </div>
-                    <div class="form-group autocomplete-wrap">
+                    <div class="form-group">
                         <label for="customerAddressShipping"
-                            >Alamat (untuk ongkir)</label
+                            >Alamat Tujuan</label
                         >
                         <textarea
                             id="customerAddressShipping"
-                            placeholder="Ketik kelurahan/kecamatan/kota, mis: Bugangan"
+                            placeholder="Jl. xxx, kel/kec, kota"
                             autocomplete="off"
                         ></textarea>
-                        <div class="autocomplete-list" id="acAddress"></div>
-                        <small style="color:#6b7280;font-size:11px;"
-                            >Dipakai untuk cari kode pos &amp; ongkir otomatis</small
-                        >
                     </div>
                     <div class="form-group">
                         <label for="customerAddressDetail"
@@ -883,61 +865,13 @@
                 <div class="panel">
                     <h2>Pengiriman</h2>
                     <div class="form-group">
-                        <label for="shipZip">Kode Pos Tujuan</label>
-                        <input
-                            type="text"
-                            id="shipZip"
-                            placeholder="cth: 50221"
-                            maxlength="5"
-                            inputmode="numeric"
-                            autocomplete="off"
-                        />
-                        <div class="autocomplete-list" id="acZip"></div>
-                    </div>
-                    <div class="form-group">
-                        <label for="shipWeight">Berat (kg)</label>
-                        <input
-                            type="number"
-                            id="shipWeight"
-                            placeholder="0"
-                            min="0"
-                            step="0.1"
-                        />
-                    </div>
-                    <div class="form-group">
-                        <label for="shipCourier">Kurir</label>
-                        <select id="shipCourier" disabled>
-                            <option value="">— otomatis (semua kurir) —</option>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label for="shipService">Layanan</label>
-                        <select id="shipService" disabled>
-                            <option value="">— pilih kurir dulu —</option>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label>Ongkir</label>
+                        <label for="shipCost">Ongkir</label>
                         <input
                             type="text"
                             id="shipCost"
-                            readonly
-                            style="background: #f3f4f6; font-weight: 600"
-                            placeholder="Otomatis terisi"
+                            inputmode="numeric"
+                            placeholder="cth: 20000 (kosong = tanpa ongkir)"
                         />
-                    </div>
-                    <div id="shipKeyWarning" class="ship-key-warning" style="display:none;">
-                        ⚠ RajaOngkir API key belum diisi. Buka menu <b>Connection Settings</b> di KaryaCNC
-                        untuk mengisi key. Ongkir tidak dapat dihitung sampai key diisi.
-                    </div>
-                    <div id="shipStatus" class="ship-status"></div>
-                    <div style="display:flex; gap:8px; align-items:center; margin-top:6px; flex-wrap:wrap;">
-                        <span id="shipCacheBadge" style="font-size:11px; color:#6b7280;">Cache: 0 hit / 0 miss</span>
-                        <button type="button" id="btRefreshCost" disabled
-                            style="font-size:11px; padding:4px 8px; margin-left:auto;"
-                            title="Hapus cache untuk kurir yang dipilih lalu fetch ulang dari RajaOngkir">
-                            ↻ Cek Ulang Ongkir
-                        </button>
                     </div>
                 </div>
             </div>
@@ -5697,85 +5631,7 @@
                     }));
             }
 
-            // ============ RajaOngkir destination lookup (async) ============
-            // Returns Promise<Array<match>>. We expose acKodepos as a function
-            // that returns matches synchronously using a local cache, while
-            // the actual network fetch happens in the background.
-            const destCache = new Map(); // key: search -> { ts, data, promise }
-            let destCacheTimer = null;
-
-            function acKodepos(q) {
-                // Synchronous fallback from local cache (may be empty if not yet fetched)
-                const trimmed = (q || "").trim();
-                if (!trimmed) return [];
-                const cached = destCache.get(trimmed.toLowerCase());
-                if (!cached) return [];
-                return cached.data.slice(0, 8).map((r) => ({
-                    data: { kodepos: r.zip_code, kelurahan: r.subdistrict_name, kecamatan: r.district_name, kota: r.city_name, _id: r.id, _label: r.label },
-                    html: `<div>${highlight(r.zip_code, trimmed)}</div>
-                           <div class="ac-meta">${escapeHtml(r.subdistrict_name)}, ${escapeHtml(r.district_name)} - ${escapeHtml(r.city_name)}</div>`,
-                }));
-            }
-
-            // Debounced fetch — dipanggil saat user ketik di input ber-autocomplete
-            // destination. Parameter `inputId` menentukan input mana yang di-refresh
-            // setelah data datang (supaya suggestion muncul tanpa blur).
-            function fetchDestinations(q, inputId) {
-                const trimmed = (q || "").trim();
-                if (trimmed.length < 3) return; // minimal 3 char
-                const key = trimmed.toLowerCase();
-                const now = Date.now();
-                const existing = destCache.get(key);
-                // cache 5 menit
-                if (existing && (now - existing.ts) < 5 * 60 * 1000) {
-                    // Sudah ada di cache: re-render suggestion kalau input masih focused
-                    const input = document.getElementById(inputId);
-                    if (input && document.activeElement === input) {
-                        // Pakai custom event `ac-refresh` (bukan `input`) supaya
-                        // handler onInput tidak dipanggil lagi — menghindari
-                        // infinite recursion.
-                        input.dispatchEvent(new Event("ac-refresh"));
-                    }
-                    return;
-                }
-
-                const promise = fetch(`/api/destination?search=${encodeURIComponent(trimmed)}&limit=10&offset=0`)
-                    .then((r) => r.json())
-                    .then((j) => {
-                        if (j && j.meta && j.meta.status === "success" && Array.isArray(j.data)) {
-                            destCache.set(key, { ts: Date.now(), data: j.data, promise: null });
-                        } else {
-                            destCache.set(key, { ts: Date.now(), data: [], promise: null });
-                        }
-                        // Re-render autocomplete kalau input masih focused & nilainya sama
-                        const input = document.getElementById(inputId);
-                        if (input && document.activeElement === input &&
-                            input.value.trim().toLowerCase() === key) {
-                            input.dispatchEvent(new Event("ac-refresh"));
-                        }
-                    })
-                    .catch((e) => {
-                        destCache.set(key, { ts: Date.now(), data: [], promise: null });
-                        console.warn("Destination fetch error:", e);
-                    });
-                destCache.set(key, { ts: now, data: [], promise });
-            }
-
-            // Autocomplete: cari alamat (kelurahan/kecamatan/kota) → suggestion
-            // termasuk zip_code. Pilih → auto-isi #shipZip + trigger ongkir.
-            function acAddress(q) {
-                const trimmed = (q || "").trim();
-                if (trimmed.length < 3) return [];
-                const cached = destCache.get(trimmed.toLowerCase());
-                if (!cached) return [];
-                return cached.data.slice(0, 8).map((r) => ({
-                    data: r,
-                    html: `<div>${escapeHtml(r.subdistrict_name || r.label || "")}, ${escapeHtml(r.district_name || "")}</div>
-                           <div class="ac-meta">${escapeHtml(r.city_name || "")} &middot; <b>Kode Pos ${escapeHtml(r.zip_code)}</b></div>`,
-                }));
-            }
-
-            // ============ Receipt HTML (used for both preview and export) ============
+            // ============ Receipt HTML (used for preview & export) ============
             function buildReceiptHtml(includeItems) {
                 const name =
                     document.getElementById("customerName").value.trim() || "-";
@@ -5788,18 +5644,9 @@
                 const phone = document
                     .getElementById("customerPhone")
                     .value.trim();
-                const zip = document.getElementById("shipZip").value.trim();
-                const weight =
-                    parseFloat(document.getElementById("shipWeight").value) ||
-                    0;
-                // Ongkir: prefer nilai dari dropdown (parsed dari "Rp xxx")
+                // Ongkir: input manual (parsed dari "Rp xxx" atau angka polos)
                 const costStr = document.getElementById("shipCost").value || "";
                 const shipping = parseInt(costStr.replace(/\D/g, "")) || 0;
-                // Service label untuk ditampilkan di nota
-                const ss = document.getElementById("shipService");
-                const serviceLabel = ss && ss.selectedIndex > 0
-                    ? (ss.options[ss.selectedIndex].textContent || "")
-                    : "";
                 const trxId =
                     document.getElementById("trxId").value.trim() || "-";
 
@@ -5850,8 +5697,7 @@
                         shipping > 0
                             ? `
                     <div class="r-shipping">
-                        <div><span>Ongkir${weight ? " (" + formatKg(weight) + " kg)" : ""}</span><span>${formatRp(shipping)}</span></div>
-                        ${serviceLabel ? `<div style="font-size:0.85em;color:var(--muted);margin-top:0.15em;">${escapeHtml(serviceLabel)}</div>` : ""}
+                        <div><span>Ongkir</span><span>${formatRp(shipping)}</span></div>
                     </div>`
                             : ""
                     }
@@ -5863,13 +5709,12 @@
                     : "";
 
                 const custBlock =
-                    address || addressDetail || phone || zip
+                    address || addressDetail || phone
                         ? `
                 <div class="r-address">
                     ${phone ? "<div>Telp: " + escapeHtml(phone) + "</div>" : ""}
                     ${address ? "<div>" + escapeHtml(address).replace(/\n/g, "<br>") + "</div>" : ""}
                     ${addressDetail ? "<div>" + escapeHtml(addressDetail).replace(/\n/g, "<br>") + "</div>" : ""}
-                    ${zip ? "<div>Kode Pos: " + escapeHtml(zip) + "</div>" : ""}
                 </div>
             `
                         : "";
@@ -5904,11 +5749,6 @@
                 r.innerHTML =
                     html ||
                     '<div class="receipt-inner"><div class="r-empty">Belum ada item</div></div>';
-                updateShippingCost();
-            }
-
-            function updateShippingCost() {
-                // No-op (legacy). Ongkir dihitung otomatis dari dropdown.
             }
 
             // Threshold: collapse anti-aliased pixels to pure B/W for thermal printers.
@@ -6064,11 +5904,7 @@
                         document.getElementById("customerAddressDetail").value,
                     customerPhone:
                         document.getElementById("customerPhone").value,
-                    shipZip: document.getElementById("shipZip").value,
-                    shipWeight: document.getElementById("shipWeight").value,
                     shipCost: document.getElementById("shipCost").value,
-                    shipCourier: document.getElementById("shipCourier").value,
-                    shipService: document.getElementById("shipService").value,
                     items: [...items],
                     savedAt: new Date().toISOString(),
                 };
@@ -6196,25 +6032,12 @@
                     inv.addressDetail || "";
                 document.getElementById("customerPhone").value =
                     inv.customerPhone || "";
-                document.getElementById("shipZip").value = inv.shipZip || "";
-                document.getElementById("shipWeight").value =
-                    inv.shipWeight || "";
-                // Legacy: jika data lama punya shipRate tapi belum ada shipCost,
-                // hitung ongkir = weight * rate
-                if (inv.shipCost && !inv.shipCourier) {
-                    document.getElementById("shipCost").value = inv.shipCost;
-                } else {
-                    document.getElementById("shipCost").value = "";
-                }
+                // Ongkir manual: muat nilai tersimpan apa adanya
+                document.getElementById("shipCost").value = inv.shipCost || "";
                 items = (inv.items || []).map((it) => ({ ...it }));
                 editingTrxId = inv.id;
                 renderItems();
                 renderReceipt();
-                // Trigger fetch ongkir (jika ada zip+berat) — ini juga akan pilih
-                // kurir/layanan default termurah
-                if (inv.shipZip && inv.shipWeight) {
-                    triggerOngkirAuto();
-                }
                 showToast("Transaksi " + inv.id + " dimuat");
             }
 
@@ -6235,13 +6058,7 @@
                 document.getElementById("customerAddressShipping").value = "";
                 document.getElementById("customerAddressDetail").value = "";
                 document.getElementById("customerPhone").value = "";
-                document.getElementById("shipZip").value = "";
-                document.getElementById("shipWeight").value = "";
                 document.getElementById("shipCost").value = "";
-                populateCourierSelect([]);
-                setShipStatus("", "");
-                lastCosts = [];
-                lastDestId = null;
                 items = [];
                 renderItems();
                 renderReceipt();
@@ -6271,317 +6088,21 @@
                     renderReceipt();
                 },
             );
-            setupAutocomplete(
-                "shipZip",
-                "acZip",
-                acKodepos,
-                (r) => {
-                    document.getElementById("shipZip").value = r.kodepos;
-                    // Trigger fetch biaya ongkir otomatis
-                    triggerOngkirAuto();
-                    renderReceipt();
-                },
-                (q) => fetchDestinations(q, "shipZip"),
-            );
-            setupAutocomplete(
-                "customerAddressShipping",
-                "acAddress",
-                acAddress,
-                (r) => {
-                    // Set alamat lengkap + auto-isi kodepos + trigger ongkir
-                    const full = [
-                        r.subdistrict_name,
-                        r.district_name,
-                        r.city_name,
-                        r.province_name,
-                    ]
-                        .filter(Boolean)
-                        .join(", ");
-                    document.getElementById("customerAddressShipping").value = full;
-                    document.getElementById("shipZip").value = r.zip_code;
-                    // Hitung ongkir kalau berat sudah ada
-                    triggerOngkirAuto();
-                    renderReceipt();
-                    showToast("Kode pos " + r.zip_code + " terisi otomatis");
-                },
-                (q) => fetchDestinations(q, "customerAddressShipping"),
-            );
 
-            // ============ Ongkir otomatis via RajaOngkir ============
-            const COURIERS = ["jne", "sicepat", "ide", "sap", "ninja", "jnt", "tiki", "wahana", "pos", "sentral", "lion", "rex"];
-            const COURIER_NAMES = {
-                jne: "JNE", sicepat: "SiCepat", ide: "IDExpress", sap: "SAP",
-                ninja: "Ninja", jnt: "J&T", tiki: "TIKI", wahana: "Wahana",
-                pos: "POS", sentral: "Sentral Cargo", lion: "Lion Parcel", rex: "Royal Express",
-            };
-            let lastCosts = []; // [{code, name, service, description, cost, etd}]
-            let lastDestId = null;
-            let ongkirTimer = null;
-            let ongkirLoading = false;
-            // Cache stats: hit/miss di-track via X-Cache header dari server Go
-            let cacheStats = { hit: 0, miss: 0 };
-
-            function updateCacheBadge() {
-                const el = document.getElementById("shipCacheBadge");
-                if (!el) return;
-                el.textContent = "Cache: " + cacheStats.hit + " hit / " + cacheStats.miss + " miss";
-            }
-
-            function setShipStatus(text, kind) {
-                const el = document.getElementById("shipStatus");
-                if (!el) return;
-                el.textContent = text || "";
-                el.className = "ship-status" + (kind ? " " + kind : "");
-            }
-
-            async function triggerOngkirAuto() {
-                clearTimeout(ongkirTimer);
-                ongkirTimer = setTimeout(fetchOngkir, 350);
-            }
-
-            async function fetchOngkir() {
-                // Guard: kalau API key kosong, jangan kirim request.
-                if (window.KEY_OK === false) {
-                    setShipStatus("API key RajaOngkir belum diisi", "err");
-                    return;
-                }
-                const zip = document.getElementById("shipZip").value.trim();
-                const weight = parseFloat(document.getElementById("shipWeight").value) || 0;
-                if (!/^\d{5}$/.test(zip)) {
-                    setShipStatus("", "");
-                    return;
-                }
-                if (weight <= 0) {
-                    setShipStatus("Isi berat terlebih dahulu", "err");
-                    return;
-                }
-                if (!window.ORIGIN) {
-                    setShipStatus("Origin belum dimuat dari server", "err");
-                    return;
-                }
-                ongkirLoading = true;
-                setShipStatus("Mencari destination…", "loading");
-                try {
-                    // 1. Resolve destination by zip
-                    const dRes = await fetch(`/api/destination?search=${zip}&limit=5&offset=0`);
-                    if (dRes.headers.get("X-Cache") === "HIT") cacheStats.hit++; else cacheStats.miss++;
-                    const dJson = await dRes.json();
-                    if (!dJson.meta || dJson.meta.status !== "success" || !dJson.data || !dJson.data.length) {
-                        setShipStatus("Kodepos " + zip + " tidak ditemukan di RajaOngkir", "err");
-                        lastCosts = [];
-                        lastDestId = null;
-                        populateCourierSelect([]);
-                        updateCacheBadge();
-                        return;
-                    }
-                    // Cari yang zip_code persis
-                    const dest = dJson.data.find((r) => r.zip_code === zip) || dJson.data[0];
-                    lastDestId = dest.id;
-                    setShipStatus("Hitung ongkir ke " + dest.subdistrict_name + ", " + dest.city_name + "…", "loading");
-
-                    // 2. Hitung ongkir paralel untuk semua kurir
-                    const weightGram = Math.max(1, Math.round(weight * 1000));
-                    const promises = COURIERS.map((c) =>
-                        fetch("/api/cost", {
-                            method: "POST",
-                            headers: { "Content-Type": "application/x-www-form-urlencoded" },
-                            body: new URLSearchParams({
-                                origin: String(window.ORIGIN.id),
-                                destination: String(lastDestId),
-                                weight: String(weightGram),
-                                courier: c,
-                                price: "lowest",
-                            }),
-                        })
-                            .then((r) => {
-                                if (r.headers.get("X-Cache") === "HIT") cacheStats.hit++; else cacheStats.miss++;
-                                return r.json();
-                            })
-                            .then((j) => {
-                                if (j && j.meta && j.meta.status === "success" && Array.isArray(j.data)) {
-                                    return j.data.map((d) => ({ courier: c, ...d }));
-                                }
-                                return [];
-                            })
-                            .catch(() => [])
-                    );
-                    const results = await Promise.all(promises);
-                    lastCosts = results.flat();
-                    if (!lastCosts.length) {
-                        setShipStatus("Tidak ada layanan kurir yang tersedia untuk rute ini", "err");
-                        populateCourierSelect([]);
-                        updateCacheBadge();
-                        return;
-                    }
-                    setShipStatus("Ditemukan " + lastCosts.length + " layanan", "ok");
-                    populateCourierSelect(lastCosts);
-                    updateCacheBadge();
-                } catch (e) {
-                    setShipStatus("Gagal: " + e.message, "err");
-                } finally {
-                    ongkirLoading = false;
-                }
-            }
-
-            function populateCourierSelect(costs) {
-                const cs = document.getElementById("shipCourier");
-                const ss = document.getElementById("shipService");
-                cs.innerHTML = '<option value="">— otomatis (termurah) —</option>';
-                ss.innerHTML = '<option value="">— pilih layanan —</option>';
-                cs.disabled = !costs.length;
-                ss.disabled = true;
-                if (!costs.length) {
-                    document.getElementById("shipCost").value = "";
-                    const rb = document.getElementById("btRefreshCost");
-                    if (rb) rb.disabled = true;
-                    return;
-                }
-                // Group by courier, pilih yang cost-nya minimum sebagai preview
-                const byCourier = {};
-                for (const c of costs) {
-                    if (!byCourier[c.courier]) byCourier[c.courier] = [];
-                    byCourier[c.courier].push(c);
-                }
-                const sortedCouriers = Object.keys(byCourier).sort(
-                    (a, b) => Math.min(...byCourier[a].map((x) => x.cost)) -
-                              Math.min(...byCourier[b].map((x) => x.cost))
-                );
-                for (const code of sortedCouriers) {
-                    const min = Math.min(...byCourier[code].map((x) => x.cost));
-                    const opt = document.createElement("option");
-                    opt.value = code;
-                    opt.textContent = (COURIER_NAMES[code] || code) + " — mulai Rp " + min.toLocaleString("id-ID");
-                    cs.appendChild(opt);
-                }
-                // Default: pilih kurir termurah, layanan termurah
-                cs.value = sortedCouriers[0];
-                populateServiceSelect(byCourier[sortedCouriers[0]]);
-                const rb = document.getElementById("btRefreshCost");
-                if (rb) rb.disabled = false;
-            }
-
-            // Refresh ongkir untuk SATU kurir (dari select). Dipasang via event handler
-            // di shipCourier setelah option dipilih.
-            async function refreshSelectedCourier() {
-                const cs = document.getElementById("shipCourier");
-                const code = cs.value;
-                if (!code) return;
-                await refreshSingleOngkir(code);
-            }
-
-            function populateServiceSelect(services) {
-                const ss = document.getElementById("shipService");
-                ss.innerHTML = '<option value="">— pilih layanan —</option>';
-                ss.disabled = !services.length;
-                if (!services.length) {
-                    document.getElementById("shipCost").value = "";
-                    return;
-                }
-                for (const s of services) {
-                    const opt = document.createElement("option");
-                    opt.value = s.service;
-                    opt.dataset.cost = s.cost;
-                    opt.dataset.etd = s.etd;
-                    opt.textContent = `${s.service} — Rp ${s.cost.toLocaleString("id-ID")} (${s.etd || "?"} hari)`;
-                    ss.appendChild(opt);
-                }
-                ss.value = services[0].service;
-                applyServiceCost();
-            }
-
-            // Refresh 1 entry ongkir (hapus cache untuk 1 kurir, fetch ulang).
-            // Dipanggil dari tombol ↻ di samping nilai ongkir / select kurir.
-            async function refreshSingleOngkir(courierCode) {
-                if (!lastDestId) {
-                    setShipStatus("Belum ada ongkir yang dihitung", "err");
-                    return;
-                }
-                const weight = parseFloat(document.getElementById("shipWeight").value) || 0;
-                const weightGram = Math.max(1, Math.round(weight * 1000));
-                const t = (window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke)
-                    ? window.__TAURI__.core.invoke
-                    : window.invoke;
-                setShipStatus("Refresh ongkir " + (COURIER_NAMES[courierCode] || courierCode) + "…", "loading");
-                try {
-                    const body = await t("refresh_single_cost", {
-                        origin: String(window.ORIGIN.id),
-                        destination: String(lastDestId),
-                        weight: weightGram,
-                        courier: courierCode,
-                    });
-                    const j = (typeof body === "string") ? JSON.parse(body) : body;
-                    let services = [];
-                    if (j && j.meta && j.meta.status === "success" && Array.isArray(j.data)) {
-                        services = j.data.map((d) => ({ courier: courierCode, ...d }));
-                    }
-                    // Replace entry kurir ini di lastCosts
-                    lastCosts = [
-                        ...lastCosts.filter((c) => c.courier !== courierCode),
-                        ...services,
-                    ];
-                    if (!lastCosts.length) {
-                        setShipStatus("Tidak ada layanan untuk " + (COURIER_NAMES[courierCode] || courierCode), "err");
-                        populateCourierSelect([]);
-                        return;
-                    }
-                    setShipStatus("Refresh " + (COURIER_NAMES[courierCode] || courierCode) + ": " + services.length + " layanan", "ok");
-                    populateCourierSelect(lastCosts);
-                } catch (e) {
-                    setShipStatus("Gagal refresh: " + (e && e.message ? e.message : e), "err");
-                }
-            }
-
-            function applyServiceCost() {
-                const ss = document.getElementById("shipService");
-                const opt = ss.options[ss.selectedIndex];
-                if (!opt || !opt.dataset.cost) {
-                    document.getElementById("shipCost").value = "";
-                    renderReceipt();
-                    return;
-                }
-                const cost = parseInt(opt.dataset.cost) || 0;
-                document.getElementById("shipCost").value = "Rp " + cost.toLocaleString("id-ID");
-                renderReceipt();
-            }
-
-            document.getElementById("shipCourier").addEventListener("change", () => {
-                const code = document.getElementById("shipCourier").value;
-                if (!code || !lastCosts.length) {
-                    populateServiceSelect([]);
-                    return;
-                }
-                const filtered = lastCosts.filter((c) => c.courier === code);
-                populateServiceSelect(filtered);
-            });
-            document.getElementById("shipService").addEventListener("change", applyServiceCost);
-
-            // Tombol "Cek Ulang Ongkir" — hapus cache kurir yg sedang dipilih, fetch ulang
-            document.getElementById("btRefreshCost").addEventListener("click", refreshSelectedCourier);
-
-            // Trigger ongkir saat kodepos/berat berubah
-            document.getElementById("shipZip").addEventListener("input", triggerOngkirAuto);
-            document.getElementById("shipWeight").addEventListener("input", triggerOngkirAuto);
-
-            // Live preview on any field change
+            // ============ Live preview on any field change ============
             [
                 "customerName",
                 "customerAddressShipping",
                 "customerAddressDetail",
                 "customerPhone",
-                "shipZip",
-                "shipWeight",
+                "shipCost",
                 "printItems",
                 "trxId",
-                "shipCourier",
-                "shipService",
             ].forEach((id) => {
                 const el = document.getElementById(id);
-                el.addEventListener("input", () => {
-                    renderReceipt();
-                });
-                el.addEventListener("change", () => {
-                    renderReceipt();
-                });
+                if (!el) return;
+                el.addEventListener("input", renderReceipt);
+                el.addEventListener("change", renderReceipt);
             });
 
             // Enter on item fields adds
@@ -6620,8 +6141,6 @@
                 name: "KARYACNC",
                 address: "Jl. Dewi Sartika Barat 6 No 1, Semarang 50221",
                 phone: "083838461040",
-                originZip: "50221",
-                apiKey: "",
             };
 
             function loadShopConfig() {
@@ -6643,8 +6162,6 @@
                 document.getElementById("shopName").value = c.name || "";
                 document.getElementById("shopAddress").value = c.address || "";
                 document.getElementById("shopPhone").value = c.phone || "";
-                document.getElementById("shopOriginZip").value = c.originZip || "";
-                document.getElementById("shopApiKey").value = c.apiKey || "";
                 document.getElementById("shopSettingsModal").style.display = "flex";
             }
             function closeShopSettings() {
@@ -6655,8 +6172,6 @@
                     name: document.getElementById("shopName").value.trim() || DEFAULT_SHOP.name,
                     address: document.getElementById("shopAddress").value.trim(),
                     phone: document.getElementById("shopPhone").value.trim(),
-                    originZip: document.getElementById("shopOriginZip").value.trim(),
-                    apiKey: document.getElementById("shopApiKey").value.trim(),
                 };
                 try {
                     localStorage.setItem(SHOP_KEY, JSON.stringify(newCfg));
@@ -6665,71 +6180,13 @@
                     return;
                 }
                 window.SHOP_CONFIG = newCfg;
-                // Kirim API key ke backend Go (kalau berbeda dari sebelumnya)
-                try {
-                    await fetch("/api/shop-config", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ apiKey: newCfg.apiKey }),
-                    });
-                } catch (e) {
-                    console.warn("Gagal update API key di server", e);
-                }
-                // Re-render receipt + re-cek key status
                 renderReceipt();
                 closeShopSettings();
-                if (newCfg.apiKey) {
-                    showKeyWarning(false);
-                    window.KEY_OK = true;
-                    // Trigger fetch origin kalau perlu
-                    if (!window.ORIGIN) {
-                        fetch("/api/origin").then((r) => r.json()).then((j) => {
-                            if (j && j.data) window.ORIGIN = j.data;
-                        }).catch(() => {});
-                    }
-                } else {
-                    showKeyWarning(true);
-                    window.KEY_OK = false;
-                }
                 showToast("Pengaturan toko disimpan");
             }
 
             // Load shop config SEBELUM render pertama
             loadShopConfig();
-
-            // Cek status API key di server (Go). Kalau kosong, tampilkan banner
-            // warning dan JANGAN panggil RajaOngkir.
-            function showKeyWarning(show) {
-                const el = document.getElementById("shipKeyWarning");
-                if (el) el.style.display = show ? "block" : "none";
-            }
-
-            fetch("/api/key-status").then((r) => r.text()).then((s) => {
-                if ((s || "").trim() === "empty") {
-                    window.KEY_OK = false;
-                    showKeyWarning(true);
-                } else {
-                    window.KEY_OK = true;
-                    showKeyWarning(false);
-                }
-                // Prefetch origin hanya jika key OK
-                if (window.KEY_OK) {
-                    fetch("/api/origin").then((r) => r.json()).then((j) => {
-                        if (j && j.data) {
-                            window.ORIGIN = j.data;
-                        }
-                    }).catch(() => {});
-                }
-            }).catch(() => {
-                // Endpoint tidak ada / server down — anggap key OK (fallback)
-                window.KEY_OK = true;
-                showKeyWarning(false);
-                fetch("/api/origin").then((r) => r.json()).then((j) => {
-                    if (j && j.data) {
-                        window.ORIGIN = j.data;
-                    }
-                }).catch(() => {});
-            });
         </script>
 
         <!-- Modal Pengaturan Toko -->
@@ -6750,14 +6207,6 @@
                 <div class="form-group">
                     <label for="shopPhone">Telepon / WhatsApp</label>
                     <input type="text" id="shopPhone" placeholder="08xxx" style="width:100%; padding:8px 10px; border:1px solid #d1d5db; border-radius:6px;">
-                </div>
-                <div class="form-group">
-                    <label for="shopOriginZip">Kodepos (Origin Ongkir)</label>
-                    <input type="text" id="shopOriginZip" maxlength="5" pattern="\d{5}" placeholder="50221" style="width:100%; padding:8px 10px; border:1px solid #d1d5db; border-radius:6px;">
-                </div>
-                <div class="form-group">
-                    <label for="shopApiKey">RajaOngkir API Key</label>
-                    <input type="text" id="shopApiKey" placeholder="Masukkan API key RajaOngkir" autocomplete="off" style="width:100%; padding:8px 10px; border:1px solid #d1d5db; border-radius:6px; font-family:monospace;">
                 </div>
                 <div class="modal-actions">
                     <button class="btn btn-secondary" onclick="closeShopSettings()">Batal</button>

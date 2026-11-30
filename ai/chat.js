@@ -2935,6 +2935,47 @@
     renderLog();
   }
 
+  // Static/clean deployment (Vercel, file://, or a server without the AI
+  // bridge): full AI chat has no backend to talk to. Replace the whole chat UI
+  // with a note pointing to the GitHub release (local app with the built-in
+  // bridge) plus a few steps. The note and the chat UI return once a /health
+  // responds.
+  const GITHUB_RELEASES_URL = 'https://github.com/ryannining/minikarya/releases';
+  async function updateBridgeNote() {
+    const el = document.getElementById('chat-bridge-note');
+    const body = document.getElementById('chat-panel-body');
+    if (!el || !body) return;
+    const url = bridgeUrl();
+    let online = false;
+    if (url) {
+      try {
+        const r = await fetch(url + '/health', { cache: 'no-cache' });
+        online = r.ok;
+      } catch (err) { online = false; }
+    }
+    if (online) {
+      body.classList.remove('chat-static');
+      el.classList.add('hidden');
+      return;
+    }
+    body.classList.add('chat-static');
+    const id = curLang() === 'id';
+    const title = id
+      ? 'Mode statis / tanpa server — AI chat penuh butuh versi lokal.'
+      : 'Static mode (no server) — full AI chat needs the local app.';
+    const link = id
+      ? 'Unduh rilis terbaru dari GitHub Releases: '
+      : 'Download the latest release from GitHub Releases: ';
+    const steps = id
+      ? 'Ekstrak, lalu jalankan <b>start-windows.bat</b> (Windows) atau <b>./start-linux.sh</b> (Linux/macOS); buka <b>http://localhost:8090</b> — AI chat lengkap aktif di sana.'
+      : 'Extract, then run <b>start-windows.bat</b> (Windows) or <b>./start-linux.sh</b> (Linux/macOS); open <b>http://localhost:8090</b> — full AI chat works there.';
+    el.innerHTML =
+      '<div class="chat-bridge-note-title">' + title + '</div>' +
+      '<div>' + link + '<a href="' + GITHUB_RELEASES_URL + '" target="_blank" rel="noopener">' + GITHUB_RELEASES_URL + '</a></div>' +
+      '<div>' + steps + '</div>';
+    el.classList.remove('hidden');
+  }
+
   // Called once from app.js init() after mountTools(). Keeps all chat state
   // here; app.js only gains the aiBridgeUrl setting + this one call.
   NS.mount = function mount(aiApi) {
@@ -2944,6 +2985,8 @@
     // localStorage chat migrates in once.
     initSession().then(() => renderLog()).catch(() => { renderLog(); });
     NS.updateTitle();
+    // Static/clean deployments have no AI bridge: show the GitHub-release note.
+    updateBridgeNote();
     setupImageInput();    // attach/paste/drop image wiring + tray
     // Preload the only two fonts the AI uses, so an import_svg that lands text
     // renders immediately: by the time applyOps awaits the face it is already
@@ -3169,6 +3212,7 @@
   NS.stateSummary = stateSummary;
   NS.renderLog = renderLog;
   NS.bridgeUrl = bridgeUrl;
+  NS.updateBridgeNote = updateBridgeNote;
   NS.extractExtensionCode = extractExtensionCode;
   NS.saveExtensionToDisk = saveExtensionToDisk;
 })();
