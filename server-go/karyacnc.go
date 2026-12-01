@@ -75,7 +75,7 @@ func parseKaryaMachineTarget(raw string) (host string, port int, ok bool) {
 func sanitizeKaryaFilename(raw string) string {
 	clean := regexp.MustCompile(`[^a-zA-Z0-9._-]`).ReplaceAllString(raw, "_")
 	if clean == "" {
-		return "minisketch_job.gcode"
+		return "minikarya_job.gcode"
 	}
 	return clean
 }

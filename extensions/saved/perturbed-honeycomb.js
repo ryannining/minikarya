@@ -1,30 +1,10 @@
-// saved by MiniSketch (server disk) — id: perturbed-honeycomb
+// saved by MiniKarya (server disk) — id: perturbed-honeycomb
 // label: Honeycomb
 (() => {
   'use strict';
-  const NS = window.MiniSketchTools;
+  const NS = window.MiniKaryaTools;
   const ID = 'perturbed-honeycomb';
   const el = (id) => document.getElementById(id);
-
-  function mulberry32(seed) {
-    let a = (seed | 0) >>> 0;
-    return () => {
-      a = (a + 0x6D2B79F5) | 0;
-      let t = Math.imul(a ^ (a >>> 15), 1 | a);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-
-  function rectPts(cx, cy, w, h) {
-    const hw = w / 2, hh = h / 2;
-    return [
-      { x: cx - hw, y: cy - hh },
-      { x: cx + hw, y: cy - hh },
-      { x: cx + hw, y: cy + hh },
-      { x: cx - hw, y: cy + hh }
-    ];
-  }
 
   function clipHalfPlane(poly, mx, my, nx, ny) {
     if (!poly.length) return poly;
@@ -59,7 +39,7 @@
 
   function buildHoneycomb(api, params, containerRings, greenLines, greenCircles, bbox) {
     const { radTop, radBot, strength, wall, fillet, seed } = params;
-    const rng = mulberry32(seed);
+    const rng = api.mulberry32(seed);
     const str = api.clamp(strength, 0, 80) / 100;
     const maxR = Math.max(radTop, radBot);
     const minR = Math.min(radTop, radBot);
@@ -133,7 +113,7 @@
       if (s.x < bbox.minX - maxR * 1.2 || s.x > bbox.maxX + maxR * 1.2 ||
           s.y < bbox.minY - maxR * 1.2 || s.y > bbox.maxY + maxR * 1.2) continue;
 
-      let cell = rectPts(s.x, s.y, maxR * 4, maxR * 4);
+      let cell = api.rectPts(s.x, s.y, maxR * 4, maxR * 4);
       for (let j = 0; j < seeds.length; j++) {
         if (i === j) continue;
         const o = seeds[j];
@@ -170,7 +150,7 @@
     return made;
   }
 
-  MiniSketchTools.register({
+  MiniKaryaTools.register({
     id: ID,
     label: 'Honeycomb',
     title: 'Perturbed Honeycomb Panel',
@@ -280,7 +260,7 @@
         }
       }
       if (!containerChains.length) {
-        const r = rectPts(center.x, center.y, w, h);
+        const r = api.rectPts(center.x, center.y, w, h);
         if (!hasContainer) outerFrame = r;
         containerChains = [{ pts: r, closed: true }];
       }
@@ -327,14 +307,11 @@
       api.commit();
       if (!madeIds.length) { api.toast('Tidak ada sel yang dihasilkan'); return; }
 
-      api.ui.selection = madeIds.map(id => ({ kind: 'entity', id }));
-      api.cmdGroupSelection({ noHistory: true });
-      const wrap = api.ui.selection.length === 1 ? api.state.entities[api.ui.selection[0].id] : null;
-      if (wrap && wrap.type === 'art') {
-        wrap.gen = { kind: ID, params: { w, h, radTop, radBot, strength, wall, fillet, margin, seed } };
-        wrap.name = `Honeycomb ${api.fmt(radTop)}-${api.fmt(radBot)} (${cellIds.length})`;
-        api.commit();
-      }
+      api.finishGroup(madeIds, {
+        kind: ID,
+        params: { w, h, radTop, radBot, strength, wall, fillet, margin, seed },
+        name: `Honeycomb ${api.fmt(radTop)}-${api.fmt(radBot)} (${cellIds.length})`
+      });
       api.toast(`Honeycomb dibuat (${cellIds.length} sel)`);
     }
   });

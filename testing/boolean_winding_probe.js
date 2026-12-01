@@ -1,7 +1,7 @@
 // Regression: booleans must be winding-agnostic end to end.
-global.window={}; require('/home/ryan/git/minisketch/tools/path-bool.js');
+global.window={}; require('/home/ryan/git/minikarya/tools/path-bool.js');
 const PB=global.window.PathBool;
-const C=require('/home/ryan/git/minisketch/core.js');
+const C=require('/home/ryan/git/minikarya/core.js');
 const shoelace=q=>{let a=0;for(let i=0;i<q.length;i++){const p=q[i],r=q[(i+1)%q.length];a+=p.x*r.y-r.x*p.y;}return a/2;};
 function blob(cx,cy,r,cw){const n=8,pts=[];
   for(let i=0;i<n;i++){const a=-i*2*Math.PI/n*(cw?1:-1);pts.push({x:cx+Math.cos(a)*r,y:cy+Math.sin(a)*r});}

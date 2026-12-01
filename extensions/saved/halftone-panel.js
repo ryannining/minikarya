@@ -1,74 +1,12 @@
-// saved by MiniSketch (server disk) — id: halftone-panel
+// saved by MiniKarya (server disk) — id: halftone-panel
 // label: Halftone
 (() => {
   'use strict';
-  const NS = window.MiniSketchTools;
+  const NS = window.MiniKaryaTools;
   const ID = 'halftone-panel';
   const el = (id) => document.getElementById(id);
 
-  function rectPts(cx, cy, w, h) {
-    const x = w / 2, y = h / 2;
-    return [
-      { x: cx - x, y: cy - y },
-      { x: cx + x, y: cy - y },
-      { x: cx + x, y: cy + y },
-      { x: cx - x, y: cy + y }
-    ];
-  }
-
-  function circlePts(cx, cy, r, segs) {
-    const pts = [];
-    for (let i = 0; i < segs; i++) {
-      const a = (i / segs) * Math.PI * 2;
-      pts.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r });
-    }
-    return pts;
-  }
-
-  function hexPts(cx, cy, r) {
-    const pts = [];
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      pts.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r });
-    }
-    return pts;
-  }
-
-  function capsulePts(cx, cy, r, len) {
-    const half = Math.max(0, len / 2 - r);
-    const pts = [];
-    const segs = 12;
-    for (let i = 0; i <= segs; i++) {
-      const a = -Math.PI / 2 + (i / segs) * Math.PI;
-      pts.push({ x: cx + half + Math.cos(a) * r, y: cy + Math.sin(a) * r });
-    }
-    for (let i = 0; i <= segs; i++) {
-      const a = Math.PI / 2 + (i / segs) * Math.PI;
-      pts.push({ x: cx - half + Math.cos(a) * r, y: cy + Math.sin(a) * r });
-    }
-    return pts;
-  }
-
-  function pointInContours(api, pt, contours) {
-    let inside = false;
-    for (const ct of contours) {
-      if (ct.closed && ct.pts && ct.pts.length >= 3 && api.pointInPoly(pt, ct.pts)) inside = !inside;
-    }
-    return inside;
-  }
-
-  // hole must be FULLY inside clip region: center + rim samples
-  function holeInside(api, cx, cy, rx, ry, contours) {
-    if (!pointInContours(api, { x: cx, y: cy }, contours)) return false;
-    const N = 8;
-    for (let k = 0; k < N; k++) {
-      const a = (k / N) * Math.PI * 2;
-      if (!pointInContours(api, { x: cx + Math.cos(a) * rx, y: cy + Math.sin(a) * ry }, contours)) return false;
-    }
-    return true;
-  }
-
-  MiniSketchTools.register({
+  MiniKaryaTools.register({
     id: ID,
     label: 'Halftone',
     title: 'Parametric Halftone Perforation',
@@ -136,7 +74,7 @@
       }
 
       const sel = api.selectedEntities();
-      const prev = sel.find(e => e.type === 'art' && e.gen && e.gen.kind === ID);
+      const { prev, center } = api.reeditTarget(ID);
       const sb = api.selectionBounds();
 
       const greenLines = [];
@@ -172,20 +110,11 @@
       } else if (sb) {
         // object selected but no closed contour -> use its own W×H bbox
         const cx = (sb.minX + sb.maxX) / 2, cy = (sb.minY + sb.maxY) / 2;
-        outerContours = [{ pts: rectPts(cx, cy, sb.maxX - sb.minX, sb.maxY - sb.minY), closed: true }];
+        outerContours = [{ pts: api.rectPts(cx, cy, sb.maxX - sb.minX, sb.maxY - sb.minY), closed: true }];
         containerSource = 'selbbox';
       } else {
-        const c = api.s2w(api.getW() / 2, api.getH() / 2);
-        outerContours = [{ pts: rectPts(c.x, c.y, w, h), closed: true }];
+        outerContours = [{ pts: api.rectPts(center.x, center.y, w, h), closed: true }];
         containerSource = 'wh';
-      }
-
-      if (prev && containerSource === 'wh') {
-        const pw = api.P(prev.pw), ph = api.P(prev.ph);
-        if (pw && ph) {
-          const cx = (pw.x + ph.x) / 2, cy = (pw.y + ph.y) / 2;
-          outerContours = [{ pts: rectPts(cx, cy, w, h), closed: true }];
-        }
       }
 
       // --- clip region: outer contour inset by outer margin ---
@@ -195,16 +124,10 @@
         if (inset && inset.length) clipContours = inset;
       }
 
-      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-      for (const ct of clipContours) {
-        for (const p of ct.pts) {
-          if (p.x < minX) minX = p.x;
-          if (p.y < minY) minY = p.y;
-          if (p.x > maxX) maxX = p.x;
-          if (p.y > maxY) maxY = p.y;
-        }
-      }
-      if (!isFinite(minX)) { api.toast('Boundary tidak valid'); return; }
+      const clipRings = clipContours.filter(c => c && c.closed && c.pts && c.pts.length >= 3).map(c => c.pts);
+      const cBox = api.ringsBBox(clipRings);
+      if (!cBox) { api.toast('Boundary tidak valid'); return; }
+      const { minX, minY, maxX, maxY } = cBox;
 
       const bw = Math.max(1e-6, maxX - minX);
       const bh = Math.max(1e-6, maxY - minY);
@@ -270,20 +193,20 @@
           const rad = size / 2;
           let pts, rx, ry;
           if (shape === 'hexagon') {
-            pts = hexPts(x, y, rad);
+            pts = api.hexPts(x, y, rad);
             rx = ry = rad;
           } else if (shape === 'capsule') {
             const capLen = Math.min(dmax, size * 1.4);
-            pts = capsulePts(x, y, rad * 0.7, capLen);
+            pts = api.capsulePts(x, y, rad * 0.7, capLen, 12);
             rx = capLen / 2;
             ry = rad * 0.7;
           } else {
-            pts = circlePts(x, y, rad, 24);
+            pts = api.circlePts(x, y, rad, 24);
             rx = ry = rad;
           }
 
           // hole must sit fully inside the margin-inset region
-          if (!holeInside(api, x, y, rx, ry, clipContours)) continue;
+          if (!api.ellipseInsideRings(x, y, rx, ry, clipRings, 8)) continue;
 
           const hid = api.addPanelEntity(pts, '#000000');
           if (hid) { madeIds.push(hid); placed++; }
@@ -295,17 +218,11 @@
       api.commit();
       if (!madeIds.length) { api.toast('Tidak ada lubang yang dihasilkan'); return; }
 
-      api.ui.selection = madeIds.map(id => ({ kind: 'entity', id }));
-      api.cmdGroupSelection({ noHistory: true });
-      const wrap = api.ui.selection.length === 1 ? api.state.entities[api.ui.selection[0].id] : null;
-      if (wrap && wrap.type === 'art') {
-        wrap.gen = {
-          kind: ID,
-          params: { w, h, pitch, grid, shape, dmin, dmax: dmaxReq, margin, wfreq, wamp }
-        };
-        wrap.name = 'Halftone ' + shape + ' (' + placed + ' holes)';
-        api.commit();
-      }
+      api.finishGroup(madeIds, {
+        kind: ID,
+        params: { w, h, pitch, grid, shape, dmin, dmax: dmaxReq, margin, wfreq, wamp },
+        name: 'Halftone ' + shape + ' (' + placed + ' holes)'
+      });
       api.toast('Halftone panel: ' + placed + ' holes');
     }
   });

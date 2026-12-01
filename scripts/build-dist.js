@@ -161,7 +161,7 @@ function main() {
     const abs = path.join(DIST, key);
     if (fs.existsSync(abs)) hashBuilder.update(fs.readFileSync(abs));
   }
-  const swStamp = 'minisketch-' + hashBuilder.digest('hex').slice(0, 10);
+  const swStamp = 'minikarya-' + hashBuilder.digest('hex').slice(0, 10);
   if (fs.existsSync(path.join(ROOT, 'sw.js'))) {
     const swRaw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8')
       .replace(/const CACHE_VERSION = ['"][^'"]+['"];/, "const CACHE_VERSION = '" + swStamp + "';");
@@ -216,7 +216,7 @@ function main() {
     totalBr += s.br;
   }
 
-  console.log('\nMiniSketch dist/ build complete in ' + (Date.now() - t0) + ' ms (' + stats.size + ' files)');
+  console.log('\nMiniKarya dist/ build complete in ' + (Date.now() - t0) + ' ms (' + stats.size + ' files)');
   console.log('Critical initial boot payload:');
   for (const rel of bootFiles) {
     const s = stats.get(rel);

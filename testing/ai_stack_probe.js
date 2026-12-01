@@ -1,4 +1,4 @@
-// Comprehensive probe for the upgraded MiniSketch AI stack:
+// Comprehensive probe for the upgraded MiniKarya AI stack:
 //   - server/ai-bridge.js (thinking levels, Gemini generationConfig.thinkingConfig,
 //     OpenAI/GLM/local hosts, SVG empty-tools omission, usage forwarding, URL validation,
 //     real upstream socket abort on client close, CORS & no secret leaks)
@@ -269,7 +269,7 @@ function callBridge(method, url, headers, body) {
     sandbox.window = sandbox;
     vm.runInNewContext(skillsSrc, sandbox);
     vm.runInNewContext(promptSrc, sandbox);
-    await sandbox.MiniSketchAIPrompt.ready();
+    await sandbox.MiniKaryaAIPrompt.ready();
 
     // Multimodal skill trigger test
     const mmMsgs = [{
@@ -279,7 +279,7 @@ function callBridge(method, url, headers, body) {
         { type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } }
       ]
     }];
-    const matched = sandbox.MiniSketchAIPrompt._debug.skillsFor(mmMsgs, []);
+    const matched = sandbox.MiniKaryaAIPrompt._debug.skillsFor(mmMsgs, []);
     check('Multimodal message array triggers stencil-bridges skill', matched.some(s => s.name === 'stencil-bridges'));
 
     // Multi-round agent loop test in ai/chat.js:
@@ -368,8 +368,8 @@ function callBridge(method, url, headers, body) {
       mirrorSelection: (ax) => { mirrorCalls++; return { ok: true, count: 1, axis: ax }; },
       duplicateSelection: (dx, dy) => { dupCalls++; return { ok: true, ids: [103] }; }
     };
-    sandbox.MiniSketchAI.mount(mockApi);
-    await sandbox.MiniSketchAI.send('buat kotak lalu putar');
+    sandbox.MiniKaryaAI.mount(mockApi);
+    await sandbox.MiniKaryaAI.send('buat kotak lalu putar');
 
     check('Agent loop ran 4 rounds cleanly', capturedPayloads.length === 4, 'got ' + capturedPayloads.length);
     const r2UserFb = capturedPayloads[1].messages[capturedPayloads[1].messages.length - 1].content;
@@ -381,12 +381,12 @@ function callBridge(method, url, headers, body) {
       !r2Sys.includes('ACTIVE SKILL: stencil-bridges'));
     check('Multi-round turn (read-only + add + rotate) calls pushHistory EXACTLY ONCE', historyCalls === 1, 'got ' + historyCalls);
     check('rotate_selection executed in round 3', rotateCalls === 1);
-    const finalMsg = sandbox.MiniSketchAI.log[sandbox.MiniSketchAI.log.length - 1];
+    const finalMsg = sandbox.MiniKaryaAI.log[sandbox.MiniKaryaAI.log.length - 1];
     check('Token usage accumulated across all rounds (665)', finalMsg && finalMsg.usage && finalMsg.usage.total_tokens === 665,
       JSON.stringify(finalMsg && finalMsg.usage));
 
     // Direct executor checks for add_note, mirror_selection, duplicate_selection
-    const rDirect = await sandbox.MiniSketchAI.applyOps([
+    const rDirect = await sandbox.MiniKaryaAI.applyOps([
       { name: 'add_note', arguments: { text: '3', x: 50, y: 50 } },
       { name: 'mirror_selection', arguments: { axis: 'x' } },
       { name: 'duplicate_selection', arguments: { dx: 60, dy: 0 } }

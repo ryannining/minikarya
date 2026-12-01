@@ -7,8 +7,8 @@
 (() => {
   'use strict';
 
-  const NS = window.MiniSketchTools;
-  const KEY = 'minisketch.v1.boxMaker';
+  const NS = window.MiniKaryaTools;
+  const KEY = 'minikarya.v1.boxMaker';
 
   function fingerEdge(ax, ay, bx, by, nx, ny, t, fw, mode) {
     const out = [];

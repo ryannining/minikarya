@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<title>KaryaCNC — Send to Machine | MiniSketch Help</title>
+<title>KaryaCNC — Send to Machine | MiniKarya Help</title>
 <link rel="stylesheet" href="help.css">
-<script>try{var p=new URLSearchParams(location.search).get("lang"),l=(p==="en"||p==="id")?p:(localStorage.getItem("minisketch.help.lang")||"en");if(l!=="en"&&l!=="id")l="en";document.documentElement.dataset.docLang=l;document.documentElement.lang=l;}catch(e){}</script>
+<script>try{var p=new URLSearchParams(location.search).get("lang"),l=(p==="en"||p==="id")?p:(localStorage.getItem("minikarya.help.lang")||"en");if(l!=="en"&&l!=="id")l="en";document.documentElement.dataset.docLang=l;document.documentElement.lang=l;}catch(e){}</script>
 </head>
 <body>
 <div class="help-shell">
@@ -174,7 +174,7 @@
               <tr><th style="width:24%">Setting</th><th>Description</th></tr>
             </thead>
             <tbody>
-              <tr><td>Server (Host &amp; port)</td><td>KaryaCNC host and WebSocket port (default 8887, range 8885–8889). Connecting to <code>ws://127.0.0.1:8887</code> requires opening MiniSketch over local HTTP (e.g. <code>http://127.0.0.1:8090</code>) because browsers block <code>ws://</code> from HTTPS pages.</td></tr>
+              <tr><td>Server (Host &amp; port)</td><td>KaryaCNC host and WebSocket port (default 8887, range 8885–8889). Connecting to <code>ws://127.0.0.1:8887</code> requires opening MiniKarya over local HTTP (e.g. <code>http://127.0.0.1:8090</code>) because browsers block <code>ws://</code> from HTTPS pages.</td></tr>
               <tr><td>Send (Scope)</td><td>Which objects are sent: selected only, visible layers, or active layer only.</td></tr>
               <tr><td>Flatten tolerance</td><td>Circles and arcs are flattened so deviation stays within this tolerance (mm). Default 0.05 mm.</td></tr>
               <tr><td>Chain</td><td>Join touching segments into single paths (closed contours become cut loops).</td></tr>

@@ -1,5 +1,5 @@
 /**
- * Security Rules Behavioral Assertion Matrix for MiniSketch Firestore
+ * Security Rules Behavioral Assertion Matrix for MiniKarya Firestore
  * Maps directly to /security_spec.md and /firestore.rules invariants.
  * Evaluated against the Firestore Emulator or audited statically during CI.
  */

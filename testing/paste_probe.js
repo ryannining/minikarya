@@ -31,7 +31,7 @@ const sliceApp = (name) => {
   return appSrc.slice(start, braceEnd(appSrc, i));
 };
 
-const CLIP_MARK = 'MINISKETCH-CLIP:1:';
+const CLIP_MARK = 'MINIKARYA-CLIP:1:';
 const code = [
   'let pasteEventSeq = 0;',
   'let fallbackPasteAt = 0;',

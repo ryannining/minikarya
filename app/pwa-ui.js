@@ -1,4 +1,4 @@
-// MiniSketch PWA & Cross-OS Install + Connectivity Controller
+// MiniKarya PWA & Cross-OS Install + Connectivity Controller
 // Manages:
 //   1. Service Worker registration & non-blocking background update prompt
 //   2. Header #btn-pwa-install (beforeinstallprompt on Chromium/Android/Desktop,
@@ -8,8 +8,8 @@
   'use strict';
 
   const t = (key, fallback) =>
-    (window.MiniSketchI18n && typeof window.MiniSketchI18n.t === 'function')
-      ? window.MiniSketchI18n.t(key, fallback)
+    (window.MiniKaryaI18n && typeof window.MiniKaryaI18n.t === 'function')
+      ? window.MiniKaryaI18n.t(key, fallback)
       : fallback;
 
   let deferredPrompt = null;
@@ -42,11 +42,11 @@
       '<div id="pwa-ios-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="pwa-ios-title">' +
         '<div class="modal-box pwa-ios-box">' +
           '<h3 id="pwa-ios-title" data-i18n="pwa.iosTitle">Install on iPhone / iPad</h3>' +
-          '<p class="pwa-ios-lead" data-i18n="pwa.iosLead">Add MiniSketch to your Home Screen for full-screen standalone launch and 100% offline CAD/CAM access.</p>' +
+          '<p class="pwa-ios-lead" data-i18n="pwa.iosLead">Add MiniKarya to your Home Screen for full-screen standalone launch and 100% offline CAD/CAM access.</p>' +
           '<ol class="pwa-ios-steps">' +
             '<li data-i18n="pwa.iosStep1">Tap the Share button in Safari toolbar.</li>' +
             '<li data-i18n="pwa.iosStep2">Scroll down and tap Add to Home Screen.</li>' +
-            '<li data-i18n="pwa.iosStep3">Tap Add, then launch MiniSketch from your Home Screen.</li>' +
+            '<li data-i18n="pwa.iosStep3">Tap Add, then launch MiniKarya from your Home Screen.</li>' +
           '</ol>' +
           '<div class="modal-actions">' +
             '<button type="button" class="btn small primary" id="pwa-ios-close" data-i18n="dlg.close">Close</button>' +
@@ -55,8 +55,8 @@
       '</div>';
     modal = tmp.firstElementChild;
     document.body.appendChild(modal);
-    if (window.MiniSketchI18n && typeof window.MiniSketchI18n.applyDom === 'function') {
-      window.MiniSketchI18n.applyDom(modal);
+    if (window.MiniKaryaI18n && typeof window.MiniKaryaI18n.applyDom === 'function') {
+      window.MiniKaryaI18n.applyDom(modal);
     }
     const close = () => modal.classList.add('hidden');
     const closeBtn = modal.querySelector('#pwa-ios-close');
@@ -103,8 +103,8 @@
       }
       if (isIOSDevice()) {
         const modal = ensureIosGuideModal();
-        if (window.MiniSketchI18n && typeof window.MiniSketchI18n.applyDom === 'function') {
-          window.MiniSketchI18n.applyDom(modal);
+        if (window.MiniKaryaI18n && typeof window.MiniKaryaI18n.applyDom === 'function') {
+          window.MiniKaryaI18n.applyDom(modal);
         }
         modal.classList.remove('hidden');
       }
@@ -174,8 +174,8 @@
         '<button type="button" class="btn small primary" id="sw-update-reload" data-i18n="pwa.reload">' + t('pwa.reload', 'Reload') + '</button>' +
         '<button type="button" class="btn ghost icon sw-update-close" id="sw-update-dismiss" aria-label="Dismiss">&times;</button>';
       document.body.appendChild(bar);
-      if (window.MiniSketchI18n && typeof window.MiniSketchI18n.applyDom === 'function') {
-        window.MiniSketchI18n.applyDom(bar);
+      if (window.MiniKaryaI18n && typeof window.MiniKaryaI18n.applyDom === 'function') {
+        window.MiniKaryaI18n.applyDom(bar);
       }
       const dismissBtn = bar.querySelector('#sw-update-dismiss');
       if (dismissBtn) dismissBtn.addEventListener('click', () => bar.classList.add('hidden'));
@@ -229,7 +229,7 @@
     wireInstallButton();
     wireConnectivityIndicator();
     registerServiceWorker();
-    window.MiniSketchPWA = {
+    window.MiniKaryaPWA = {
       isStandalone: isStandaloneMode,
       isIOS: isIOSDevice,
       checkUpdate: () => swRegistration && swRegistration.update ? swRegistration.update() : Promise.resolve()

@@ -90,7 +90,7 @@ check('index.html loads ai/chat.js before app.js',
 check('sidebar has the chat panel', /id="chat-panel"/.test(html) && /id="chat-log"/.test(html) &&
   /id="chat-input"/.test(html) && /id="chat-send"/.test(html));
 check('settings has aiBridgeUrl', /aiBridgeUrl/.test(appSrc));
-check('init mounts the chat', /MiniSketchAI.*mount\(toolApi\(\)\)/.test(appSrc));
+check('init mounts the chat', /MiniKaryaAI.*mount\(toolApi\(\)\)/.test(appSrc));
 check('tools.json names known generators only', (() => {
   const gen = (toolsManifest.tools || []).find(t => t.function && t.function.name === 'call_generator');
   const kinds = ((gen && gen.function.parameters.properties.kind) || {}).enum || [];

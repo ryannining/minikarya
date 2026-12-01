@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  // MiniSketch application shell. Pure math/geometry lives in core.js (loaded
+  // MiniKarya application shell. Pure math/geometry lives in core.js (loaded
   // first, see ARCHITECTURE.md for the data model and the invariants that must
   // not be broken); the Tools-panel generators live in tools/*.js and reach
   // this file only through the toolApi() surface. Rough map, top to bottom:
@@ -38,11 +38,11 @@
   // A release solve is accepted only if the held point really landed near the
   // pointer. Screen-relative so it means the same thing at every zoom.
   const dragLandTolMm = () => Math.max(0.02, 2 / view.zoom);
-  const STORAGE_KEY = 'minisketch.v1';
-  const BAK_KEY = 'minisketch.v1.bak';
-  const VIEW_KEY = 'minisketch.v1.view';
-  const LAYOUT_KEY = 'minisketch.v1.layout';
-  const FORMAT = 'minisketch';
+  const STORAGE_KEY = 'minikarya.v1';
+  const BAK_KEY = 'minikarya.v1.bak';
+  const VIEW_KEY = 'minikarya.v1.view';
+  const LAYOUT_KEY = 'minikarya.v1.layout';
+  const FORMAT = 'minikarya';
   const VERSION = 3;
   const EPS = 1e-9;
   // Line colours are KaryaCNC stroke codes: the colour IS the operation.
@@ -100,7 +100,7 @@
   // painted with light-theme literals all over the renderer, so instead of
   // touching every draw call the ctx colour setters are wrapped and the
   // literals are translated for the dark palette by CANVAS_DARK.
-  const THEME_KEY = 'minisketch.theme';
+  const THEME_KEY = 'minikarya.theme';
   const CANVAS_DARK_RAW = {
     // canvas surface, handles, label/badge fills
     '#ffffff': '#11161d',
@@ -214,7 +214,7 @@
     document.documentElement.setAttribute('data-theme', themeName);
     if (!opts || opts.persist !== false) {
       try { localStorage.setItem(THEME_KEY, themeName); } catch (err) { /* ignore */ }
-      if (window.MiniSketchCloud && window.MiniSketchCloud.scheduleSync) window.MiniSketchCloud.scheduleSync('prefs');
+      if (window.MiniKaryaCloud && window.MiniKaryaCloud.scheduleSync) window.MiniKaryaCloud.scheduleSync('prefs');
     }
     const btn = document.getElementById('btn-theme');
     if (btn) {
@@ -889,8 +889,8 @@
       get SCRIPT_BASE() { return SCRIPT_BASE; },
       get JOIN_TOL() { return JOIN_TOL; },
       get ART_TOL_MM() { return ART_TOL_MM; },
-      ensureModal: (id) => window.MiniSketchModals
-        ? window.MiniSketchModals.ensure(id)
+      ensureModal: (id) => window.MiniKaryaModals
+        ? window.MiniKaryaModals.ensure(id)
         : Promise.resolve(document.getElementById(id)),
       ui, settings, cnc, COLORS, KEYMAP,
       CNC_KEY, CNC_CHUNK,
@@ -904,8 +904,8 @@
       clipperLib, addFittedSpline, ownedGuideIds, entityEditable,
       orderLoopsBySelection, loopsByRecency, pickedLoops, dedupeLoops, loopsSameRegion,
       selectedEntitiesForExport,
-      flattenSpline, artContoursWorld, textOutlineWorld, artCurveSource,
-      svgEntityAllowed, cncColorStroke, arrayInstanceOffsets, arrayXformPoint,
+      flattenSpline, artContoursWorld, textOutlineWorld, textExactLoopsWorld, artCurveSource,
+      svgEntityAllowed, cncColorStroke, arrayInstanceOffsets, arrayXformPoint, explodeArrayToCurves,
       textGeom, cncFillCode, cncLoadSettings,
       setHelpLang, helpLang,
       imagePixelDensity, traceBlobToSvg, svgTextToPaths, simplifyTracedPaths,
@@ -926,33 +926,33 @@
 
   async function ensureMod(bundle, modName, modalIds) {
     if (!_msMods[modName]) {
-      if (window.MiniSketchLoader && bundle) await window.MiniSketchLoader.bundle(bundle);
-      const factory = window.MiniSketchModules && window.MiniSketchModules[modName];
+      if (window.MiniKaryaLoader && bundle) await window.MiniKaryaLoader.bundle(bundle);
+      const factory = window.MiniKaryaModules && window.MiniKaryaModules[modName];
       if (!factory) throw new Error('Lazy module unavailable: ' + modName);
       _msMods[modName] = factory(appHost());
     }
-    if (modalIds && window.MiniSketchModals) {
+    if (modalIds && window.MiniKaryaModals) {
       const ids = Array.isArray(modalIds) ? modalIds : [modalIds];
-      for (const id of ids) await window.MiniSketchModals.ensure(id);
+      for (const id of ids) await window.MiniKaryaModals.ensure(id);
     }
     return _msMods[modName];
   }
 
   function ensureAI() {
-    if (window.MiniSketchAI && window.MiniSketchAI._mounted) return Promise.resolve(window.MiniSketchAI);
+    if (window.MiniKaryaAI && window.MiniKaryaAI._mounted) return Promise.resolve(window.MiniKaryaAI);
     if (_msAiLoading) return _msAiLoading;
     _msAiLoading = (async () => {
       await Promise.all([
-        window.MiniSketchLoader ? window.MiniSketchLoader.bundle('ai') : Promise.resolve(),
+        window.MiniKaryaLoader ? window.MiniKaryaLoader.bundle('ai') : Promise.resolve(),
         ensureMod('app-boolean', 'boolean').catch(() => {}),
         ensureMod('app-svg-import', 'svg-import').catch(() => {})
       ]);
-      if (window.MiniSketchAI && !window.MiniSketchAI._mounted) {
-        window.MiniSketchAI.mount(toolApi());
-        window.MiniSketchAI._mounted = true;
+      if (window.MiniKaryaAI && !window.MiniKaryaAI._mounted) {
+        window.MiniKaryaAI.mount(toolApi());
+        window.MiniKaryaAI._mounted = true;
       }
       if (typeof syncAiQuickControls === 'function') syncAiQuickControls();
-      return window.MiniSketchAI || null;
+      return window.MiniKaryaAI || null;
     })().catch((err) => {
       _msAiLoading = null;
       console.warn('[ai] load failed:', err);
@@ -963,15 +963,15 @@
   }
 
   function ensureExtensions() {
-    if (window.MiniSketchExtensions && window.MiniSketchExtensions._mounted) return Promise.resolve(window.MiniSketchExtensions);
+    if (window.MiniKaryaExtensions && window.MiniKaryaExtensions._mounted) return Promise.resolve(window.MiniKaryaExtensions);
     if (_msExtLoading) return _msExtLoading;
     _msExtLoading = (async () => {
-      if (window.MiniSketchLoader) await window.MiniSketchLoader.bundle('extensions');
-      if (window.MiniSketchExtensions && !window.MiniSketchExtensions._mounted) {
-        window.MiniSketchExtensions.mount(toolApi());
-        window.MiniSketchExtensions._mounted = true;
+      if (window.MiniKaryaLoader) await window.MiniKaryaLoader.bundle('extensions');
+      if (window.MiniKaryaExtensions && !window.MiniKaryaExtensions._mounted) {
+        window.MiniKaryaExtensions.mount(toolApi());
+        window.MiniKaryaExtensions._mounted = true;
       }
-      return window.MiniSketchExtensions || null;
+      return window.MiniKaryaExtensions || null;
     })().catch((err) => {
       _msExtLoading = null;
       console.warn('[extensions] load failed:', err);
@@ -982,15 +982,15 @@
   }
 
   function ensureCloud() {
-    if (window.MiniSketchCloud && window.MiniSketchCloud._inited) return Promise.resolve(window.MiniSketchCloud);
+    if (window.MiniKaryaCloud && window.MiniKaryaCloud._inited) return Promise.resolve(window.MiniKaryaCloud);
     if (_msCloudLoading) return _msCloudLoading;
     _msCloudLoading = (async () => {
-      if (window.MiniSketchLoader) await window.MiniSketchLoader.bundle('cloud');
-      if (window.MiniSketchCloud && !window.MiniSketchCloud._inited) {
-        window.MiniSketchCloud._inited = true;
-        if (typeof window.MiniSketchCloud.init === 'function') window.MiniSketchCloud.init();
+      if (window.MiniKaryaLoader) await window.MiniKaryaLoader.bundle('cloud');
+      if (window.MiniKaryaCloud && !window.MiniKaryaCloud._inited) {
+        window.MiniKaryaCloud._inited = true;
+        if (typeof window.MiniKaryaCloud.init === 'function') window.MiniKaryaCloud.init();
       }
-      return window.MiniSketchCloud || null;
+      return window.MiniKaryaCloud || null;
     })().catch((err) => {
       _msCloudLoading = null;
       console.warn('[cloud] load failed:', err);
@@ -1069,7 +1069,7 @@
   // One place for the numeric knobs. A new knob only needs an entry here: the
   // window builds itself from SETTINGS_SPEC and applySettings() pushes the values
   // into the working constants.
-  const SETTINGS_KEY = 'minisketch.settings.v1';
+  const SETTINGS_KEY = 'minikarya.settings.v1';
 
   const SETTINGS_SPEC = [
     { key: 'undoRestoresView', def: 'off', choices: [['off'], ['on']] },
@@ -1139,7 +1139,7 @@
   // vertices answer a click, so editing points cannot grab a line by accident.
   // Persisted separately from the settings modal on purpose: it is a mode, not
   // a tuning value.
-  const PICK_FILTER_KEY = 'minisketch.pickfilter.v1';
+  const PICK_FILTER_KEY = 'minikarya.pickfilter.v1';
   const pickFilter = { point: true, line: true, loop: true };
   function loadPickFilter() {
     try {
@@ -1152,7 +1152,7 @@
   function savePickFilter() {
     try {
       localStorage.setItem(PICK_FILTER_KEY, JSON.stringify(pickFilter));
-      if (window.MiniSketchCloud && window.MiniSketchCloud.scheduleSync) window.MiniSketchCloud.scheduleSync('prefs');
+      if (window.MiniKaryaCloud && window.MiniKaryaCloud.scheduleSync) window.MiniKaryaCloud.scheduleSync('prefs');
     } catch (err) { /* ignore */ }
   }
   function setPickFilter(kind, on) {
@@ -1350,7 +1350,7 @@
   function saveSettings() {
     try {
       localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-      if (window.MiniSketchCloud && window.MiniSketchCloud.scheduleSync) window.MiniSketchCloud.scheduleSync('prefs');
+      if (window.MiniKaryaCloud && window.MiniKaryaCloud.scheduleSync) window.MiniKaryaCloud.scheduleSync('prefs');
     } catch (err) { /* private mode: the values just are not remembered */ }
   }
 
@@ -1363,7 +1363,7 @@
     const el = document.getElementById('set-aiModel');
     if (el) el.value = s;
     try {
-      if (window.MiniSketchAI && window.MiniSketchAI.updateTitle) window.MiniSketchAI.updateTitle();
+      if (window.MiniKaryaAI && window.MiniKaryaAI.updateTitle) window.MiniKaryaAI.updateTitle();
     } catch (err) { /* ignore */ }
   };
 
@@ -1398,7 +1398,7 @@
     }
     const inp = document.getElementById('chat-input');
     if (inp) {
-      const isExt = !!(window.MiniSketchAI && window.MiniSketchAI.builderMode === 'ext');
+      const isExt = !!(window.MiniKaryaAI && window.MiniKaryaAI.builderMode === 'ext');
       inp.placeholder = isExt
         ? uiT('chat.inputPhExt', 'Describe a parametric CNC tool to build… (e.g. "coaster generator with inner pattern")')
         : uiT('chat.inputPhSvg', 'Describe a vector image… (Shift+Enter for a new line)');
@@ -1511,9 +1511,9 @@
   // Pasangan {baseUrl, apiKey} (dan model opsional) disimpan sebagai preset di
   // localStorage; memilih preset mengisi kolom AI API base URL + key + model.
   // Key disimpan polos — sama seperti key yang sudah tersimpan di settings
-  // (minisketch.settings.v1), hanya di lokasi sendiri agar mudah dipilih
+  // (minikarya.settings.v1), hanya di lokasi sendiri agar mudah dipilih
   // tanpa perlu mengingat URL/menyalin key.
-  const AI_PROVIDERS_KEY = 'minisketch.ai.providers.v1';
+  const AI_PROVIDERS_KEY = 'minikarya.ai.providers.v1';
   const GOOGLE_DEFAULT_BASE = 'https://generativelanguage.googleapis.com/v1beta';
   function loadAiProviders() {
     try {
@@ -1526,7 +1526,7 @@
   function saveAiProviders() {
     try {
       localStorage.setItem(AI_PROVIDERS_KEY, JSON.stringify(aiProviders));
-      if (window.MiniSketchCloud && window.MiniSketchCloud.scheduleSync) window.MiniSketchCloud.scheduleSync('prefs');
+      if (window.MiniKaryaCloud && window.MiniKaryaCloud.scheduleSync) window.MiniKaryaCloud.scheduleSync('prefs');
     } catch (err) { /* private mode */ }
   }
   let aiProviders = loadAiProviders();
@@ -1622,14 +1622,14 @@
   let clipboard = null;
   let lastPastePoint = null;
   // Cross tab / cross browser clipboard: the payload travels as plain text with
-  // a marker, so any MiniSketch window can pick it up from the OS clipboard.
-  const CLIP_MARK = 'MINISKETCH-CLIP:1:';
+  // a marker, so any MiniKarya window can pick it up from the OS clipboard.
+  const CLIP_MARK = 'MINIKARYA-CLIP:1:';
   let clipPayloadText = '';
 
   // The SVG rendering of the selection, staged for the copy event route: the
   // OS clipboard's text/plain slot is what Inkscape/Illustrator parse on
   // paste, so when the async write is unavailable the SVG takes that slot and
-  // the MiniSketch JSON payload moves to text/html.
+  // the MiniKarya JSON payload moves to text/html.
   let clipSvgText = '';
   let clipCopyRequested = false;
   // Every native paste event bumps this. Ctrl+V waits one tick to see whether
@@ -2734,6 +2734,46 @@
   // under the quota. Main-only saves lose crash protection, but a save that
   // throws is worse than one without a backup.
   const LS_DOC_BAK_MAX = 700000;   // ~0.7MB serialized doc keeps a backup
+  const DOC_IDB_NAME = 'minikarya-doc';
+  const DOC_IDB_STORE = 'doc';
+  let _docIdb = null;
+  function openDocIdb() {
+    if (_docIdb) return Promise.resolve(_docIdb);
+    if (typeof indexedDB === 'undefined') return Promise.reject(new Error('indexedDB unavailable'));
+    return new Promise((resolve, reject) => {
+      const rq = indexedDB.open(DOC_IDB_NAME, 1);
+      rq.onupgradeneeded = () => {
+        const db = rq.result;
+        if (!db.objectStoreNames.contains(DOC_IDB_STORE)) db.createObjectStore(DOC_IDB_STORE);
+      };
+      rq.onsuccess = () => { _docIdb = rq.result; resolve(_docIdb); };
+      rq.onerror = () => reject(rq.error);
+    });
+  }
+  function docIdbPut(key, val) {
+    return openDocIdb().then(db => new Promise((resolve, reject) => {
+      const tx = db.transaction(DOC_IDB_STORE, 'readwrite');
+      tx.objectStore(DOC_IDB_STORE).put(val, key);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => reject(tx.error);
+    }));
+  }
+  function docIdbGet(key) {
+    return openDocIdb().then(db => new Promise((resolve, reject) => {
+      const tx = db.transaction(DOC_IDB_STORE, 'readonly');
+      const rq = tx.objectStore(DOC_IDB_STORE).get(key);
+      rq.onsuccess = () => resolve(rq.result || null);
+      rq.onerror = () => reject(rq.error);
+    })).catch(() => null);
+  }
+  function docIdbDel(key) {
+    return openDocIdb().then(db => new Promise((resolve) => {
+      const tx = db.transaction(DOC_IDB_STORE, 'readwrite');
+      tx.objectStore(DOC_IDB_STORE).delete(key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    })).catch(() => {});
+  }
   function storageFull(err) {
     return err && (err.name === 'QuotaExceededError' || err.code === 22 ||
       /quota/i.test(String(err && err.message || err)));
@@ -2743,7 +2783,7 @@
     docDirty = false;
     paintFileDirty(false);
     if (!quiet) setSavedLabel('saved');
-    if (window.MiniSketchCloud && window.MiniSketchCloud.scheduleSync) window.MiniSketchCloud.scheduleSync('doc');
+    if (window.MiniKaryaCloud && window.MiniKaryaCloud.scheduleSync) window.MiniKaryaCloud.scheduleSync('doc');
   }
   function failPersist(quiet, err) {
     // keep dirty so the UI still shows the work is not safely stored
@@ -2754,7 +2794,7 @@
     // Always surface the real reason in the console; the toast text depends on
     // whether this is a true quota problem or storage being unavailable.
     if (typeof console !== 'undefined' && err) {
-      console.warn('[minisketch] persist failed:', err && err.name, err && err.message, err);
+      console.warn('[minikarya] persist failed:', err && err.name, err && err.message, err);
     }
     if (fullWarned) return;
     if (storageFull(err)) {
@@ -2767,31 +2807,32 @@
   }
   function persistNow(quiet) {
     if (ui.transform.pending) return;
+    let next;
     try {
-      // P0-6: keep the last-good document aside before overwriting it. A crash
-      // or a quota error mid-write used to leave localStorage corrupt with no
-      // fallback; load tries main → .bak → blank, in that order.
-      const next = serializeDoc();
-      const prev = lastSavedDocStr !== undefined ? lastSavedDocStr : localStorage.getItem(STORAGE_KEY);
-      if (prev && prev.length <= LS_DOC_BAK_MAX && next.length <= LS_DOC_BAK_MAX) {
-        try { localStorage.setItem(BAK_KEY, prev); } catch (err) { /* bak best-effort */ }
-      } else {
-        // large document: drop the double copy so the main save fits
-        try { if (localStorage.getItem(BAK_KEY) != null) localStorage.removeItem(BAK_KEY); } catch (err) { /* ignore */ }
-      }
-      try {
-        localStorage.setItem(STORAGE_KEY, next);
-      } catch (err) {
-        if (!storageFull(err)) throw err;
-        // quota hit: free the backup (if any) and retry once
-        try { localStorage.removeItem(BAK_KEY); } catch (e2) {}
-        localStorage.setItem(STORAGE_KEY, next);
-      }
-      lastSavedDocStr = next;
-      finishPersist(quiet);
+      next = serializeDoc();
     } catch (err) {
       failPersist(quiet, err);
+      return;
     }
+    // Single canonical path: IndexedDB (async, non-blocking, hundreds of MB).
+    // Keeps localStorage free for tiny prefs/view keys. Falls back to
+    // localStorage only if IndexedDB is unavailable (e.g. restricted private mode).
+    docIdbPut(STORAGE_KEY, next).then(() => {
+      try {
+        if (localStorage.getItem(STORAGE_KEY) != null) localStorage.removeItem(STORAGE_KEY);
+        if (localStorage.getItem(BAK_KEY) != null) localStorage.removeItem(BAK_KEY);
+      } catch (e) { /* ignore */ }
+      lastSavedDocStr = next;
+      finishPersist(quiet);
+    }).catch((idbErr) => {
+      try {
+        localStorage.setItem(STORAGE_KEY, next);
+        lastSavedDocStr = next;
+        finishPersist(quiet);
+      } catch (lsErr) {
+        failPersist(quiet, lsErr || idbErr);
+      }
+    });
   }
 
   // Panning and zooming only move the camera: that is not an edit, so it must not
@@ -2805,7 +2846,7 @@
         grid: !!ui.showGrid, snap: !!ui.snap, points: !!ui.showPoints, dims: !!ui.showAnnots,
         dimOthers: !!ui.dimOthers
       }));
-      if (window.MiniSketchCloud && window.MiniSketchCloud.scheduleSync) window.MiniSketchCloud.scheduleSync('prefs');
+      if (window.MiniKaryaCloud && window.MiniKaryaCloud.scheduleSync) window.MiniKaryaCloud.scheduleSync('prefs');
     } catch (err) { /* storage blocked */ }
   }
   function scheduleViewSave() {
@@ -2899,7 +2940,7 @@
     const report = (msg) => {
       try {
         const el = document.getElementById('toast');
-        if (el && window.console) console.error('[minisketch]', msg);
+        if (el && window.console) console.error('[minikarya]', msg);
         toast('Something went wrong: ' + String(msg).slice(0, 160) +
           ' — your work is still autosaved', { type: 'error', sticky: true });
       } catch (err) { /* never break the app from its own handler */ }
@@ -2938,7 +2979,27 @@
         // the frozen master: local-frame millimetres, packed like points
         out.polylines = e.polylines.map(pl => pl.map(pt => [round2(pt[0]), round2(pt[1])]));
       } else if (e.type === 'art' && Array.isArray(e.contours)) {
-        out.contours = e.contours.map(loop => loop.map(pt => [round6(pt[0]), round6(pt[1])]));
+        const canRegen = Array.isArray(e.curveSrc) && e.curveSrc.length === e.contours.length &&
+          e.curveSrc.some(s => s && s.curved);
+        if (canRegen) {
+          // Omit flattened contours cache when curveSrc holds exact curved nodes;
+          // loadDocument() regenerates contours on load, shrinking file size 2-4x.
+          delete out.contours;
+          delete out.closed;
+          delete out.contourColors;
+          delete out.contourFills;
+          const r6p = (v) => v ? [round6(v[0]), round6(v[1])] : null;
+          out.curveSrc = e.curveSrc.map(sub => ({
+            ...sub,
+            n: (sub.n || []).map(nd => ({
+              p: r6p(nd.p),
+              o: r6p(nd.o),
+              i: r6p(nd.i)
+            }))
+          }));
+        } else {
+          out.contours = e.contours.map(loop => loop.map(pt => [round6(pt[0]), round6(pt[1])]));
+        }
         if (Array.isArray(e.notes) && e.notes.length) {
           out.notes = e.notes.map(n => ({ t: String(n.t || ''), u: round6(n.u), v: round6(n.v) }));
         }
@@ -3691,6 +3752,27 @@
     return norm2pi(a - ad.a0) <= ad.sweep + tol;
   }
 
+  // Flip every selected arc to the other side of its chord (convex <-> concave)
+  // by swapping its start/end points. arcData() always sweeps CCW from s to e,
+  // so exchanging the two endpoints is exactly what reverses the bulge — the
+  // same mechanism fillet already uses. Works for fresh and loaded arcs alike.
+  function flipSelectedArcs() {
+    const arcs = selectedEntities().filter(e => e.type === 'arc');
+    if (!arcs.length) return;
+    pushHistory();
+    const dirty = [];
+    for (const e of arcs) {
+      const tmp = e.s;
+      e.s = e.e;
+      e.e = tmp;
+      dirty.push(+e.id);
+    }
+    bumpGeometry();
+    invalidateLoops();
+    requestSolve();
+    commit({ dirtyEntities: dirty });
+  }
+
   function paramOnEntity(e, pt) {
     if (e.type === 'line') {
       const { a, b } = lineEnds(e);
@@ -4294,7 +4376,7 @@
   //           drag loop (default: free editing, one solve per gesture)
   // 'manual'  never solve on its own; F9 / the status chip does it
   const SOLVE_MODES = ['release', 'manual', 'live'];
-  const SOLVE_MODE_KEY = 'minisketch.solvemode';
+  const SOLVE_MODE_KEY = 'minikarya.solvemode';
   const SOLVE_MODE_LABEL = {
     release: 'solve on release',
     manual: 'solve manual (F9)',
@@ -4313,7 +4395,7 @@
   function saveSolveMode() {
     try {
       localStorage.setItem(SOLVE_MODE_KEY, ui.solveMode);
-      if (window.MiniSketchCloud && window.MiniSketchCloud.scheduleSync) window.MiniSketchCloud.scheduleSync('prefs');
+      if (window.MiniKaryaCloud && window.MiniKaryaCloud.scheduleSync) window.MiniKaryaCloud.scheduleSync('prefs');
     } catch (err) { /* private mode: the mode just is not remembered */ }
   }
 
@@ -4636,7 +4718,7 @@
   // Re-register every loaded generator with the tool's rewatch. Must run after
   // `state` points at the loaded document (see the note in loadDocument).
   function genWatchRestore() {
-    const tools = window.MiniSketchTools;
+    const tools = window.MiniKaryaTools;
     if (!tools) return;
     for (const key in state.entities) {
       const e = state.entities[key];
@@ -4650,7 +4732,7 @@
     genWatchBaseSync();
   }
   function genWatchDispatch(changedPts) {
-    const tools = window.MiniSketchTools;
+    const tools = window.MiniKaryaTools;
     if (!tools || genWatchDepth >= 3 || !changedPts.length) return;
     const ents = new Set();
     for (const pid of changedPts) {
@@ -6592,8 +6674,8 @@
   // flavours at once —
   //   • text/plain — the SVG document (same markup File > Export writes), so
   //     Inkscape / Illustrator / any vector editor takes it with a plain Ctrl+V;
-  //   • text/html   — the MiniSketch JSON payload (CLIP_MARK), so another
-  //     MiniSketch tab pastes it back with full fidelity — constraints included;
+  //   • text/html   — the MiniKarya JSON payload (CLIP_MARK), so another
+  //     MiniKarya tab pastes it back with full fidelity — constraints included;
   //   • image/png   — a screenshot of the visible frame CROPPED to the
   //     selection's bounding box plus a 20px margin, at the canvas backing
   //     resolution. The picture is meant for a customer: they get exactly the
@@ -6648,7 +6730,7 @@
       // it must be armed SYNCHRONOUSLY, inside the keydown handler, or the
       // event passes us by and the OS clipboard is never touched — this is
       // what happens when the async Clipboard API is blocked by a permissions
-      // policy (e.g. MiniSketch embedded in KaryaCNC): the async write fails
+      // policy (e.g. MiniKarya embedded in KaryaCNC): the async write fails
       // asynchronously, after the copy event is gone.
       clipCopyRequested = true;
       setTimeout(() => { clipCopyRequested = false; }, 800);
@@ -7053,7 +7135,7 @@
 
   // Ctrl+V of ordinary plain text (from any app/tab): create a new editable
   // text object at the cursor instead of silently dropping the paste. Vector
-  // SVG and MiniSketch payloads take their own routes above.
+  // SVG and MiniKarya payloads take their own routes above.
   async function pastePlainText(text) {
     const value = String(text == null ? '' : text).replace(/\r\n/g, '\n').trim().slice(0, 2000);
     if (!value) return false;
@@ -9990,7 +10072,9 @@
       // A generated object (finger joint, ...) may not swallow hits by its
       // bounding box: its box IS the master line's, so the line underneath
       // would become unclickable. Only the drawn path itself may catch a hit.
-      if (!(e.gen && e.gen.kind) && artInside(gg, e, loc)) return 3;
+      // Interior box hits on art/text return 7.5 so real lines/curves on top
+      // always win over a background frame's empty interior.
+      const insideArt = !(e.gen && e.gen.kind) && artInside(gg, e, loc);
       let best = Infinity;
       let seen = 0;
       const stride = Math.max(1, Math.floor(artPointCount(e) / 600));
@@ -10008,6 +10092,7 @@
           prev = cur;
         }
       }
+      if (insideArt) best = Math.min(best, 7.5);
       if (isFinite(best)) return best;
       // no contours left: fall back to the frame
       return 8;
@@ -10016,7 +10101,6 @@
       const gg = textGeom(e);
       if (!gg) return Infinity;
       const world = s2w(sx, sy);
-      if (textInBox(world, gg)) return 3;   // inside the frame: easy to grab
       const c = [
         gg.p0, gg.pw,
         { x: gg.p0.x + gg.A.x + gg.B.x, y: gg.p0.y + gg.A.y + gg.B.y },
@@ -10026,6 +10110,7 @@
       for (let i = 0; i < 4; i++) {
         best = Math.min(best, screenDistToSegment(sx, sy, c[i], c[(i + 1) % 4]));
       }
+      if (textInBox(world, gg)) best = Math.min(best, 7.5);
       return best;
     }
     if (e.type === 'spline') {
@@ -10510,7 +10595,7 @@
   function openMateModal(pickA, pickB) {
     const modal = document.getElementById('mate-modal');
     if (!modal) {
-      if (window.MiniSketchModals) window.MiniSketchModals.ensure('mate-modal').then(() => openMateModal(pickA, pickB));
+      if (window.MiniKaryaModals) window.MiniKaryaModals.ensure('mate-modal').then(() => openMateModal(pickA, pickB));
       return;
     }
     const typeSel = document.getElementById('mate-type');
@@ -12255,7 +12340,7 @@
   // user dimensions; the glyphs are laid out in the box they span, so the text
   // can be stretched non-uniformly once both lines carry a dimension.
   //
-  // Fonts come from the MiniSketchFonts registry (fonts/fonts.js): bundled
+  // Fonts come from the MiniKaryaFonts registry (fonts/fonts.js): bundled
   // families lazy-load their generated file on first use, imported families
   // come out of IndexedDB. Hershey single-line fonts carry no outlines at all
   // — they lay out as open strokes (see textStrokesWorld).
@@ -12273,7 +12358,7 @@
   }
 
   function fontEpoch() {
-    return window.MiniSketchFonts ? window.MiniSketchFonts.epoch : 0;
+    return window.MiniKaryaFonts ? window.MiniKaryaFonts.epoch : 0;
   }
 
   function textStyleString(e, sizePx) {
@@ -12284,7 +12369,7 @@
     // disagrees with what was on screen. Resolving to the closest REGISTERED
     // member keeps every path on real letterforms; the Weight/Style controls
     // still record the user's choice on the entity.
-    const reg = window.MiniSketchFonts;
+    const reg = window.MiniKaryaFonts;
     let weight = e.weight || 400;
     let style = e.italic ? 'italic' : 'normal';
     if (reg && reg.resolveFace) {
@@ -12311,7 +12396,7 @@
 
   function textMetricsOf(e) {
     if (isSingleLineFont(e)) return textMetricsSingle(e);
-    const reg = window.MiniSketchFonts;
+    const reg = window.MiniKaryaFonts;
     // Family-level gate, not per-member: a system face whose bytes registered
     // under a non-400 weight would fail a bare registered(family) check (that
     // keys to 400|normal) and draw an empty frame though the face is loaded.
@@ -12354,7 +12439,7 @@
     for (const line of lines) {
       let w = 1;
       if (hersheyLayoutReady()) {
-        w = window.MiniSketchHershey.layout(line, TEXT_REF, lineHeight, e.align, textTrackingPx(e, TEXT_REF)).width;
+        w = window.MiniKaryaHershey.layout(line, TEXT_REF, lineHeight, e.align, textTrackingPx(e, TEXT_REF)).width;
       } else {
         ensureHersheyLoaded();
       }
@@ -12422,8 +12507,8 @@
     // `registered` is keyed per MEMBER: a family with Regular + Bold reports
     // false for a Bold text even when the family's Regular file is in, and the
     // saved ratio would then never be re-measured.
-    const fontPending = keepRatio && e.type === 'text' && window.MiniSketchFonts &&
-      !window.MiniSketchFonts.registered(e.font || 'sans-serif', e.weight || 400,
+    const fontPending = keepRatio && e.type === 'text' && window.MiniKaryaFonts &&
+      !window.MiniKaryaFonts.registered(e.font || 'sans-serif', e.weight || 400,
         e.italic ? 'italic' : 'normal');
     const ratio = fontPending ? null : framedNativeRatio(e);
     for (const cid in state.constraints) {
@@ -12989,16 +13074,16 @@
   let _hersheyEnsurePending = false;
   // True once the hershey bundle (glyph data + layout) is fully usable.
   function hersheyLayoutReady() {
-    const H = window.MiniSketchHershey;
+    const H = window.MiniKaryaHershey;
     return !!(H && typeof H.layout === 'function');
   }
   // Ask for the hershey bundle once (data + layout). When it arrives, a render
   // is triggered so single-line text that was drawn empty while it loaded paints
   // its strokes. Safe to call from any render/measure path.
   function ensureHersheyLoaded() {
-    if (_hersheyEnsurePending || !window.MiniSketchLoader || hersheyLayoutReady()) return;
+    if (_hersheyEnsurePending || !window.MiniKaryaLoader || hersheyLayoutReady()) return;
     _hersheyEnsurePending = true;
-    window.MiniSketchLoader.bundle('hershey')
+    window.MiniKaryaLoader.bundle('hershey')
       .then(() => { _hersheyEnsurePending = false; invalidateLoops(); render(); })
       .catch(() => { _hersheyEnsurePending = false; });
   }
@@ -13008,10 +13093,10 @@
   // yet, asks the Local Font Access list ONCE per session when the permission is
   // already granted (never prompts the user).
   async function ensureTextFaceLoaded(family, w, s) {
-    const reg = window.MiniSketchFonts;
+    const reg = window.MiniKaryaFonts;
     if (HERSHEY_FAMILIES.includes(String(family))) {
-      if (window.MiniSketchLoader && !window.MiniSketchHershey) {
-        try { await window.MiniSketchLoader.bundle('hershey'); } catch (err) {}
+      if (window.MiniKaryaLoader && !window.MiniKaryaHershey) {
+        try { await window.MiniKaryaLoader.bundle('hershey'); } catch (err) {}
       }
       return hersheyLayoutReady();
     }
@@ -13049,7 +13134,7 @@
       ensureHersheyLoaded();
       return [];
     }
-    const H = window.MiniSketchHershey;
+    const H = window.MiniKaryaHershey;
     // layout y is already down-positive with the baseline at 0 (a cap is
     // negative); the local box wants y measured from its top, so the baseline
     // simply moves down by the ascent.
@@ -13110,7 +13195,7 @@
   // font gives us no exact outline (not a bundled face, CFF/OTF, single-line).
   function textExactLoopsWorld(e) {
     if (isSingleLineFont(e)) return null;
-    const reg = window.MiniSketchFonts;
+    const reg = window.MiniKaryaFonts;
     if (!reg || !reg.outlines) return null;
     const style = e.italic ? 'italic' : 'normal';
     const font = reg.outlines(e.font, e.weight, style);
@@ -13541,7 +13626,7 @@
   // turns the raster into an SVG path, which is then parsed like any other SVG.
   // Everything stays local: no network.
   function traceBlobToSvg(blob, opts) {
-    const T = window.MiniSketchTrace;
+    const T = window.MiniKaryaTrace;
     if (!T) return Promise.resolve(null);
     // Prefer the worker offload for the full-resolution trace (keeps the heavy
     // ImageTracerJS run off the main thread). traceBlobInWorker falls back to
@@ -15864,9 +15949,9 @@
   // needs. Anything a tool does not need here stays private to this file.
   // Font family names available for text (deduped from the font catalogue).
   // Exposed to extensions so a generated tool can populate a font dropdown
-  // with real names (window.MiniSketchFonts.index() holds the catalogue).
+  // with real names (window.MiniKaryaFonts.index() holds the catalogue).
   function listFonts() {
-    const F = window.MiniSketchFonts;
+    const F = window.MiniKaryaFonts;
     if (!F || typeof F.index !== 'function') return [];
     try {
       return [...new Set((F.index() || []).map(e => e.family).filter(Boolean))];
@@ -15878,7 +15963,7 @@
       const dataUrl = (typeof src === 'string' && /^data:/.test(src)) ? src : null;
       if (!dataUrl) return { ok: false, error: 'expected a dataURL' };
       const db = await new Promise((res, rej) => {
-        const rq = indexedDB.open('minisketch-toolimages', 1);
+        const rq = indexedDB.open('minikarya-toolimages', 1);
         rq.onupgradeneeded = () => {
           const d = rq.result;
           if (!d.objectStoreNames.contains('img')) d.createObjectStore('img', { keyPath: 'key' });
@@ -15902,7 +15987,7 @@
     try {
       if (!key) return { ok: false, error: 'key required' };
       const db = await new Promise((res, rej) => {
-        const rq = indexedDB.open('minisketch-toolimages', 1);
+        const rq = indexedDB.open('minikarya-toolimages', 1);
         rq.onupgradeneeded = () => {
           const d = rq.result;
           if (!d.objectStoreNames.contains('img')) d.createObjectStore('img', { keyPath: 'key' });
@@ -16010,11 +16095,11 @@
         } catch (e) { res(null); }
       });
       if (!blob) return { ok: false, error: 'canvas.toBlob unsupported' };
-      if (window.MiniSketchLoader && !window.MiniSketchTrace) {
-        await window.MiniSketchLoader.bundle('trace');
+      if (window.MiniKaryaLoader && !window.MiniKaryaTrace) {
+        await window.MiniKaryaLoader.bundle('trace');
       }
       await ensureMod('app-svg-import', 'svg-import').catch(() => {});
-      const Tr = window.MiniSketchTrace;
+      const Tr = window.MiniKaryaTrace;
       if (!Tr || typeof Tr.traceBlobInWorker !== 'function') {
         return { ok: false, error: 'trace engine unavailable' };
       }
@@ -16108,11 +16193,11 @@
         } catch (e) { res(null); }
       });
       if (!blob) return { ok: false, error: 'canvas.toBlob unsupported' };
-      if (window.MiniSketchLoader && !window.MiniSketchTrace) {
-        await window.MiniSketchLoader.bundle('trace');
+      if (window.MiniKaryaLoader && !window.MiniKaryaTrace) {
+        await window.MiniKaryaLoader.bundle('trace');
       }
       await ensureMod('app-svg-import', 'svg-import').catch(() => {});
-      const Tr = window.MiniSketchTrace;
+      const Tr = window.MiniKaryaTrace;
       if (!Tr || typeof Tr.traceBlobInWorker !== 'function') {
         return { ok: false, error: 'trace engine unavailable' };
       }
@@ -16328,6 +16413,125 @@
     }
     return pts;
   }
+  function capsulePts(cx, cy, r, len, segs) {
+    const n = Math.max(4, Math.round(segs) || 12);
+    const half = Math.max(0, len / 2 - r);
+    const pts = [];
+    for (let i = 0; i <= n; i++) {
+      const a = -Math.PI / 2 + (i / n) * Math.PI;
+      pts.push({ x: cx + half + Math.cos(a) * r, y: cy + Math.sin(a) * r });
+    }
+    for (let i = 0; i <= n; i++) {
+      const a = Math.PI / 2 + (i / n) * Math.PI;
+      pts.push({ x: cx - half + Math.cos(a) * r, y: cy + Math.sin(a) * r });
+    }
+    return pts;
+  }
+  function ellipseInsideRings(cx, cy, rx, ry, rings, segs) {
+    if (!pointInRings({ x: cx, y: cy }, rings)) return false;
+    const n = Math.max(4, Math.round(segs) || 8);
+    for (let k = 0; k < n; k++) {
+      const a = (k / n) * Math.PI * 2;
+      if (!pointInRings({ x: cx + Math.cos(a) * rx, y: cy + Math.sin(a) * ry }, rings)) return false;
+    }
+    return true;
+  }
+  function toolAddPanelEntities(rings, color) {
+    const c = color || '#000000';
+    const out = [];
+    for (const r of rings || []) {
+      const id = addPanelEntity(r, c);
+      if (id) out.push(id);
+    }
+    return out;
+  }
+  function toolEmitBaked(contours, opts) {
+    const o = opts || {};
+    const dx = +o.dx || 0, dy = +o.dy || 0;
+    const defColor = o.defaultColor || '#000000';
+    const keepClosed = o.keepClosed !== false;
+    const out = [];
+    for (const ct of contours || []) {
+      if (!ct || !Array.isArray(ct.pts) || ct.pts.length < 2) continue;
+      const pts = (dx || dy) ? ct.pts.map(p => ({ x: p.x + dx, y: p.y + dy })) : ct.pts;
+      const color = ct.color || defColor;
+      const id = (ct.closed || (keepClosed && pts.length >= 3 && o.forceClosed))
+        ? addPanelEntity(pts, color)
+        : addPolylineEntity(pts, color);
+      if (id) out.push(id);
+    }
+    return out;
+  }
+  function toolCurveSampler(entsOrContour, opts) {
+    const o = opts || {};
+    let ct = null;
+    if (Array.isArray(entsOrContour)) {
+      const baked = bakeContours(entsOrContour, { joinTol: o.joinTol != null ? o.joinTol : 0.1 });
+      for (const c of (baked && baked.contours) || []) {
+        if (!c || !Array.isArray(c.pts) || c.pts.length < 2) continue;
+        if (!ct || c.pts.length > ct.pts.length) ct = c;
+      }
+    } else if (entsOrContour && Array.isArray(entsOrContour.pts) && entsOrContour.pts.length >= 2) {
+      ct = entsOrContour;
+    }
+    if (!ct) return null;
+    const pts = ct.pts;
+    const segs = [];
+    let total = 0;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i], b = pts[i + 1];
+      const L = Math.hypot(b.x - a.x, b.y - a.y);
+      if (L > 1e-9) { segs.push({ a, b, L, acc: total }); total += L; }
+    }
+    if (!(total > 1e-6) || !segs.length) return null;
+    const first = pts[0], last = pts[pts.length - 1];
+    const closed = !!ct.closed || Math.hypot(last.x - first.x, last.y - first.y) < Math.max(0.5, total * 0.005);
+    const atDist = (d) => {
+      const target = closed ? (((d % total) + total) % total) : clamp(d, 0, total);
+      for (let i = 0; i < segs.length; i++) {
+        const s = segs[i];
+        if (s.acc + s.L >= target || i === segs.length - 1) {
+          const f = s.L > 1e-9 ? clamp((target - s.acc) / s.L, 0, 1) : 0;
+          return {
+            x: s.a.x + (s.b.x - s.a.x) * f,
+            y: s.a.y + (s.b.y - s.a.y) * f,
+            ang: Math.atan2(s.b.y - s.a.y, s.b.x - s.a.x) * 180 / Math.PI
+          };
+        }
+      }
+      return { x: last.x, y: last.y, ang: 0 };
+    };
+    return {
+      pts,
+      closed,
+      total,
+      atDist,
+      at: (t) => atDist((closed ? (((t % 1) + 1) % 1) : clamp(t, 0, 1)) * total)
+    };
+  }
+  function toolReeditTarget(kind) {
+    const prev = selectedEntities().find(e => e.type === 'art' && e.gen && e.gen.kind === kind) || null;
+    let center = s2w(W / 2, H / 2);
+    if (prev) {
+      const pw = P(prev.pw), ph = P(prev.ph);
+      if (pw && ph) center = { x: (pw.x + ph.x) / 2, y: (pw.y + ph.y) / 2 };
+    }
+    return { prev, center };
+  }
+  function toolFinishGroup(madeIds, opts) {
+    const o = opts || {};
+    const ids = (madeIds || []).filter(Boolean);
+    if (!ids.length) return null;
+    ui.selection = ids.map(id => ({ kind: 'entity', id }));
+    cmdGroupSelection({ noHistory: true });
+    const wrap = ui.selection.length === 1 ? state.entities[ui.selection[0].id] : null;
+    if (wrap && wrap.type === 'art') {
+      if (o.kind) wrap.gen = { kind: o.kind, params: o.params || {} };
+      if (o.name) wrap.name = o.name;
+      if (o.commit !== false) commit();
+    }
+    return wrap;
+  }
 
   // Container-pipeline helpers (the block every perforated panel extension repeats):
   // derive work rings from the current selection, then clip child holes to them
@@ -16447,8 +16651,11 @@
       rectPts, ensureCCW, ensureCW, polyCentroid,
       distToSegmentSq, pointInRing: pointInPoly, pointInRings, minDistToRings, ringsBBox,
       mulberry32, makeCollisionGrid, createFlowField,
-      cubicPt, circlePts, hexPts,
+      cubicPt, circlePts, hexPts, capsulePts, ellipseInsideRings,
       selectedContainerRings, clipRingsToContainer,
+      curveSampler: toolCurveSampler,
+      reeditTarget: toolReeditTarget,
+      finishGroup: toolFinishGroup,
       offsetClosedChains, clipperLib, polyBoolOp, boolLoopsExact, signedAreaPts, pointInPoly,
       offsetScale: OFFSET_SCALE,
       offsetPrecision: OFFSET_PRECISION,
@@ -16470,7 +16677,8 @@
       addNote: toolAddNote, addText: toolAddText, setText: toolSetText,
       textOpts: toolTextOpts,
       requestSolve, solveNow, getLoops, loopEntities, loopDepthOf,
-      addPanelEntity, addPolylineEntity, cmdGroupSelection,
+      addPanelEntity, addPanelEntities: toolAddPanelEntities, emitBaked: toolEmitBaked,
+      addPolylineEntity, cmdGroupSelection,
       watchGen: genWatchAdd,
       exportSVG,
       storeToolImage: toolStoreToolImage,
@@ -16487,14 +16695,14 @@
   }
 
   function mountTools() {
-    if (!window.MiniSketchTools) return;
-    window.MiniSketchTools.mount(toolApi(), document.getElementById('tools-row'));
+    if (!window.MiniKaryaTools) return;
+    window.MiniKaryaTools.mount(toolApi(), document.getElementById('tools-row'));
   }
 
   // double clicking a generated group reopens its generator
   function openGeneratorDialog(gen) {
-    if (!gen || !window.MiniSketchTools) return;
-    window.MiniSketchTools.reopen(gen);
+    if (!gen || !window.MiniKaryaTools) return;
+    window.MiniKaryaTools.reopen(gen);
   }
 
   function cmdCreateArray() {
@@ -16534,7 +16742,7 @@
   function openArrayDialog(existingId, masterIds, guideId) {
     const modal = document.getElementById('array-modal');
     if (!modal) {
-      if (window.MiniSketchModals) window.MiniSketchModals.ensure('array-modal').then(() => openArrayDialog(existingId, masterIds, guideId));
+      if (window.MiniKaryaModals) window.MiniKaryaModals.ensure('array-modal').then(() => openArrayDialog(existingId, masterIds, guideId));
       return;
     }
     ui.arrayDraft = { id: existingId || null, masters: masterIds || [], guideId: guideId || null };
@@ -16977,8 +17185,8 @@
 
   function startOffset() {
     if (xfBlock()) return;
-    if (!clipperLib() && window.MiniSketchLoader) {
-      window.MiniSketchLoader.bundle('clipper').then(() => startOffset()).catch(() => toast('Failed to load offset engine'));
+    if (!clipperLib() && window.MiniKaryaLoader) {
+      window.MiniKaryaLoader.bundle('clipper').then(() => startOffset()).catch(() => toast('Failed to load offset engine'));
       return;
     }
     if (ui.offsetJob) {
@@ -17124,7 +17332,7 @@
     // lines. Collapse those co-located duplicates here so the import and the
     // preview agree. Guarded: tracing is optional, the rest must still work
     // without the tracer loaded.
-    const T = window.MiniSketchTrace;
+    const T = window.MiniKaryaTrace;
     const dedup = T && typeof T.dedupeContours === 'function' ? T : null;
     const seen = [];
     for (const raw of paths || []) {
@@ -17278,9 +17486,9 @@
   // is printed to the developer console as `[paste]` lines, so a paste that
   // silently does nothing can be traced end-to-end. Trace is ON by default so
   // a paste gone wrong is immediately diagnosable; set
-  // window.MINISKETCH_PASTE_DEBUG = false in the console to silence it.
+  // window.MINIKARYA_PASTE_DEBUG = false in the console to silence it.
   function pasteTrace() {
-    if (window.MINISKETCH_PASTE_DEBUG === false) return;
+    if (window.MINIKARYA_PASTE_DEBUG === false) return;
     console.log.apply(console, ['[paste]'].concat(Array.prototype.slice.call(arguments)));
   }
 
@@ -17408,7 +17616,7 @@
 
   // Diagnostic + auto-load for every text entity: logs the object list to the
   // console and makes sure each referenced face is loaded (bundled / system via
-  // MiniSketchFonts, single-line Hershey via the hershey bundle). Called after
+  // MiniKaryaFonts, single-line Hershey via the hershey bundle). Called after
   // paste / import / reload so an unloaded font never silently leaves empty
   // glyphs behind.
   function logAndEnsureTextFonts(reason, opts) {
@@ -17418,7 +17626,7 @@
     // and kick off loads.
     const allowFallback = !(opts && opts.noFallback);
     (async () => {
-      const reg = window.MiniSketchFonts;
+      const reg = window.MiniKaryaFonts;
       const report = [];
       let anyLoading = false;
       let fallbacks = 0;
@@ -17456,14 +17664,14 @@
         }
         report.push({ id: e.id, text: String(e.text == null ? '' : e.text).slice(0, 32), font: e.font, weight: e.weight || 400, style: e.italic ? 'italic' : 'normal', single, loaded, fallback });
       }
-      console.info('[minisketch] text fonts after ' + reason + ':', JSON.stringify(report));
+      console.info('[minikarya] text fonts after ' + reason + ':', JSON.stringify(report));
       if (anyLoading || fallbacks) {
         requestSolve();
         invalidateLoops();
         render();
       }
-      if (anyLoading) console.info('[minisketch] some fonts were still loading — re-render scheduled when ready');
-      if (fallbacks) console.info('[minisketch] ' + fallbacks + ' text object(s) pinned to fallback font (face unavailable)');
+      if (anyLoading) console.info('[minikarya] some fonts were still loading — re-render scheduled when ready');
+      if (fallbacks) console.info('[minikarya] ' + fallbacks + ' text object(s) pinned to fallback font (face unavailable)');
     })();
   }
 
@@ -17762,7 +17970,30 @@
     const m = await ensureMod('app-boolean', 'boolean');
     return m.runContainerBoolean(mode, ents, keep, keepTool);
   }
+  async function ensureTextOutlinesFor(ents) {
+    const reg = window.MiniKaryaFonts;
+    if (!reg || !reg.known || !reg.load) return;
+    const loads = [];
+    const seen = new Set();
+    for (const e of ents) {
+      if (!e || e.type !== 'text') continue;
+      const style = e.italic ? 'italic' : 'normal';
+      const weight = e.weight || 400;
+      const key = e.font + '|' + weight + '|' + style;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (reg.known(e.font) && !reg.registered(e.font, weight, style)) {
+        loads.push(reg.load(e.font, weight, style).catch(() => {}));
+      }
+    }
+    if (loads.length) await Promise.all(loads);
+  }
   async function cmdBoolean(mode) {
+    const picked = ui.selection
+      .filter(s => s && s.kind === 'entity')
+      .map(s => state.entities[s.id])
+      .filter(Boolean);
+    await ensureTextOutlinesFor(picked);
     const m = await ensureMod('app-boolean', 'boolean');
     return m.cmdBoolean(mode);
   }
@@ -17792,7 +18023,7 @@
     if (!ev.clipboardData) return;
     try {
       // text/plain is what Inkscape/Illustrator parse on paste, so the SVG
-      // markup gets that slot; the MiniSketch JSON payload moves to text/html
+      // markup gets that slot; the MiniKarya JSON payload moves to text/html
       // (every browser round-trips text/html on paste, so cross-tab copies
       // keep full fidelity). The dedicated "image/svg+xml" target is written
       // as well so Inkscape's paste finds the vectors before the raster.
@@ -17942,19 +18173,19 @@
     let clipText = clipFrom(text) || clipFrom(html);
 
     // A paste already happened for this keystroke and the event arrived late
-    // without a MiniSketch payload: skip, so nothing is pasted twice.
+    // without a MiniKarya payload: skip, so nothing is pasted twice.
     if (clipText === null && Date.now() - fallbackPasteAt < 400) {
       pasteTrace('ignored: a paste for this keystroke already ran');
       return;
     }
 
-    // 1. objects copied in another MiniSketch window. The JSON payload travels
+    // 1. objects copied in another MiniKarya window. The JSON payload travels
     // in text/html (the SVG holds the text/plain slot for vector editors),
     // but older tabs and older builds still put it in text/plain — accept
     // either slot, plain text first.
     const pasteSketchPayload = () => {
       ev.preventDefault();
-      // The OS clipboard may hold a STALE MiniSketch payload: this tab's copy
+      // The OS clipboard may hold a STALE MiniKarya payload: this tab's copy
       // write is async and can be blocked, so right after Ctrl+C the OS
       // clipboard can still contain an older copy. If we copied something here
       // very recently (and the OS payload is not strictly newer — e.g. from
@@ -18005,7 +18236,7 @@
     routeSvgAndRaster(ev, dt, text, html, items);
   }
 
-  // The SVG / raster / fallback routes of a paste that carried no MiniSketch
+  // The SVG / raster / fallback routes of a paste that carried no MiniKarya
   // payload. Separated so the text/html item probe above can re-enter them
   // after its async read.
   function routeSvgAndRaster(ev, dt, text, html, items) {
@@ -18076,7 +18307,7 @@
       }
     }
 
-    // 5. ordinary plain text (not an SVG document, not a MiniSketch payload):
+    // 5. ordinary plain text (not an SVG document, not a MiniKarya payload):
     // restore Ctrl+V of normal text from another tab/app as an editable text
     // object at the cursor, instead of silently dropping it.
     if (text && String(text).trim()) {
@@ -18107,7 +18338,7 @@
     ev.preventDefault();
     // a dropped .ttf/.otf imports into the font registry (IndexedDB) instead
     // of landing on the canvas
-    const reg = window.MiniSketchFonts;
+    const reg = window.MiniKaryaFonts;
     for (const file of Array.from(dt.files)) {
       if (/\.(ttf|otf|woff2?)$/i.test(file.name) || /font\b|font\/(ttf|otf|woff)/.test(file.type)) {
         if (!reg) { toast('Font system unavailable'); continue; }
@@ -18162,14 +18393,14 @@
     return m.artFromBlob(blob, opts);
   }
 
-  // Fill the Font dropdown from the MiniSketchFonts registry: one optgroup per
+  // Fill the Font dropdown from the MiniKaryaFonts registry: one optgroup per
   // category (Sans / Serif / … / Imported), plus the Hershey single-line
   // group. Re-filled whenever the dialog opens so imports show up live.
   function fillTextFonts(selValue) {
     const sel = document.getElementById('text-font');
     if (!sel) return;
     sel.innerHTML = '';
-    const reg = window.MiniSketchFonts;
+    const reg = window.MiniKaryaFonts;
     const addOpt = (group, value, label) => {
       const o = document.createElement('option');
       o.value = value;
@@ -18264,7 +18495,7 @@
   // favourites float to a group at the top of the list (and survive a reload via
   // localStorage). Stored as family NAMES, keyed the same way the picker lists
   // them, so bundled / imported / system families all work.
-  const FONT_FAV_KEY = 'minisketch.fontFavorites.v1';
+  const FONT_FAV_KEY = 'minikarya.fontFavorites.v1';
   let fontFavorites = new Set();
   try {
     const raw = JSON.parse(localStorage.getItem(FONT_FAV_KEY) || '[]');
@@ -18274,7 +18505,7 @@
   function fontFavSave() {
     try {
       localStorage.setItem(FONT_FAV_KEY, JSON.stringify([...fontFavorites]));
-      if (window.MiniSketchCloud && window.MiniSketchCloud.scheduleSync) window.MiniSketchCloud.scheduleSync('prefs');
+      if (window.MiniKaryaCloud && window.MiniKaryaCloud.scheduleSync) window.MiniKaryaCloud.scheduleSync('prefs');
     }
     catch (err) { /* private mode: favourites just do not persist */ }
   }
@@ -18527,7 +18758,7 @@
   // missing — and the outline path then reported "no outline data" for a font
   // the registry insisted was loaded.
   async function ensureFontLoaded(family, btn, weight, style) {
-    const reg = window.MiniSketchFonts;
+    const reg = window.MiniKaryaFonts;
     const w = weight || 400;
     const st = style || 'normal';
     if (!reg) return true;
@@ -18560,12 +18791,12 @@
   }
 
   function uiT(key, fallback) {
-    return (window.MiniSketchI18n && window.MiniSketchI18n.t)
-      ? window.MiniSketchI18n.t(key, fallback)
+    return (window.MiniKaryaI18n && window.MiniKaryaI18n.t)
+      ? window.MiniKaryaI18n.t(key, fallback)
       : fallback;
   }
 
-  const HELP_LANG_KEY = 'minisketch.help.lang';
+  const HELP_LANG_KEY = 'minikarya.help.lang';
 
   // Two languages, same content: the switch only shows one pane at a time and the
   // choice is remembered.
@@ -18589,7 +18820,7 @@
     const btns = document.querySelectorAll('[data-help-lang]');
     for (const b of btns) b.classList.toggle('is-on', b.getAttribute('data-help-lang') === want);
     try { localStorage.setItem(HELP_LANG_KEY, want); } catch (err) { /* private mode */ }
-    if (window.MiniSketchCloud && window.MiniSketchCloud.scheduleSync) window.MiniSketchCloud.scheduleSync('prefs');
+    if (window.MiniKaryaCloud && window.MiniKaryaCloud.scheduleSync) window.MiniKaryaCloud.scheduleSync('prefs');
     const body = document.getElementById('help-body');
     if (body) body.scrollTop = 0;
   }
@@ -18614,7 +18845,7 @@
   }
 
   // Remembered "fit real curves on -> Curve" choice for new text objects
-  const TEXT_FIT_KEY = 'minisketch.textFitCurve.v1';
+  const TEXT_FIT_KEY = 'minikarya.textFitCurve.v1';
   function loadTextFit() {
     try { return localStorage.getItem(TEXT_FIT_KEY) !== '0'; } catch (err) { return true; }
   }
@@ -18623,7 +18854,7 @@
   }
 
   // Remembered text height (mm): the vertical guide is born dimensioned to it
-  const TEXT_HEIGHT_KEY = 'minisketch.textHeight.v1';
+  const TEXT_HEIGHT_KEY = 'minikarya.textHeight.v1';
   function loadTextHeight() {
     try {
       const v = parseFloat(localStorage.getItem(TEXT_HEIGHT_KEY));
@@ -18637,7 +18868,7 @@
   // Remembered text style (font + weight/italic/tracking): a NEW text opens
   // with the last-used styling instead of the hardcoded default, so the font
   // you picked stays picked across sessions.
-  const TEXT_STYLE_KEY = 'minisketch.textStyle.v1';
+  const TEXT_STYLE_KEY = 'minikarya.textStyle.v1';
   function textStyleLeading(v) {
     return isFinite(+v) ? clamp(+v, 50, 400) : 125;
   }
@@ -18753,9 +18984,9 @@
     if (!text) return;
     const wantW = +wt || 400;
     const wantS = it === '1' ? 'italic' : 'normal';
-    if (!single && window.MiniSketchFonts &&
-      window.MiniSketchFonts.hasMember(family, wantW, wantS) &&
-      !window.MiniSketchFonts.registered(family, wantW, wantS)) {
+    if (!single && window.MiniKaryaFonts &&
+      window.MiniKaryaFonts.hasMember(family, wantW, wantS) &&
+      !window.MiniKaryaFonts.registered(family, wantW, wantS)) {
       // An imported / bundled face may still be arriving: paint the fallback
       // now, then repaint once it lands. Gate on `hasMember` — a member the
       // family actually ships — AND not-yet-registered. Scheduling on the bare
@@ -18765,7 +18996,7 @@
       // re-scheduled itself in an endless promise loop. `hasMember` is false
       // for such a request, so there is nothing to wait for — the browser
       // renders the closest face the family does have.
-      window.MiniSketchFonts.load(family, wantW, wantS).then((ok) => {
+      window.MiniKaryaFonts.load(family, wantW, wantS).then((ok) => {
         if (!ok) return;
         const f2 = document.getElementById('text-font');
         if (f2 && f2.value === family && ui.textEdit) renderTextPreview();
@@ -18787,8 +19018,8 @@
     let W = 1, H = 1, asc = size * 0.8;
     let lay = null;
     const widths = [];
-    if (single && window.MiniSketchHershey) {
-      lay = window.MiniSketchHershey.layout(text, size, lineHeight, align, tr / 100 * size);
+    if (single && window.MiniKaryaHershey) {
+      lay = window.MiniKaryaHershey.layout(text, size, lineHeight, align, tr / 100 * size);
       W = Math.max(1, lay.width);
       asc = size * 0.72;
       H = asc + size * 0.05 + lineHeight * (lines.length - 1);
@@ -18796,7 +19027,7 @@
       // Resolve to a member the family really has, so the preview shows the real
       // letterforms (no Chrome synthetic bold) and matches what -> Curve will
       // produce for the same family/weight.
-      const regP = window.MiniSketchFonts;
+      const regP = window.MiniKaryaFonts;
       let useW = +wt || 400, useS = it === '1' ? 'italic' : 'normal';
       if (regP && regP.resolveFace) {
         const face = regP.resolveFace(family, useW, useS);
@@ -18850,10 +19081,10 @@
   function openTextEditor(id, isNew) {
     const e = state.entities[id];
     if (!e || e.type !== 'text') return;
-    if (!document.getElementById('text-modal') || (window.MiniSketchLoader && !window.MiniSketchHershey)) {
+    if (!document.getElementById('text-modal') || (window.MiniKaryaLoader && !window.MiniKaryaHershey)) {
       Promise.all([
-        window.MiniSketchModals ? window.MiniSketchModals.ensure('text-modal') : Promise.resolve(),
-        window.MiniSketchLoader && !window.MiniSketchHershey ? window.MiniSketchLoader.bundle('hershey').catch(() => {}) : Promise.resolve()
+        window.MiniKaryaModals ? window.MiniKaryaModals.ensure('text-modal') : Promise.resolve(),
+        window.MiniKaryaLoader && !window.MiniKaryaHershey ? window.MiniKaryaLoader.bundle('hershey').catch(() => {}) : Promise.resolve()
       ]).then(() => openTextEditor(id, isNew));
       return;
     }
@@ -19089,15 +19320,15 @@
     if (isSingleLineFont(e)) {
       const trackPx = textTrackingPx(e, TEXT_REF);
       const lh = m ? m.lineHeight : textLineHeightPx(e, TEXT_REF);
-      const fullW = (n && window.MiniSketchHershey)
-        ? window.MiniSketchHershey.layout(line, TEXT_REF, lh, 'left', trackPx).width
+      const fullW = (n && window.MiniKaryaHershey)
+        ? window.MiniKaryaHershey.layout(line, TEXT_REF, lh, 'left', trackPx).width
         : 0;
       const x0 = e.align === 'center' ? Math.max(0, (totalW - fullW) / 2)
         : (e.align === 'right' ? Math.max(0, totalW - fullW) : 0);
       xs[0] = x0;
       for (let k = 1; k <= n; k++) {
-        const w = window.MiniSketchHershey
-          ? window.MiniSketchHershey.layout(line.slice(0, k), TEXT_REF, lh, 'left', trackPx).width
+        const w = window.MiniKaryaHershey
+          ? window.MiniKaryaHershey.layout(line.slice(0, k), TEXT_REF, lh, 'left', trackPx).width
           : k * TEXT_REF * 0.55;
         xs[k] = x0 + w;
       }
@@ -19248,11 +19479,11 @@
       blinkAt: performance.now()
     };
     ui.selection = [{ kind: 'entity', id: +id }];
-    if (!isSingleLineFont(e) && window.MiniSketchFonts) {
+    if (!isSingleLineFont(e) && window.MiniKaryaFonts) {
       const wantW = e.weight || 400;
       const wantS = e.italic ? 'italic' : 'normal';
-      if (!window.MiniSketchFonts.registered(e.font || TEXT_DEFAULT_FONT, wantW, wantS)) {
-        window.MiniSketchFonts.load(e.font || TEXT_DEFAULT_FONT, wantW, wantS).then((ok) => {
+      if (!window.MiniKaryaFonts.registered(e.font || TEXT_DEFAULT_FONT, wantW, wantS)) {
+        window.MiniKaryaFonts.load(e.font || TEXT_DEFAULT_FONT, wantW, wantS).then((ok) => {
           if (!ok) return;
           const cur = state.entities[id];
           if (cur && cur.type === 'text') {
@@ -19723,10 +19954,10 @@
   function pbFontVisibleRows() {
     let sel = document.getElementById('text-font');
     if (sel && !sel.options.length) fillTextFonts();
-    if (!sel && window.MiniSketchModals && window.MiniSketchModals.ensure) {
+    if (!sel && window.MiniKaryaModals && window.MiniKaryaModals.ensure) {
       // The Text modal owns the hidden #text-font select; make sure it is
       // mounted before the toolbar picker gives up (it stays hidden).
-      window.MiniSketchModals.ensure('text-modal').catch(() => {});
+      window.MiniKaryaModals.ensure('text-modal').catch(() => {});
     }
     sel = document.getElementById('text-font');
     if (!sel) return [];
@@ -19786,11 +20017,11 @@
       invalidateLoops();
       render();
     };
-    if (!single && window.MiniSketchFonts) {
+    if (!single && window.MiniKaryaFonts) {
       const w = texts[0].weight || 400;
       const st = texts[0].italic ? 'italic' : 'normal';
-      if (!window.MiniSketchFonts.registered(family, w, st)) {
-        window.MiniSketchFonts.load(family, w, st).then((ok) => {
+      if (!window.MiniKaryaFonts.registered(family, w, st)) {
+        window.MiniKaryaFonts.load(family, w, st).then((ok) => {
           if (ok && pbFontOrig != null) applyPreview();
         }).catch(() => {});
       }
@@ -20022,6 +20253,14 @@
         const canCurve = selEnts.some(e => e.type === 'circle' || e.type === 'arc' ||
           e.type === 'text' || e.type === 'art' || e.type === 'array');
         geomCurve.classList.toggle('hidden', !canCurve);
+      }
+      // "Flip Arc" only makes sense for a single selected arc — it swaps the
+      // arc's start/end so it bulges to the other side of its chord.
+      const flipArcBtn = document.getElementById('pb-geom-fliparc');
+      if (flipArcBtn) {
+        const canFlipArc = selEnts.length >= 1 &&
+          selEnts.some(e => e.type === 'arc');
+        flipArcBtn.classList.toggle('hidden', !canFlipArc);
       }
       const geomTransform = document.getElementById('pb-geom-transform');
       if (geomTransform) {
@@ -20411,6 +20650,18 @@
     if (pbGeomCurve) {
       pbGeomCurve.addEventListener('click', () => {
         cmdConvertToCurve();
+        updateUI();
+        render();
+      });
+    }
+
+    // Flip Arc: swap each selected arc's start/end so it bulges to the other
+    // side of its chord (convex <-> concave). arcData() always sweeps CCW from
+    // s to e, so exchanging the two endpoints is what reverses the bulge.
+    const pbGeomFlipArc = document.getElementById('pb-geom-fliparc');
+    if (pbGeomFlipArc) {
+      pbGeomFlipArc.addEventListener('click', () => {
+        flipSelectedArcs();
         updateUI();
         render();
       });
@@ -22347,8 +22598,8 @@
     const nxs = g.nx * sign;
     const nys = g.ny * sign;
     const labelTxt = labelText || dimMeasureLabel(c, g);
-    // dimMeasureLabel already carries its own parentheses; the plain labelText
-    // path (point-to-line) keeps the reference wrapper as before.
+    // dimMeasureLabel wraps a REFERENCE value in parentheses; the plain
+    // labelText path (point-to-line) keeps the reference wrapper as before.
     drawLabel(labelText && c.reference ? '(' + labelTxt + ')' : labelTxt,
       mx + nxs * 13, my + nys * 13, c.id, isSel);
   }
@@ -22356,12 +22607,21 @@
   // Label of a point-to-point measure: reports the X span when axis === 'x',
   // Y span when axis === 'y', or straight distance otherwise. The orthogonal
   // vs aligned extension lines already show the orientation visually, so no
-  // H/V/D prefix letter is needed; wrapped in one pair of parentheses: (100).
+  // H/V/D prefix letter is needed. A REFERENCE (measure) dimension wraps its
+  // value in one pair of parentheses — (100) — while a driving dimension shows
+  // the bare number (100), matching every other badge in the app.
   function dimMeasureLabel(c, g) {
     if (c.kind) return 'R ' + (c.reference ? '(' + fmt(c.value) + ')' : fmt(c.value));
-    if (c.axis === 'x') return '(' + fmt(Math.abs(g.p2.x - g.p1.x)) + ')';
-    if (c.axis === 'y') return '(' + fmt(Math.abs(g.p2.y - g.p1.y)) + ')';
-    return '(' + fmt(c.reference ? c.value : Math.hypot(g.p2.x - g.p1.x, g.p2.y - g.p1.y)) + ')';
+    if (c.axis === 'x') {
+      const v = fmt(Math.abs(g.p2.x - g.p1.x));
+      return c.reference ? '(' + v + ')' : v;
+    }
+    if (c.axis === 'y') {
+      const v = fmt(Math.abs(g.p2.y - g.p1.y));
+      return c.reference ? '(' + v + ')' : v;
+    }
+    const v = fmt(c.reference ? c.value : Math.hypot(g.p2.x - g.p1.x, g.p2.y - g.p1.y));
+    return c.reference ? '(' + v + ')' : v;
   }
 
   function pointDimGeom(c) {
@@ -23764,8 +24024,8 @@
     const el = document.getElementById('wall-indicator');
     const active = ui.tool === 'dragwall';
     document.body.classList.toggle('wall-drag-active', active);
-    if (active && !clipperLib() && window.MiniSketchLoader) {
-      window.MiniSketchLoader.bundle('clipper').then(() => render()).catch(() => {});
+    if (active && !clipperLib() && window.MiniKaryaLoader) {
+      window.MiniKaryaLoader.bundle('clipper').then(() => render()).catch(() => {});
     }
     if (!el) return;
     el.classList.toggle('hidden', !active);
@@ -24502,7 +24762,7 @@
   let otSelLen = -1;
   const otExpanded = new Set();
   const otLoopKey = (L) => loopEntities(L).map(Number).sort((a, b) => a - b).join(',');
-  const OT_LAYER_KEY = 'minisketch.otCurrentLayer.v1';
+  const OT_LAYER_KEY = 'minikarya.otCurrentLayer.v1';
   function otCurrentLayerOnly() {
     const cb = document.getElementById('ot-current-layer');
     return cb ? cb.checked : true;
@@ -25182,9 +25442,11 @@
     // keep the tangent arc on the corner side (sweep = PI - alpha)
     const a0 = Math.atan2(T1.y - C.y, T1.x - C.x);
     const a1 = Math.atan2(T2.y - C.y, T2.x - C.x);
-    // The arc is always drawn counter-clockwise from s to e, so a corner on the
-    // other side needs the arc endpoints flipped. Only the arc flips: each line
-    // must keep its own tangent point no matter which line was selected first.
+    // The arc bulges toward the corner (sweep = PI - alpha). A corner on the
+    // other side needs the arc drawn CW, so store the direction flag `cw`
+    // instead of swapping the tangent endpoints (which would desync the
+    // tangentAt constraints). arcData() reads `cw` to pick the correct sweep,
+    // and it persists through save/load so the fillet never flips on refresh.
     const flipArc = Math.abs(norm2pi(a1 - a0) - (Math.PI - alpha)) > 0.5;
     const farL1 = farId(l1);
     const farL2 = farId(l2);
@@ -25673,8 +25935,10 @@
     // 2) groups (SVG group tag) use ONE bounding box for the whole group
     const groupBoxes = new Map();
     for (const id in state.entities) {
+      const eid = +id;
       const e = state.entities[id];
-      if (!e || !e.group || excludeIds.has(+id) || !layerVisible(e)) continue;
+      if (!e || !e.group || excludeIds.has(eid) || !layerVisible(e)) continue;
+      if (covered.has(eid) || loopEntityIds.has(eid)) continue;
       const b = entityBounds(e);
       if (!b) continue;
       let g = groupBoxes.get(e.group);
@@ -25763,16 +26027,6 @@
     const dragSet = new Set((d.ids || []).map(Number));
     const movingIds = wallEntityIdSet(d);
     const excludeIds = new Set(movingIds);
-    // A clone has no points and no geometry of its own: its shape is the
-    // master's. The master sits exactly under the clone, so it must be excluded
-    // from the obstacle cache or the wall would collide with the clone's own
-    // source at the start pose. It is NOT a wall source: the clone's placed
-    // instances are.
-    for (const e of selectedEntities()) {
-      if (e.type === 'array' && e.kind === 'clone' && Array.isArray(e.masters)) {
-        for (const mid of e.masters) wallAddEntityDeep(excludeIds, state.entities[mid]);
-      }
-    }
     const contours = wallCompoundContours(movingIds, dragSet);
     const outer = wallOuterContours(contours);
     if (!outer.length) {
@@ -25812,7 +26066,40 @@
     for (const pts of polys) boxes.push(polyBBox(pts));
     const box = wallBoxUnion(boxes);
     if (!box) { d.wall = null; d.wallDisabled = true; return; }
-    const obstacles = wallBuildObstacles(excludeIds);
+    let obstacles = wallBuildObstacles(excludeIds);
+    // Only exclude a clone's master if the clone's start pose actually
+    // overlaps that master (e.g. freshly created at offset 0). Otherwise
+    // the clone should collide with its master like any other obstacle.
+    const masterIds = new Set();
+    for (const e of selectedEntities()) {
+      if (e.type === 'array' && e.kind === 'clone' && Array.isArray(e.masters)) {
+        for (const mid of e.masters) wallAddEntityDeep(masterIds, state.entities[mid]);
+      }
+    }
+    if (masterIds.size) {
+      const hitAtStart = o => {
+        if (!bboxOverlap(box, o.box)) return false;
+        for (const op of wallObstaclePolys(o)) {
+          if (!op.pts || op.pts.length < 2) continue;
+          const ob = op.box || (op.box = polyBBox(op.pts));
+          if (!ob || !bboxOverlap(box, ob)) continue;
+          for (let i = 0; i < polys.length; i++) {
+            if (!bboxOverlap(boxes[i], ob)) continue;
+            if (polylineIntersectsPolyline(polys[i], true, op.pts, op.closed)) return true;
+          }
+        }
+        return false;
+      };
+      const overlappingMaster = obstacles.some(o => {
+        const belongsToMaster = (o.entity != null && masterIds.has(o.entity)) ||
+          (o.entities && o.entities.some(id => masterIds.has(id)));
+        return belongsToMaster && hitAtStart(o);
+      });
+      if (overlappingMaster) {
+        for (const mid of masterIds) excludeIds.add(mid);
+        obstacles = wallBuildObstacles(excludeIds);
+      }
+    }
     const barrierLoops = obstacles.filter(o => o.kind === 'poly');
     d.wall = {
       polys,
@@ -26508,7 +26795,25 @@
         render();
         return;
       }
-      const eh = hitEntity(pos.x, pos.y);
+      let eh = hitEntity(pos.x, pos.y);
+      // If the cursor only hit a text/art object by its empty interior box
+      // (distance >= 7 px, not on its frame edge or contour) and a SMALLER
+      // editable closed loop sits at this point, let the smaller loop win.
+      // Larger enclosing loops (e.g. an outer panel frame) must NOT steal
+      // clicks from a text/art object sitting inside them.
+      if (eh != null && isSelectLikeTool() && pickFilter.loop && !ev.altKey) {
+        const he = state.entities[eh];
+        if (he && (he.type === 'text' || he.type === 'art' || he.type === 'image') && entityEditable(he) &&
+          entityScreenDistance(he, pos.x, pos.y) >= 7) {
+          const gg = textGeom(he);
+          const boxArea = gg ? Math.abs(gg.A.x * gg.B.y - gg.A.y * gg.B.x) : Infinity;
+          const lp = pickLoopAt(world, false);
+          if (lp && lp.area < boxArea * 0.95 &&
+            loopEntities(lp).some(eid => state.entities[eid] && entityEditable(state.entities[eid]))) {
+            eh = null;
+          }
+        }
+      }
       if (eh != null) {
         const hitEnt = state.entities[eh];
         // P1-8: a click on a visible but non-ACTIVE layer used to die silently —
@@ -27981,8 +28286,8 @@ function cmdSplitCurve() {
   function openFitCurveDialog(job) {
     const modal = document.getElementById('fit-modal');
     if (!modal) {
-      if (window.MiniSketchModals && window.MiniSketchModals.has('fit-modal')) {
-        window.MiniSketchModals.ensure('fit-modal').then(() => openFitCurveDialog(job));
+      if (window.MiniKaryaModals && window.MiniKaryaModals.has('fit-modal')) {
+        window.MiniKaryaModals.ensure('fit-modal').then(() => openFitCurveDialog(job));
         return;
       }
       applyFitCurve(job.src, job.chains, job.tol, job.sharpAngle);
@@ -29537,7 +29842,7 @@ function cmdSplitCurve() {
   function openWeldDialog() {
     const modal = document.getElementById('weld-modal');
     if (!modal) {
-      if (window.MiniSketchModals) window.MiniSketchModals.ensure('weld-modal').then(() => openWeldDialog());
+      if (window.MiniKaryaModals) window.MiniKaryaModals.ensure('weld-modal').then(() => openWeldDialog());
       return;
     }
     const tolEl = document.getElementById('weld-tol');
@@ -30851,7 +31156,7 @@ function cmdSplitCurve() {
     const wrap = document.getElementById('stage-left');
     const tab = document.getElementById('stage-left-tab');
     if (!wrap || !tab) return;
-    const KEY = 'minisketch.stageLeftCollapsed';
+    const KEY = 'minikarya.stageLeftCollapsed';
     const collapsed = !wrap.classList.contains('collapsed');
     wrap.classList.toggle('collapsed', collapsed);
     tab.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
@@ -31478,7 +31783,14 @@ function cmdSplitCurve() {
         createDimension({ reference: ev.shiftKey });
         break;
       }
-      case 'f': cmdFillet(); break;
+      case 'f':
+        // Same rule as 'd' above: the key that opens the fillet radius prompt
+        // must preventDefault, or the key's default action fires on the
+        // newly-focused prompt input and inserts a literal "f" in front of the
+        // radius value.
+        ev.preventDefault();
+        cmdFillet();
+        break;
       default: break;
     }
   }
@@ -31766,8 +32078,8 @@ function cmdSplitCurve() {
   // (black cut, blue engrave, cyan v-carve, purple pocket, red drill, green
   // mark, maroon cut tab, teal start point, yellow engrave clip boundary).
   // The loop fill switches the offset direction: none / gray rail / yellow flip.
-  const CNC_KEY = 'minisketch.cnc.v3';
-  const CNC_KEY_LEGACY = 'minisketch.cnc.v2';
+  const CNC_KEY = 'minikarya.cnc.v3';
+  const CNC_KEY_LEGACY = 'minikarya.cnc.v2';
   const CNC_CHUNK = 15000;
   const CNC_FILL = { none: 'none', gray: '#808080', yellow: '#ffff00' };
   const cnc = {
@@ -32221,7 +32533,7 @@ function cmdSplitCurve() {
       localStorage.setItem(CNC_KEY, JSON.stringify({
         host: cnc.host, port: cnc.port, scope: cnc.scope, chain: cnc.chain, route: cnc.route
       }));
-      if (window.MiniSketchCloud && window.MiniSketchCloud.scheduleSync) window.MiniSketchCloud.scheduleSync('prefs');
+      if (window.MiniKaryaCloud && window.MiniKaryaCloud.scheduleSync) window.MiniKaryaCloud.scheduleSync('prefs');
     } catch (err) { /* ignore */ }
   }
 
@@ -32293,6 +32605,7 @@ function cmdSplitCurve() {
     }
     if (next === 'cam') {
       try {
+        await ensureTextOutlinesFor(Object.values(state.entities));
         const mod = await ensureKaryaCamMod();
         if (mod && typeof mod.onActivate === 'function') mod.onActivate();
       } catch (err) {
@@ -32309,11 +32622,12 @@ function cmdSplitCurve() {
     }
   }
 
-  window.MiniSketchCNC = {
+  window.MiniKaryaCNC = {
     switchTab: switchWorkspaceTab,
     getActiveTab: () => activeWorkspaceTab,
     getCamController: () => _msMods['karyacnc-cam'] || null,
     async exportJsonFromSketch(scopeOverride) {
+      await ensureTextOutlinesFor(Object.values(state.entities));
       const m = await ensureMod('app-cnc', 'cnc-cost', 'cnc-modal');
       const res = m && typeof m.cncExportJsonFrame === 'function' ? m.cncExportJsonFrame(scopeOverride) : null;
       return res ? res.frame : null;
@@ -32379,7 +32693,7 @@ function cmdSplitCurve() {
       const wrap = document.getElementById('stage-left');
       const tab = document.getElementById('stage-left-tab');
       if (!wrap || !tab) return;
-      const KEY = 'minisketch.stageLeftCollapsed';
+      const KEY = 'minikarya.stageLeftCollapsed';
       let collapsed = false;
       try { collapsed = localStorage.getItem(KEY) === '1'; } catch (err) { /* no storage */ }
       wrap.classList.toggle('collapsed', collapsed);
@@ -32393,7 +32707,7 @@ function cmdSplitCurve() {
     (function bindSidebarPanels() {
       const host = document.getElementById('sidebar');
       if (!host) return;
-      const KEY = 'minisketch.sidebar.open';
+      const KEY = 'minikarya.sidebar.open';
       let state = null;
       try { state = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (err) { state = null; }
       const save = () => {
@@ -32441,7 +32755,7 @@ function cmdSplitCurve() {
       resize();
     };
     // Tablet/touch slide-over vs desktop docked panels share the same hamburger.
-    const SIDEBAR_HIDDEN_KEY = 'minisketch.sidebar.hidden';
+    const SIDEBAR_HIDDEN_KEY = 'minikarya.sidebar.hidden';
     const sidebarSlideOverMQ = window.matchMedia('(max-width: 1100px), (pointer: coarse) and (max-width: 1400px)');
     const sidebarSlideOver = () => !!sidebarSlideOverMQ.matches;
     if (sidebarBtn) sidebarBtn.addEventListener('click', () => {
@@ -32544,7 +32858,7 @@ function cmdSplitCurve() {
           const [handle] = await window.showOpenFilePicker({
             multiple: false,
             types: [{
-              description: 'MiniSketch drawing / vector import',
+              description: 'MiniKarya drawing / vector import',
               accept: { 'application/octet-stream': exts.length ? exts : ['.sketch', '.json'] }
             }]
           });
@@ -32663,8 +32977,8 @@ function cmdSplitCurve() {
     if (btnCleanLoops) btnCleanLoops.addEventListener('click', cleanUpLoops);
     const btnWeld = document.getElementById('qb-weld');
     if (btnWeld) btnWeld.addEventListener('click', openWeldDialog);
-    if (window.MiniSketchModals) {
-      window.MiniSketchModals.onMount('weld-modal', () => {
+    if (window.MiniKaryaModals) {
+      window.MiniKaryaModals.onMount('weld-modal', () => {
         const weldApply = document.getElementById('weld-apply');
         if (weldApply) weldApply.addEventListener('click', applyWeldDialog);
         const weldCancel = document.getElementById('weld-cancel');
@@ -32724,8 +33038,8 @@ function cmdSplitCurve() {
       const el = document.getElementById(id);
       if (el) el.addEventListener('change', nestAdvSetting);
     }
-    if (window.MiniSketchModals) {
-      window.MiniSketchModals.onMount('mate-modal', () => {
+    if (window.MiniKaryaModals) {
+      window.MiniKaryaModals.onMount('mate-modal', () => {
         const mateOk = document.getElementById('mate-ok');
         if (mateOk) mateOk.addEventListener('click', applyMateModal);
         const mateCancel = document.getElementById('mate-cancel');
@@ -32747,7 +33061,7 @@ function cmdSplitCurve() {
           }
         });
       });
-      window.MiniSketchModals.onMount('array-modal', () => {
+      window.MiniKaryaModals.onMount('array-modal', () => {
         const arrRun = document.getElementById('arr-run');
         if (arrRun) arrRun.addEventListener('click', applyArrayDialog);
         const arrCancel = document.getElementById('arr-cancel');
@@ -33197,7 +33511,7 @@ function cmdSplitCurve() {
     const langEn = document.getElementById('menu-lang-en');
     const langId = document.getElementById('menu-lang-id');
     function syncGuideLangMenu() {
-      const want = (window.MiniSketchTools && window.MiniSketchTools.lang) || helpLang();
+      const want = (window.MiniKaryaTools && window.MiniKaryaTools.lang) || helpLang();
       for (const pair of [[langEn, want === 'en'], [langId, want === 'id']]) {
         const el = pair[0], on = pair[1];
         if (!el) continue;
@@ -33209,15 +33523,15 @@ function cmdSplitCurve() {
     }
     function setGuideLang(lang) {
       const want = lang === 'id' ? 'id' : 'en';
-      if (window.MiniSketchI18n && window.MiniSketchI18n.setLang) window.MiniSketchI18n.setLang(want);
-      if (window.MiniSketchTools && window.MiniSketchTools.setLang) window.MiniSketchTools.setLang(want);
+      if (window.MiniKaryaI18n && window.MiniKaryaI18n.setLang) window.MiniKaryaI18n.setLang(want);
+      if (window.MiniKaryaTools && window.MiniKaryaTools.setLang) window.MiniKaryaTools.setLang(want);
       setHelpLang(want);
       syncGuideLangMenu();
       syncAiQuickControls();
-      if (window.MiniSketchAI && window.MiniSketchAI.refreshLanguage) window.MiniSketchAI.refreshLanguage();
+      if (window.MiniKaryaAI && window.MiniKaryaAI.refreshLanguage) window.MiniKaryaAI.refreshLanguage();
       const docsFrame = document.getElementById('docs-frame');
       if (docsFrame && docsFrame.contentWindow) {
-        try { docsFrame.contentWindow.postMessage({ type: 'minisketch-doc-lang', lang: want }, '*'); } catch (err) {}
+        try { docsFrame.contentWindow.postMessage({ type: 'minikarya-doc-lang', lang: want }, '*'); } catch (err) {}
       }
       updateUI();
       applyMacKeyLabels();
@@ -33226,7 +33540,7 @@ function cmdSplitCurve() {
     window._msApplyGuideLang = setGuideLang;
     window.addEventListener('message', (e) => {
       const d = e && e.data;
-      if (d && d.type === 'minisketch-set-lang' && (d.lang === 'en' || d.lang === 'id')) {
+      if (d && d.type === 'minikarya-set-lang' && (d.lang === 'en' || d.lang === 'id')) {
         setGuideLang(d.lang);
       }
     });
@@ -33255,13 +33569,13 @@ function cmdSplitCurve() {
     if (btnExtMenu) btnExtMenu.addEventListener('click', openExtMgr);
     const btnExtCheck = document.getElementById('btn-ext-check-updates');
     if (btnExtCheck) btnExtCheck.addEventListener('click', () => {
-      if (window.MiniSketchExtensions && window.MiniSketchExtensions._mounted) return;
+      if (window.MiniKaryaExtensions && window.MiniKaryaExtensions._mounted) return;
       ensureExtensions().then((ext) => { if (ext && typeof ext.checkForUpdates === 'function') ext.checkForUpdates(); });
     });
 
     // Lazy Cloud Sync triggers
     const openCloud = () => {
-      if (window.MiniSketchCloud && window.MiniSketchCloud._inited) return;
+      if (window.MiniKaryaCloud && window.MiniKaryaCloud._inited) return;
       ensureCloud().then((c) => { if (c && typeof c.openModal === 'function') c.openModal(); });
     };
     const btnCloudAuth = document.getElementById('btn-cloud-auth');
@@ -33278,8 +33592,8 @@ function cmdSplitCurve() {
     const btnSettings = document.getElementById('btn-settings');
     if (btnSettings) btnSettings.addEventListener('click', openSettingsModal);
 
-    if (window.MiniSketchModals) {
-      window.MiniSketchModals.onMount('text-modal', () => {
+    if (window.MiniKaryaModals) {
+      window.MiniKaryaModals.onMount('text-modal', () => {
         const textApply = document.getElementById('text-apply');
         if (textApply) textApply.addEventListener('click', applyTextEditor);
         fontPickInit();
@@ -33292,7 +33606,7 @@ function cmdSplitCurve() {
         }
         const fontPick = document.getElementById('text-font');
         if (fontPick) fontPick.addEventListener('change', () => {
-          const reg = window.MiniSketchFonts;
+          const reg = window.MiniKaryaFonts;
           if (!reg) return renderTextPreview();
           const weightEl = document.getElementById('text-weight');
           const italicEl = document.getElementById('text-italic');
@@ -33334,7 +33648,7 @@ function cmdSplitCurve() {
         });
         const textSystem = document.getElementById('text-system-fonts');
         if (textSystem) textSystem.addEventListener('click', async () => {
-          const reg = window.MiniSketchFonts;
+          const reg = window.MiniKaryaFonts;
           if (!reg || typeof reg.importSystemFonts !== 'function') {
             toast('System fonts need Chrome or Edge (Local Font Access)');
             return;
@@ -33358,7 +33672,7 @@ function cmdSplitCurve() {
         });
         const fontInput = document.getElementById('text-font-input');
         if (fontInput) fontInput.addEventListener('change', async () => {
-          const reg = window.MiniSketchFonts;
+          const reg = window.MiniKaryaFonts;
           const files = Array.from(fontInput.files || []);
           fontInput.value = '';
           if (!reg || !files.length) return;
@@ -33377,7 +33691,7 @@ function cmdSplitCurve() {
         });
       });
 
-      window.MiniSketchModals.onMount('fit-modal', () => {
+      window.MiniKaryaModals.onMount('fit-modal', () => {
         const fitCancel = document.getElementById('fit-cancel');
         if (fitCancel) fitCancel.addEventListener('click', () => {
           ui.fitJob = null;
@@ -33402,7 +33716,7 @@ function cmdSplitCurve() {
         });
       });
 
-      window.MiniSketchModals.onMount('svg-modal', () => {
+      window.MiniKaryaModals.onMount('svg-modal', () => {
         const svgCancel = document.getElementById('svg-cancel');
         if (svgCancel) svgCancel.addEventListener('click', closeSvgModal);
         const svgGo = document.getElementById('svg-go');
@@ -33882,7 +34196,8 @@ function cmdSplitCurve() {
             .filter(pt => Array.isArray(pt) && isFinite(+pt[0]) && isFinite(+pt[1]))
             .map(pt => [+pt[0], +pt[1]]))
           .filter(loop => loop.length >= 2);
-        if (!contours.length) continue;
+        const hasCurveSrc = Array.isArray(e.curveSrc) && e.curveSrc.length > 0;
+        if (!contours.length && !hasCurveSrc) continue;
         const guide = (Array.isArray(e.guide) ? e.guide : [])
           .map(Number)
           .filter(gid => entities[gid] && entities[gid].type === 'line');
@@ -33937,7 +34252,44 @@ function cmdSplitCurve() {
               ...(sub.f ? { f: String(sub.f) } : {})
             });
           }
-          if (src.length) entities[id].curveSrc = src;
+          if (src.length) {
+            entities[id].curveSrc = src;
+            if (!contours.length) {
+              // Regenerate flattened contours cache from curveSrc
+              const regenC = [], regenClosed = [], regenColors = [], regenFills = [];
+              let anyCol = false, anyFill = false;
+              for (const sub of src) {
+                const cps = sub.n.map(nd => ({ x: nd.p[0], y: nd.p[1] }));
+                const hs = {
+                  o: sub.n.map(nd => nd.o ? { x: nd.o[0], y: nd.o[1] } : null),
+                  i: sub.n.map(nd => nd.i ? { x: nd.i[0], y: nd.i[1] } : null)
+                };
+                const pts = sub.curved
+                  ? splineSamples(cps, hs, !!sub.closed, 0.002).map(p => [p.x, p.y])
+                  : cps.map(p => [p.x, p.y]);
+                if (pts.length >= 2) {
+                  regenC.push(pts);
+                  regenClosed.push(!!sub.closed);
+                  if (sub.c) anyCol = true;
+                  if (sub.f) anyFill = true;
+                  regenColors.push(sub.c || null);
+                  regenFills.push(sub.f || null);
+                }
+              }
+              if (regenC.length) {
+                entities[id].contours = regenC;
+                entities[id].closed = regenClosed;
+                if (anyCol) entities[id].contourColors = regenColors;
+                if (anyFill) entities[id].contourFills = regenFills;
+              } else {
+                delete entities[id];
+              }
+            }
+          } else if (!contours.length) {
+            delete entities[id];
+          }
+        } else if (!contours.length) {
+          delete entities[id];
         }
       }
       if (entities[id] && (e.fill === 'gray' || e.fill === 'yellow')) entities[id].fill = e.fill;
@@ -34145,14 +34497,14 @@ function cmdSplitCurve() {
     requestSolve();
     persistViewNow();
     if (!noSave) scheduleSave();
-    if (window.MiniSketchTools && window.MiniSketchTools.preloadForState) {
-      window.MiniSketchTools.preloadForState(state);
+    if (window.MiniKaryaTools && window.MiniKaryaTools.preloadForState) {
+      window.MiniKaryaTools.preloadForState(state);
     }
-    if (window.MiniSketchLoader && !window.MiniSketchHershey) {
+    if (window.MiniKaryaLoader && !window.MiniKaryaHershey) {
       for (const eid in state.entities) {
         const ent = state.entities[eid];
         if (ent && ent.type === 'text' && ent.single) {
-          window.MiniSketchLoader.bundle('hershey').then(() => { invalidateLoops(); render(); }).catch(() => {});
+          window.MiniKaryaLoader.bundle('hershey').then(() => { invalidateLoops(); render(); }).catch(() => {});
           break;
         }
       }
@@ -34382,7 +34734,7 @@ function cmdSplitCurve() {
       const res = await fetch('/save-sketch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        // the ROUTE is absolute to origin, but when MiniSketch is opened as a
+        // the ROUTE is absolute to origin, but when MiniKarya is opened as a
         // standalone page /save-sketch does not exist — the 404 below is the
         // expected fall-through
         body: JSON.stringify({ name: name, text: text })
@@ -34425,7 +34777,7 @@ function cmdSplitCurve() {
       }
       if (viaHost === 'cancelled') return;
     }
-    const res = await saveTextAs(text, '.sketch', 'MiniSketch drawing', forcePicker);
+    const res = await saveTextAs(text, '.sketch', 'MiniKarya drawing', forcePicker);
     if (res === 'saved') {
       if (save.handle && save.handle.name) setFileName(save.handle.name);
       toast('Saved');
@@ -34450,7 +34802,7 @@ function cmdSplitCurve() {
   // Downloads ask for the file name and remember the last one (browser only):
   // the desktop (Wails) build downloads straight to the default folder with its
   // automatic name, so no prompt there.
-  const FILENAME_KEY = 'minisketch.v1.filename';
+  const FILENAME_KEY = 'minikarya.v1.filename';
   function isWailsRuntime() {
     return typeof window !== 'undefined' &&
       (typeof window.go !== 'undefined' || typeof window.wails !== 'undefined');
@@ -34472,10 +34824,10 @@ function cmdSplitCurve() {
   };
 
   // The current document's file name, shown as a caption under the colour
-  // strip and in the browser tab title. MiniSketch also runs INSIDE the
+  // strip and in the browser tab title. MiniKarya also runs INSIDE the
   // KaryaCNC tab (an iframe with no tab title of its own), so the caption is
   // the reliable place to read "which file am I editing".
-  const DOCNAME_KEY = 'minisketch.v1.docname';
+  const DOCNAME_KEY = 'minikarya.v1.docname';
   function setFileName(name) {
     save.name = name ? String(name) : null;
     try {
@@ -34498,8 +34850,8 @@ function cmdSplitCurve() {
     // the browser tab is the second readout (useless inside KaryaCNC, free
     // everywhere else)
     document.title = save.name
-      ? save.name + ' \u2014 MiniSketch'
-      : 'MiniSketch - 2D constraint sketcher';
+      ? save.name + ' \u2014 MiniKarya'
+      : 'MiniKarya - 2D constraint sketcher';
   }
   // Small dot on the caption: the document differs from the file on disk.
   function paintFileDirty(on) {
@@ -34683,7 +35035,7 @@ function cmdSplitCurve() {
     }
     const modal = document.getElementById('svg-modal');
     if (!modal) {
-      if (window.MiniSketchModals) window.MiniSketchModals.ensure('svg-modal').then(() => openSvgModal());
+      if (window.MiniKaryaModals) window.MiniKaryaModals.ensure('svg-modal').then(() => openSvgModal());
       return;
     }
     modal.classList.remove('hidden');
@@ -34827,7 +35179,7 @@ function cmdSplitCurve() {
     // pasted design by 96/25.4. The geometry keeps drawing in world
     // millimetres and is scaled up by k through the group transform, so both
     // the page AND the shapes land on the exact millimetre dimensions shown in
-    // MiniSketch.
+    // MiniKarya.
     const k = 96 / 25.4;
     const px = (n) => fmt(n * k);
     const parts = [];
@@ -35107,7 +35459,7 @@ function cmdSplitCurve() {
   let dialogQueue = Promise.resolve();
   function showAppDialog(opts) {
     const run = async () => {
-      if (window.MiniSketchModals) await window.MiniSketchModals.ensure('app-dialog-modal');
+      if (window.MiniKaryaModals) await window.MiniKaryaModals.ensure('app-dialog-modal');
       return new Promise((resolve) => {
         const modal = document.getElementById('app-dialog-modal');
       const boxEl = modal ? modal.querySelector('.app-dialog-box') : null;
@@ -35460,7 +35812,7 @@ function cmdSplitCurve() {
       if (isSlideOver()) return;
       try {
         localStorage.setItem(LAYOUT_KEY, JSON.stringify({ side: side.offsetWidth }));
-        if (window.MiniSketchCloud && window.MiniSketchCloud.scheduleSync) window.MiniSketchCloud.scheduleSync('prefs');
+        if (window.MiniKaryaCloud && window.MiniKaryaCloud.scheduleSync) window.MiniKaryaCloud.scheduleSync('prefs');
       } catch (err) { /* blocked */ }
     };
 
@@ -35543,8 +35895,8 @@ function cmdSplitCurve() {
   //   3. Direct touch on #canvas is strictly camera Pan & Pinch-Zoom.
   //   4. Bottom collapsible touchpad drives a high-contrast virtual mouse
   //      cursor using synthetic pointerType:'mouse' events for 100% CAD parity.
-  const TOUCH_MODE_KEY = 'minisketch.touchMode';
-  const VPAD_COLLAPSED_KEY = 'minisketch.vpadCollapsed';
+  const TOUCH_MODE_KEY = 'minikarya.touchMode';
+  const VPAD_COLLAPSED_KEY = 'minikarya.vpadCollapsed';
   const vpad = {
     x: 0,
     y: 0,
@@ -35642,7 +35994,7 @@ function cmdSplitCurve() {
     } catch (err) { /* ignore storage errors */ }
 
     const tLabel = (key, fallback) =>
-      (window.MiniSketchI18n && window.MiniSketchI18n.t) ? window.MiniSketchI18n.t(key) : fallback;
+      (window.MiniKaryaI18n && window.MiniKaryaI18n.t) ? window.MiniKaryaI18n.t(key) : fallback;
 
     const syncButtonsUI = () => {
       if (lmbBtn) {
@@ -36012,22 +36364,22 @@ function cmdSplitCurve() {
     loadSolveMode();
     cncLoadSettings();
     mountTools();
-    if (window.MiniSketchI18n && window.MiniSketchI18n.applyDom) window.MiniSketchI18n.applyDom(document);
+    if (window.MiniKaryaI18n && window.MiniKaryaI18n.applyDom) window.MiniKaryaI18n.applyDom(document);
     paintKeyChips();
     applyMacKeyLabels();
     installGlobalErrorHandler();
-    if (window.MiniSketchExtensions && !window.MiniSketchExtensions._mounted) {
-      window.MiniSketchExtensions.mount(toolApi());
-      window.MiniSketchExtensions._mounted = true;
+    if (window.MiniKaryaExtensions && !window.MiniKaryaExtensions._mounted) {
+      window.MiniKaryaExtensions.mount(toolApi());
+      window.MiniKaryaExtensions._mounted = true;
     }
-    if (window.MiniSketchAI && !window.MiniSketchAI._mounted) {
-      window.MiniSketchAI.mount(toolApi());
-      window.MiniSketchAI._mounted = true;
+    if (window.MiniKaryaAI && !window.MiniKaryaAI._mounted) {
+      window.MiniKaryaAI.mount(toolApi());
+      window.MiniKaryaAI._mounted = true;
     }
-    window.MiniSketchSyncBridge = {
+    window.MiniKaryaSyncBridge = {
       exportPrefsBundle: () => ({
         theme: themeName,
-        lang: (window.MiniSketchTools && window.MiniSketchTools.lang) || helpLang(),
+        lang: (window.MiniKaryaTools && window.MiniKaryaTools.lang) || helpLang(),
         solveMode: ui.solveMode,
         settings: Object.assign({}, settings),
         aiProviders: Array.isArray(aiProviders) ? aiProviders.slice() : [],
@@ -36098,11 +36450,11 @@ function cmdSplitCurve() {
           updateHistoryButtons();
           render();
         } catch (err) {
-          console.warn('[minisketch-cloud] Failed to load remote sketch:', err);
+          console.warn('[minikarya-cloud] Failed to load remote sketch:', err);
         }
       },
       hasUserLocalWork: () => {
-        if (docDirty) return true;
+        if (docDirty || lastSavedDocStr) return true;
         try { return !!localStorage.getItem(STORAGE_KEY); } catch (err) { return false; }
       },
       isDragging: () => !!ui.drag,
@@ -36121,16 +36473,16 @@ function cmdSplitCurve() {
       },
       toast
     };
-    if (window.MiniSketchCloud && window.MiniSketchCloud.init && !window.MiniSketchCloud._inited) {
-      window.MiniSketchCloud._inited = true;
-      window.MiniSketchCloud.init();
-    } else if (window.MiniSketchLoader) {
-      window.MiniSketchLoader.idle(() => {
+    if (window.MiniKaryaCloud && window.MiniKaryaCloud.init && !window.MiniKaryaCloud._inited) {
+      window.MiniKaryaCloud._inited = true;
+      window.MiniKaryaCloud.init();
+    } else if (window.MiniKaryaLoader) {
+      window.MiniKaryaLoader.idle(() => {
         try {
           let hasCloud = false;
           for (let i = 0; i < localStorage.length; i++) {
             const k = localStorage.key(i) || '';
-            if (k.startsWith('firebase:authUser:') || k.startsWith('minisketch.cloud.')) { hasCloud = true; break; }
+            if (k.startsWith('firebase:authUser:') || k.startsWith('minikarya.cloud.')) { hasCloud = true; break; }
           }
           if (hasCloud) ensureCloud();
         } catch (err) { /* private mode */ }
@@ -36141,8 +36493,8 @@ function cmdSplitCurve() {
     // hidden #text-font select that lives inside the Text modal. Mount that
     // modal at startup (it stays hidden) so the font list is available before
     // the dialog is ever opened — the lazy-modal optimisation must not hide it.
-    if (window.MiniSketchModals && window.MiniSketchModals.ensure) {
-      window.MiniSketchModals.ensure('text-modal').catch(() => {});
+    if (window.MiniKaryaModals && window.MiniKaryaModals.ensure) {
+      window.MiniKaryaModals.ensure('text-modal').catch(() => {});
     }
     bindCanvas();
     bindUI();
@@ -36202,6 +36554,23 @@ function cmdSplitCurve() {
       state = buildDemo();
       requestSolve();
       invalidateLoops();
+      docIdbGet(STORAGE_KEY).then((raw) => {
+        if (!raw || docDirty) return;
+        try {
+          const data = JSON.parse(raw);
+          lastSavedDocStr = raw;
+          loadDocument(data, true);
+          if (savedView && isFinite(savedView.zoom)) {
+            view = {
+              ox: isFinite(savedView.ox) ? savedView.ox : view.ox,
+              oy: isFinite(savedView.oy) ? savedView.oy : view.oy,
+              zoom: clamp(savedView.zoom, 0.03, 100)
+            };
+            ui.fitted = true;
+          }
+          render();
+        } catch (e) { /* ignore corrupt IDB copy */ }
+      });
     }
 
     // A bundled face registers only once something asks for it, and a text
@@ -36224,8 +36593,8 @@ function cmdSplitCurve() {
     paintFileDirty(false);
 
     // Unified font loader: imported IDB fonts + bundled/system faces referenced by this document
-    if (window.MiniSketchFonts) {
-      const reg = window.MiniSketchFonts;
+    if (window.MiniKaryaFonts) {
+      const reg = window.MiniKaryaFonts;
       reg.onEpoch(() => {
         invalidateLoops();
         render();
@@ -36337,7 +36706,9 @@ function cmdSplitCurve() {
     if (docDirty) {
       try {
         const next = serializeDoc();
-        localStorage.setItem(STORAGE_KEY, next);
+        docIdbPut(STORAGE_KEY, next).catch(() => {
+          try { localStorage.setItem(STORAGE_KEY, next); } catch (e) { /* ignore */ }
+        });
         lastSavedDocStr = next;
         docDirty = false;
       } catch (err) {
@@ -36346,7 +36717,7 @@ function cmdSplitCurve() {
     }
   });
 
-  window.MiniSketch = {
+  window.MiniKarya = {
     getState: () => JSON.parse(JSON.stringify(state)),
     getLoops: () => getLoops().map(l => ({ area: l.area, circle: !!l.circle })),
     // LoopTree debug: the global hierarchy as plain data (level, parent index,
@@ -36368,7 +36739,7 @@ function cmdSplitCurve() {
     },
     // Loop-detection debug: rebuilds from scratch and logs the raw graph the
     // extractor sees — edge count, each edge's welded node pair, and the
-    // union-find roots. Paste MiniSketch.debugLoops() in the DevTools console
+    // union-find roots. Paste MiniKarya.debugLoops() in the DevTools console
     // when a shape refuses to close, and the output names which ends welded
     // (or failed to weld).
     debugLoops: () => {

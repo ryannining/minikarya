@@ -1,11 +1,11 @@
-# Agent rules for MiniSketch — read before doing anything
+# Agent rules for MiniKarya — read before doing anything
 
 One rule binds every agent that works on this repo, in every context (the
 in-app AI chat, tool authoring, bug fixes, probes):
 
 ## Testing is the owner's job, not yours
 
-MiniSketch is a browser app the owner uses by hand: rendering, hit-testing,
+MiniKarya is a browser app the owner uses by hand: rendering, hit-testing,
 snapping, dragging, solver jitter — none of that is observable from Node
 probes. So:
 

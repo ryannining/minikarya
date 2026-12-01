@@ -1,5 +1,5 @@
-// KaryaCNC CAM Library for MiniSketch (zero-DOM, browser + Node compatible)
-// Converts MiniSketch JSON Job Frame (v1) + Parameter JSON into ready-to-run
+// KaryaCNC CAM Library for MiniKarya (zero-DOM, browser + Node compatible)
+// Converts MiniKarya JSON Job Frame (v1) + Parameter JSON into ready-to-run
 // KaryaCNC G-code, compressed GX v1 binary, toolpath moves for overlay/simulation,
 // and realistic motion-planned machining time estimates.
 //
@@ -93,7 +93,19 @@
       lineSpacingMm: 0.25,      // <=50: mm stepover; >50: auto-detected as DPI (25.4 / value)
       bidirectional: true,      // zig-zag scanlines
       depth: 0.5,               // mm (CNC engrave Z depth)
-      engraveFirst: true        // run engrave before cut
+      engraveFirst: true,       // run engrave before cut
+      overshotMm: 0,            // laser raster/engrave overshot (mm)
+      laserOffsetMm: 0          // bidirectional backlash compensation (mm)
+    },
+    bitmap: {
+      maxResMm: 0.1,            // mm per pixel (X resolution)
+      invert: false,            // invert brightness
+      dither: 'floyd',          // 'floyd' | 'sierra2' | 'bw' | 'grayscale'
+      gamma: 1,                 // gamma correction (0.1..5)
+      brightness: 0,            // brightness offset (-255..255)
+      sharpness: 0,             // unsharp mask strength (0..5)
+      sharpRadius: 1,           // unsharp mask radius (px)
+      overshotMm: 0             // laser raster overshot (mm)
     },
     mark: {
       enabled: true,            // machine red (#ff0000) mark / score paths
@@ -115,7 +127,7 @@
     upload: {
       machineIp: '',
       proxyUrl: '',
-      jobName: 'minisketch_job',
+      jobName: 'minikarya_job',
       compressGx: true
     },
     pricing: {
@@ -312,6 +324,21 @@
     p.engrave.bidirectional = p.engrave.bidirectional !== false;
     p.engrave.depth = num(p.engrave.depth, 0.5, 0, 50);
     p.engrave.engraveFirst = p.engrave.engraveFirst !== false;
+    p.engrave.overshotMm = num(p.engrave.overshotMm, 0, 0, 20);
+    p.engrave.laserOffsetMm = num(p.engrave.laserOffsetMm, 0, -5, 5);
+
+    const bmIn = (p.bitmap && typeof p.bitmap === 'object') ? p.bitmap : {};
+    const validDither = ['floyd', 'sierra2', 'bw', 'grayscale'];
+    p.bitmap = {
+      maxResMm: num(bmIn.maxResMm, 0.1, 0.02, 5),
+      invert: !!bmIn.invert,
+      dither: validDither.includes(bmIn.dither) ? bmIn.dither : 'floyd',
+      gamma: num(bmIn.gamma, 1, 0.1, 5),
+      brightness: num(bmIn.brightness, 0, -255, 255),
+      sharpness: num(bmIn.sharpness, 0, 0, 5),
+      sharpRadius: Math.max(1, Math.round(num(bmIn.sharpRadius, 1, 1, 10))),
+      overshotMm: num(bmIn.overshotMm, 0, 0, 20)
+    };
 
     p.mark.enabled = p.mark.enabled !== false;
     p.mark.feed = num(p.mark.feed, 25, 1, 1000);
@@ -330,7 +357,7 @@
 
     p.upload.machineIp = String(p.upload.machineIp || '').trim();
     p.upload.proxyUrl = String(p.upload.proxyUrl || '').trim();
-    p.upload.jobName = String(p.upload.jobName || 'minisketch_job').trim().replace(/[^a-zA-Z0-9._-]/g, '_') || 'minisketch_job';
+    p.upload.jobName = String(p.upload.jobName || 'minikarya_job').trim().replace(/[^a-zA-Z0-9._-]/g, '_') || 'minikarya_job';
     p.upload.compressGx = p.upload.compressGx !== false;
 
     p.pricing = p.pricing || {};
@@ -1036,7 +1063,7 @@
         const dy = (sy - curY) * sortCfg.ySlowRatio;
         let score = Math.hypot(dx, dy);
 
-        // User per-object weight from MiniSketch (positive = cut later)
+        // User per-object weight from MiniKarya (positive = cut later)
         if (op.weight) score += op.weight;
         // X/Y directional weights
         if (sortCfg.xWeight) score += sx * sortCfg.xWeight;
@@ -1486,7 +1513,7 @@
     const rawPaths = (jobJson && Array.isArray(jobJson.paths)) ? jobJson.paths : [];
     const rawImages = (jobJson && Array.isArray(jobJson.images)) ? jobJson.images : [];
 
-    if (!rawPaths.length) {
+    if (!rawPaths.length && !rawImages.length) {
       return {
         gcode: '',
         engraveGcode: '',
@@ -1600,6 +1627,44 @@
         if (p[1] > maxY) maxY = p[1];
       }
     }
+    const imageCornersOf = (im) => {
+      const x = Number(im.x) || 0, y = Number(im.y) || 0;
+      const ax = isFinite(Number(im.ax)) ? Number(im.ax) : (Number(im.w) || 0);
+      const ay = isFinite(Number(im.ay)) ? Number(im.ay) : 0;
+      const bx = isFinite(Number(im.bx)) ? Number(im.bx) : 0;
+      const by = isFinite(Number(im.by)) ? Number(im.by) : (Number(im.h) || 0);
+      return [[x, y], [x + ax, y + ay], [x + bx, y + by], [x + ax + bx, y + ay + by]];
+    };
+    const effectiveImageBounds = (im) => {
+      let ix0 = Infinity, iy0 = Infinity, ix1 = -Infinity, iy1 = -Infinity;
+      for (const p of imageCornersOf(im)) {
+        if (p[0] < ix0) ix0 = p[0];
+        if (p[0] > ix1) ix1 = p[0];
+        if (p[1] < iy0) iy0 = p[1];
+        if (p[1] > iy1) iy1 = p[1];
+      }
+      if (!engraveBoundsRaw.length) return [[ix0, iy0], [ix1, iy1]];
+      let ex0 = Infinity, ey0 = Infinity, ex1 = -Infinity, ey1 = -Infinity;
+      for (const poly of engraveBoundsRaw) {
+        for (const p of poly) {
+          if (p[0] < ex0) ex0 = p[0];
+          if (p[0] > ex1) ex1 = p[0];
+          if (p[1] < ey0) ey0 = p[1];
+          if (p[1] > ey1) ey1 = p[1];
+        }
+      }
+      const cx0 = Math.max(ix0, ex0), cy0 = Math.max(iy0, ey0);
+      const cx1 = Math.min(ix1, ex1), cy1 = Math.min(iy1, ey1);
+      return (cx0 < cx1 && cy0 < cy1) ? [[cx0, cy0], [cx1, cy1]] : [];
+    };
+    for (const im of rawImages) {
+      for (const p of effectiveImageBounds(im)) {
+        if (p[0] < minX) minX = p[0];
+        if (p[0] > maxX) maxX = p[0];
+        if (p[1] < minY) minY = p[1];
+        if (p[1] > maxY) maxY = p[1];
+      }
+    }
     if (!Number.isFinite(minX)) { minX = 0; minY = 0; maxX = 0; maxY = 0; }
     const jobW = maxX - minX;
     const jobH = maxY - minY;
@@ -1608,6 +1673,14 @@
     let cutMinX = Infinity, cutMinY = Infinity, cutMaxX = -Infinity, cutMaxY = -Infinity;
     for (const it of machinableItems) {
       for (const p of it.pts) {
+        if (p[0] < cutMinX) cutMinX = p[0];
+        if (p[0] > cutMaxX) cutMaxX = p[0];
+        if (p[1] < cutMinY) cutMinY = p[1];
+        if (p[1] > cutMaxY) cutMaxY = p[1];
+      }
+    }
+    for (const im of rawImages) {
+      for (const p of effectiveImageBounds(im)) {
         if (p[0] < cutMinX) cutMinX = p[0];
         if (p[0] > cutMaxX) cutMaxX = p[0];
         if (p[1] < cutMinY) cutMinY = p[1];
@@ -1888,12 +1961,15 @@
       }
     }
 
-    // 5. Sort machine operations (Safe Inside-Out + Nearest Neighbor + Weights)
+    // 5. Sort machine operations: ALWAYS finish Mark (#ff0000) before Cut/Pocket/Drill (#000000/#800080)
     const jobCenter = [
       (minX - originX) + jobW * 0.5,
       (minY - originY) + jobH * 0.5
     ];
-    const sortedOps = sortMachineOps(machineOps, params.sort, jobCenter);
+    const markOps = machineOps.filter(o => o.op === 'mark');
+    const cutOps = machineOps.filter(o => o.op !== 'mark');
+    const sortedOps = sortMachineOps(markOps, params.sort, jobCenter)
+      .concat(sortMachineOps(cutOps, params.sort, jobCenter));
 
     // 6. Emit Cut/Pocket/Drill/Mark G-code
     const cutLines = [];
@@ -2097,18 +2173,34 @@
         engraveLines.push('M3 S' + engS);
         emitToolUp(engraveLines);
       }
+      const engOvershot = isLaser ? (Number(params.engrave.overshotMm) || 0) : 0;
+      const engLsofs = isLaser ? (-(Number(params.engrave.laserOffsetMm) || 0) * 0.5) : 0;
       for (let si = 0; si < scanSegs.length; si++) {
         const seg = scanSegs[si];
+        const dir = seg[1][0] >= seg[0][0] ? 1 : -1;
+        const x0 = seg[0][0] + engLsofs * dir;
+        const x1 = seg[1][0] + engLsofs * dir;
+        const y0 = seg[0][1];
+        const y1 = seg[1][1];
         if (isLaser) {
           engraveLines.push('M5');
-          engraveLines.push('G0 F' + travF + ' X' + r3(seg[0][0]) + ' Y' + r3(seg[0][1]));
+          if (engOvershot > 0) {
+            engraveLines.push('G0 F' + travF + ' X' + r3(x0 - dir * engOvershot) + ' Y' + r3(y0));
+            engraveLines.push('G1 F' + engFeed + ' X' + r3(x0) + ' Y' + r3(y0));
+          } else {
+            engraveLines.push('G0 F' + travF + ' X' + r3(x0) + ' Y' + r3(y0));
+          }
           engraveLines.push('M3 S' + engS);
-          engraveLines.push('G1 F' + engFeed + ' X' + r3(seg[1][0]) + ' Y' + r3(seg[1][1]));
+          engraveLines.push('G1 F' + engFeed + ' X' + r3(x1) + ' Y' + r3(y1));
+          if (engOvershot > 0) {
+            engraveLines.push('M5');
+            engraveLines.push('G1 F' + engFeed + ' X' + r3(x1 + dir * engOvershot) + ' Y' + r3(y1));
+          }
         } else {
           emitToolUp(engraveLines);
-          engraveLines.push('G0 F' + travF + ' X' + r3(seg[0][0]) + ' Y' + r3(seg[0][1]));
+          engraveLines.push('G0 F' + travF + ' X' + r3(x0) + ' Y' + r3(y0));
           emitToolDown(engraveLines, engZ, engS);
-          engraveLines.push('G1 F' + engFeed + ' X' + r3(seg[1][0]) + ' Y' + r3(seg[1][1]));
+          engraveLines.push('G1 F' + engFeed + ' X' + r3(x1) + ' Y' + r3(y1));
         }
       }
       if (isLaser && scanSegs.length) engraveLines.push('M5');
@@ -2128,9 +2220,30 @@
       }
     }
 
+    // 7b. Bitmap / Raster Engraving (with #ffff00 yellow clip boundary)
+    const bitmapOverlays = [];
+    if (rawImages.length) {
+      for (let ii = 0; ii < rawImages.length; ii++) {
+        const ov = rasterizeBitmapImage(
+          rawImages[ii],
+          normEngraveBounds,
+          xformPt,
+          params,
+          isLaser,
+          engraveLines,
+          travF,
+          engFeed,
+          engZ,
+          engS,
+          warnings
+        );
+        if (ov) bitmapOverlays.push(ov);
+      }
+    }
+
     // 8. Assemble Combined G-code
     const headerLines = [
-      '; Generated by MiniSketch KaryaCNC CAM',
+      '; Generated by MiniKarya KaryaCNC CAM',
       '; Mode: ' + (isLaser ? 'Laser' : 'Router CNC') + ' | Tool: ' + r2(params.machine.toolDiameter) + 'mm | Size: ' + r2(jobW) + 'x' + r2(jobH) + 'mm'
     ];
     if (params.machine.startGcode && params.machine.startGcode.trim()) {
@@ -2183,6 +2296,7 @@
       gxBytes,
       moves: parsed.moves,
       sourceOverlay,
+      bitmapOverlays,
       markers,
       stats: {
         bbox: {
@@ -2282,6 +2396,352 @@
     };
   }
 
+  function applyBitmapToneAndSharpness(data, w, h, bmParams) {
+    const n = w * h;
+    const gray = new Float32Array(n);
+    let minP = 255, maxP = 0;
+    for (let i = 0; i < n; i++) {
+      const a = i * 4;
+      const v = 0.3 * data[a] + 0.5 * data[a + 1] + 0.2 * data[a + 2];
+      gray[i] = v;
+      if (v < minP) minP = v;
+      if (v > maxP) maxP = v;
+    }
+    const range = Math.max(1e-6, maxP - minP);
+    const gamma = Math.max(0.1, Number(bmParams.gamma) || 1);
+    const bright = Number(bmParams.brightness) || 0;
+    for (let i = 0; i < n; i++) {
+      const norm = (gray[i] - minP) / range;
+      const gc = Math.pow(Math.max(0, norm), 1 / gamma);
+      gray[i] = gc + (bright / 255);
+    }
+    const sharp = Number(bmParams.sharpness) || 0;
+    if (sharp > 0) {
+      const tmp = new Float32Array(gray);
+      const amount = sharp * 5;
+      const rad = Math.max(1, Math.ceil(Number(bmParams.sharpRadius) || 1));
+      for (let j = rad; j < h - rad; j++) {
+        for (let i = rad; i < w - rad; i++) {
+          const idx = j * w + i;
+          let sum = 0, cnt = 0;
+          for (let y = -rad; y <= rad; y++) {
+            for (let x = -rad; x <= rad; x++) {
+              sum += gray[(j + y) * w + (i + x)];
+              cnt++;
+            }
+          }
+          const diff = gray[idx] - (sum / cnt);
+          tmp[idx] = gray[idx] + diff * amount;
+        }
+      }
+      for (let i = 0; i < n; i++) gray[i] = tmp[i];
+    }
+    const inv = !!bmParams.invert;
+    for (let i = 0; i < n; i++) {
+      let v = Math.min(255, Math.max(0, Math.round(gray[i] * 255)));
+      if (inv) v = 255 - v;
+      const a = i * 4;
+      data[a] = v;
+      data[a + 1] = v;
+      data[a + 2] = v;
+      data[a + 3] = 255;
+    }
+  }
+
+  function ditherAndEmitBitmap(bmData, cw, ch, bx0, by0, bw, bh, params, isLaser, engraveLines, travF, engFeed, engZ, engS) {
+    const bmP = params.bitmap;
+    const metode = bmP.dither === 'grayscale' ? 0
+      : bmP.dither === 'sierra2' ? 2
+      : bmP.dither === 'bw' ? 3 : 1;
+    const floyd1 = [7, 4, 4, 1];
+    const sierra2 = [5, 3, 2, 4, 5, 4, 2, 2, 3, 2];
+    const dx = metode === 2 ? 2 : (metode === 3 ? 0 : 1);
+    const dy = metode === 2 ? 2 : (metode === 3 ? 0 : 1);
+    const row = cw * 4;
+    const xStep = bw / cw;
+    const yStep = bh / ch;
+    const bidir = params.engrave.bidirectional !== false;
+    const overshot = isLaser ? (Number(params.engrave.overshotMm) || Number(bmP.overshotMm) || 0) : 0;
+    const lsofs = isLaser ? (-(Number(params.engrave.laserOffsetMm) || 0) * 0.5) : 0;
+    const emitGcode = Array.isArray(engraveLines);
+    const scanSegs = [];
+
+    if (emitGcode) {
+      engraveLines.push('; op:engrave (bitmap ' + bmP.dither + ' ' + cw + 'x' + ch + ')');
+      if (!isLaser) {
+        engraveLines.push('M3 S' + engS);
+      }
+    }
+
+    for (let j = 0; j < ch; j++) {
+      if (j >= ch - dy) {
+        for (let i = 0; i < cw; i++) bmData[(j * cw + i) * 4 + 3] = 0;
+        continue;
+      }
+      for (let i = 0; i < dx; i++) bmData[(j * cw + i) * 4 + 3] = 0;
+      for (let i = Math.max(dx, cw - dx); i < cw; i++) bmData[(j * cw + i) * 4 + 3] = 0;
+      let gc = '';
+      let pxstart = cw;
+      let pxstop = 0;
+      let skip = true;
+
+      for (let i = dx; i < cw - dx; i++) {
+        const a = j * row + i * 4;
+        const oldr = bmData[a];
+        let newr;
+        if (metode === 0) {
+          newr = Math.max(4, Math.min(250, oldr));
+        } else {
+          newr = oldr > 128 ? 255 : 0;
+        }
+        const err = oldr - newr;
+        const cc = String.fromCharCode(Math.floor((255 - newr) / 10) + 97);
+        if (cc !== 'a') {
+          skip = false;
+          if (i < pxstart) pxstart = i;
+          if (i > pxstop) pxstop = i;
+        }
+        gc += cc;
+        bmData[a] = 128;
+        bmData[a + 1] = 128;
+        bmData[a + 2] = 255;
+        bmData[a + 3] = newr >= 250 ? 0 : 255;
+
+        if (metode < 3 && err !== 0) {
+          if (metode === 0 || metode === 1) {
+            const e16 = err / 16;
+            bmData[a + 4] += e16 * floyd1[0];
+            bmData[a + row - 4] += e16 * floyd1[1];
+            bmData[a + row] += e16 * floyd1[2];
+            bmData[a + row + 4] += e16 * floyd1[3];
+          } else if (metode === 2) {
+            const e32 = err / 32;
+            bmData[a + 4] += e32 * sierra2[0];
+            bmData[a + 8] += e32 * sierra2[1];
+            bmData[a + row - 8] += e32 * sierra2[2];
+            bmData[a + row - 4] += e32 * sierra2[3];
+            bmData[a + row] += e32 * sierra2[4];
+            bmData[a + row + 4] += e32 * sierra2[5];
+            bmData[a + row + 8] += e32 * sierra2[6];
+            bmData[a + 2 * row - 4] += e32 * sierra2[7];
+            bmData[a + 2 * row] += e32 * sierra2[8];
+            bmData[a + 2 * row + 4] += e32 * sierra2[9];
+          }
+        }
+      }
+
+      if (!skip && pxstop >= pxstart) {
+        const ipxstart = Math.max(0, pxstart - 2);
+        const ipxstop = Math.min(gc.length - 1, pxstop + 2);
+        const dir = (bidir && (j % 2 === 1)) ? -1 : 1;
+        let idx = dir === -1 ? ipxstop : ipxstart;
+        // Row y in world mm (Y-up: image top at by0+bh, bottom at by0, OR matching canvas Y)
+        const wy = by0 + (j + 0.5) * yStep;
+        let xStart = bx0 + (idx + dx) * xStep + lsofs * dir - dir * overshot;
+        let lv = 'a';
+        let burnStartX = null;
+
+        if (emitGcode) {
+          if (isLaser) {
+            engraveLines.push('M5');
+            engraveLines.push('G0 F' + travF + ' X' + r3(xStart) + ' Y' + r3(wy));
+          } else {
+            engraveLines.push('G0 F' + travF + ' Z' + r2(params.machine.safeZ));
+            engraveLines.push('G0 F' + travF + ' X' + r3(xStart) + ' Y' + r3(wy));
+          }
+        }
+
+        for (let k = ipxstart; k <= ipxstop; k++) {
+          const v = gc[idx] || 'a';
+          const wx = bx0 + (idx + dx) * xStep + lsofs * dir;
+          if (v !== lv) {
+            if (lv === 'a') {
+              burnStartX = wx;
+              if (emitGcode) {
+                if (isLaser) {
+                  if (overshot > 0 && burnStartX !== null) {
+                    engraveLines.push('G1 F' + engFeed + ' X' + r3(wx));
+                  } else {
+                    engraveLines.push('G0 F' + travF + ' X' + r3(wx));
+                  }
+                  const sVal = metode === 0 ? Math.round(((v.charCodeAt(0) - 97) / 25) * engS) : engS;
+                  engraveLines.push('M3 S' + sVal);
+                } else {
+                  engraveLines.push('G0 F' + travF + ' X' + r3(wx));
+                  engraveLines.push('G1 F' + engFeed + ' Z' + r3(engZ));
+                }
+              }
+            } else {
+              if (burnStartX != null) scanSegs.push([[burnStartX, wy], [wx, wy]]);
+              burnStartX = null;
+              if (emitGcode) {
+                engraveLines.push('G1 F' + engFeed + ' X' + r3(wx));
+                if (isLaser) engraveLines.push('M5');
+                else engraveLines.push('G0 F' + travF + ' Z' + r2(params.machine.safeZ));
+              }
+            }
+            lv = v;
+          }
+          idx += dir;
+        }
+        if (lv !== 'a' && burnStartX != null) {
+          const endX = bx0 + (idx + dx) * xStep + lsofs * dir;
+          scanSegs.push([[burnStartX, wy], [endX, wy]]);
+          if (emitGcode) {
+            engraveLines.push('G1 F' + engFeed + ' X' + r3(endX));
+            if (isLaser) {
+              engraveLines.push('M5');
+              if (overshot > 0) engraveLines.push('G1 F' + engFeed + ' X' + r3(endX + dir * overshot));
+            } else {
+              engraveLines.push('G0 F' + travF + ' Z' + r2(params.machine.safeZ));
+            }
+          }
+        } else if (emitGcode && isLaser && overshot > 0 && scanSegs.length) {
+          const lastSeg = scanSegs[scanSegs.length - 1];
+          engraveLines.push('G1 F' + engFeed + ' X' + r3(lastSeg[1][0] + dir * overshot));
+        }
+      }
+    }
+    if (emitGcode && isLaser && scanSegs.length) engraveLines.push('M5');
+    return scanSegs;
+  }
+
+  function rasterizeBitmapImage(im, normEngraveBounds, xformPt, params, isLaser, engraveLines, travF, engFeed, engZ, engS, warnings) {
+    const rawX = Number(im.x) || 0, rawY = Number(im.y) || 0;
+    const ax = isFinite(Number(im.ax)) ? Number(im.ax) : (Number(im.w) || 0);
+    const ay = isFinite(Number(im.ay)) ? Number(im.ay) : 0;
+    const bx = isFinite(Number(im.bx)) ? Number(im.bx) : 0;
+    const by = isFinite(Number(im.by)) ? Number(im.by) : (Number(im.h) || 0);
+    const p0 = xformPt([rawX, rawY]);
+    const p1 = xformPt([rawX + ax, rawY + ay]);
+    const p2 = xformPt([rawX + bx, rawY + by]);
+    const p3 = xformPt([rawX + ax + bx, rawY + ay + by]);
+
+    const bx0 = Math.min(p0[0], p1[0], p2[0], p3[0]);
+    const bx1 = Math.max(p0[0], p1[0], p2[0], p3[0]);
+    const by0 = Math.min(p0[1], p1[1], p2[1], p3[1]);
+    const by1 = Math.max(p0[1], p1[1], p2[1], p3[1]);
+    const bw = bx1 - bx0, bh = by1 - by0;
+    if (!(bw > 0.1 && bh > 0.1)) return null;
+
+    const maxRes = Math.max(0.02, Number(params.bitmap.maxResMm) || 0.1);
+    const yStep = Math.max(0.02, resolveEngraveStepMm(params.engrave.lineSpacingMm));
+    let cw = Math.max(4, Math.round(bw / maxRes));
+    let ch = Math.max(4, Math.round(bh / yStep));
+    const MAX_DIM = 2200;
+    if (cw > MAX_DIM || ch > MAX_DIM) {
+      const s = Math.min(MAX_DIM / cw, MAX_DIM / ch);
+      cw = Math.max(4, Math.round(cw * s));
+      ch = Math.max(4, Math.round(ch * s));
+    }
+
+    let bmData = null;
+    let outCanvas = null;
+
+    if (typeof document !== 'undefined' && im._img && im._img.width > 0 && im._img.height > 0) {
+      const img = im._img;
+      const c2 = document.createElement('canvas');
+      const scale2 = Math.min(1, 1024 / Math.max(img.width, img.height));
+      c2.width = Math.max(1, Math.round(img.width * scale2));
+      c2.height = Math.max(1, Math.round(img.height * scale2));
+      const ctx2 = c2.getContext('2d', { willReadFrequently: true });
+      ctx2.fillStyle = '#ffffff';
+      ctx2.fillRect(0, 0, c2.width, c2.height);
+      ctx2.drawImage(img, 0, 0, c2.width, c2.height);
+      const bm2 = ctx2.getImageData(0, 0, c2.width, c2.height);
+      applyBitmapToneAndSharpness(bm2.data, c2.width, c2.height, params.bitmap);
+      ctx2.putImageData(bm2, 0, 0);
+
+      outCanvas = document.createElement('canvas');
+      outCanvas.width = cw;
+      outCanvas.height = ch;
+      const ctx = outCanvas.getContext('2d', { willReadFrequently: true });
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, cw, ch);
+
+      const xStep = bw / cw;
+      const yStepEff = bh / ch;
+      if (normEngraveBounds && normEngraveBounds.length) {
+        ctx.save();
+        ctx.beginPath();
+        for (const poly of normEngraveBounds) {
+          if (!poly || poly.length < 3) continue;
+          ctx.moveTo((poly[0][0] - bx0) / xStep, (poly[0][1] - by0) / yStepEff);
+          for (let k = 1; k < poly.length; k++) {
+            ctx.lineTo((poly[k][0] - bx0) / xStep, (poly[k][1] - by0) / yStepEff);
+          }
+          ctx.closePath();
+        }
+        ctx.clip('evenodd');
+      }
+
+      // Affine map from c2 (0..c2.w, 0..c2.h) -> outCanvas (Y-down matching Sketcher/normEngraveBounds)
+      const sx0 = (p0[0] - bx0) / xStep, sy0 = (p0[1] - by0) / yStepEff;
+      const sx1 = (p1[0] - bx0) / xStep, sy1 = (p1[1] - by0) / yStepEff;
+      const sx2 = (p2[0] - bx0) / xStep, sy2 = (p2[1] - by0) / yStepEff;
+      ctx.setTransform(
+        (sx1 - sx0) / c2.width, (sy1 - sy0) / c2.width,
+        (sx2 - sx0) / c2.height, (sy2 - sy0) / c2.height,
+        sx0, sy0
+      );
+      ctx.drawImage(c2, 0, 0);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      if (normEngraveBounds && normEngraveBounds.length) ctx.restore();
+
+      const bm = ctx.getImageData(0, 0, cw, ch);
+      bmData = bm.data;
+      ditherAndEmitBitmap(bmData, cw, ch, bx0, by0, bw, bh, params, isLaser, engraveLines, travF, engFeed, engZ, engS);
+      ctx.putImageData(bm, 0, 0);
+    } else if (im.rgba && im.width > 0 && im.height > 0) {
+      // Headless / Node buffer path
+      const srcW = im.width, srcH = im.height;
+      const work = new Uint8ClampedArray(im.rgba);
+      applyBitmapToneAndSharpness(work, srcW, srcH, params.bitmap);
+      bmData = new Uint8ClampedArray(cw * ch * 4);
+      const xStep = bw / cw, yStepEff = bh / ch;
+      for (let j = 0; j < ch; j++) {
+        const wy = by0 + (j + 0.5) * yStepEff;
+        const sy = Math.min(srcH - 1, Math.max(0, Math.floor((j / ch) * srcH)));
+        for (let i = 0; i < cw; i++) {
+          const wx = bx0 + i * xStep;
+          let inside = true;
+          if (normEngraveBounds && normEngraveBounds.length) {
+            let parity = false;
+            for (const poly of normEngraveBounds) {
+              if (poly.length >= 3 && pointInPoly([wx, wy], poly)) parity = !parity;
+            }
+            inside = parity;
+          }
+          const dst = (j * cw + i) * 4;
+          if (!inside) {
+            bmData[dst] = 255; bmData[dst + 1] = 255; bmData[dst + 2] = 255; bmData[dst + 3] = 255;
+          } else {
+            const sx = Math.min(srcW - 1, Math.max(0, Math.floor((i / cw) * srcW)));
+            const sIdx = (sy * srcW + sx) * 4;
+            bmData[dst] = work[sIdx];
+            bmData[dst + 1] = work[sIdx + 1];
+            bmData[dst + 2] = work[sIdx + 2];
+            bmData[dst + 3] = 255;
+          }
+        }
+      }
+      ditherAndEmitBitmap(bmData, cw, ch, bx0, by0, bw, bh, params, isLaser, engraveLines, travF, engFeed, engZ, engS);
+    } else {
+      if (warnings) warnings.push('Bitmap image skipped (image data not yet decoded).');
+      return null;
+    }
+
+    return { x: bx0, y: by0, w: bw, h: bh, width: cw, height: ch, canvas: outCanvas };
+  }
+
+  function processBitmapPreview(imgEl, paramsJson, boundsPolys, imgMeta) {
+    if (!imgEl || !imgEl.width || !imgEl.height) return null;
+    const params = normalizeParams(paramsJson);
+    const meta = imgMeta || { x: 0, y: 0, w: imgEl.width * 0.1, h: imgEl.height * 0.1 };
+    const im = { ...meta, _img: imgEl };
+    return rasterizeBitmapImage(im, boundsPolys || [], (p) => p, params, true, null, 3000, 3000, 0, 255, null);
+  }
+
   function formatRupiah(v) {
     const n = Math.round(Number(v) || 0);
     const sign = n < 0 ? '-' : '';
@@ -2296,6 +2756,7 @@
     resolveEngraveStepMm,
     sortMachineOps,
     generate,
+    processBitmapPreview,
     encodeGX,
     decodeGX,
     parseGcodeToMoves,

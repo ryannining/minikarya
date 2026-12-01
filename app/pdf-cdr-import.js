@@ -1,6 +1,6 @@
-// MiniSketch lazy feature module: pdf-cdr
-window.MiniSketchModules = window.MiniSketchModules || Object.create(null);
-window.MiniSketchModules["pdf-cdr"] = function init_pdf_cdr(_H) {
+// MiniKarya lazy feature module: pdf-cdr
+window.MiniKaryaModules = window.MiniKaryaModules || Object.create(null);
+window.MiniKaryaModules["pdf-cdr"] = function init_pdf_cdr(_H) {
   'use strict';
   const {
     parseDxf, toast, pushHistory, importClearanceOffset, newId, importColorNormalized, ui, autoHandles, settings, joinImportedSegments, fitView, commit, TEXT_DEFAULT_FONT, addImportedTextObject, placeImageEntity, fitSelection, fmt, parsePdf, parseCdr
@@ -259,8 +259,8 @@ window.MiniSketchModules["pdf-cdr"] = function init_pdf_cdr(_H) {
     // used text would otherwise create frames whose glyphs only appear once
     // the face lands (and only after some later repaint). Wait for the face
     // here, before the first render.
-    if (o.textMode === 'text' && window.MiniSketchFonts) {
-      await window.MiniSketchFonts.load(TEXT_DEFAULT_FONT, 400, 'normal');
+    if (o.textMode === 'text' && window.MiniKaryaFonts) {
+      await window.MiniKaryaFonts.load(TEXT_DEFAULT_FONT, 400, 'normal');
     }
     // only frame the view when the sketch was empty — an import into existing
     // work must not move the camera
@@ -712,9 +712,9 @@ window.MiniSketchModules["pdf-cdr"] = function init_pdf_cdr(_H) {
       pendingDxf = null;
     });
   }
-  if (window.MiniSketchModals) {
-    window.MiniSketchModals.onMount('cdr-import-modal', wireCdrModal);
-    window.MiniSketchModals.onMount('dxf-import-modal', wireDxfModal);
+  if (window.MiniKaryaModals) {
+    window.MiniKaryaModals.onMount('cdr-import-modal', wireCdrModal);
+    window.MiniKaryaModals.onMount('dxf-import-modal', wireDxfModal);
   }
 
   return {

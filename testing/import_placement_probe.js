@@ -217,9 +217,9 @@ console.log('dimension labels & geometry');
   const pts = { 1: { x: 0, y: 0 }, 2: { x: 30, y: 40 } };
   const P = (id) => pts[id] || null;
   const api = new Function('fmt', 'P', names.map(slice).join('\n') + '\nreturn { dimMeasureLabel, distanceGeom };')(fmt, P);
-  check('D mode shows (50)', api.dimMeasureLabel({ axis: null }, g) === '(50)', api.dimMeasureLabel({ axis: null }, g));
-  check('H mode shows (30) without H prefix', api.dimMeasureLabel({ axis: 'x' }, g) === '(30)', api.dimMeasureLabel({ axis: 'x' }, g));
-  check('V mode shows (40) without V prefix', api.dimMeasureLabel({ axis: 'y' }, g) === '(40)', api.dimMeasureLabel({ axis: 'y' }, g));
+  check('D mode shows 50 (driving, no parens)', api.dimMeasureLabel({ axis: null }, g) === '50', api.dimMeasureLabel({ axis: null }, g));
+  check('H mode shows 30 without H prefix (driving)', api.dimMeasureLabel({ axis: 'x' }, g) === '30', api.dimMeasureLabel({ axis: 'x' }, g));
+  check('V mode shows 40 without V prefix (driving)', api.dimMeasureLabel({ axis: 'y' }, g) === '40', api.dimMeasureLabel({ axis: 'y' }, g));
   check('D reference shows (55), no nesting', api.dimMeasureLabel({ axis: null, reference: true, value: 55 }, g) === '(55)',
     api.dimMeasureLabel({ axis: null, reference: true, value: 55 }, g));
   check('H reference still measures the X span cleanly', api.dimMeasureLabel({ axis: 'x', reference: true, value: 55 }, g) === '(30)',

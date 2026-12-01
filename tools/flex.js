@@ -23,8 +23,8 @@
 (() => {
   'use strict';
 
-  const NS = window.MiniSketchTools;
-  const KEY = 'minisketch.v1.flexHinge';
+  const NS = window.MiniKaryaTools;
+  const KEY = 'minikarya.v1.flexHinge';
 
   const MIN_SPAN = 0.2;      // mm: a shorter cut than this is invisible to a laser
   const MIN_EDGE = 0.5;      // mm: a slit may not start exactly on an outline corner

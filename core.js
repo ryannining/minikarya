@@ -1,4 +1,4 @@
-// MiniSketch core — pure math and geometry. No DOM, no app state.
+// MiniKarya core — pure math and geometry. No DOM, no app state.
 //
 // Loaded before app.js as a plain <script> (works from file://, no build step).
 // Everything here must stay dependency-free and stateless so tests/smoke.js can

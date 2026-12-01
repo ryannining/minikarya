@@ -41,12 +41,12 @@ const sliceApp = (name) => {
 // ---- 1. Hershey orientation -------------------------------------------
 console.log('\n== single-line glyphs are not upside down ==');
 {
-  const sandbox = { window: {}, console, MiniSketchHershey: { data: {} } };
+  const sandbox = { window: {}, console, MiniKaryaHershey: { data: {} } };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'fonts', 'hershey-data.js'), 'utf8'), sandbox);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'fonts', 'hershey.js'), 'utf8'), sandbox);
-  const lay = vm.runInContext('MiniSketchHershey.layout("Hg", 100, 125)', sandbox);
+  const lay = vm.runInContext('MiniKaryaHershey.layout("Hg", 100, 125)', sandbox);
   let minY = Infinity, maxY = -Infinity;
   for (const st of lay.strokes) for (const p of st) {
     if (p.y < minY) minY = p.y;
@@ -63,13 +63,13 @@ console.log('\n== single-line glyphs are not upside down ==');
   const stubs = `
     const TEXT_REF = 100;
     const state = ${JSON.stringify(world)};
-    const window = { MiniSketchHershey: MiniSketchHersheyRef };
+    const window = { MiniKaryaHershey: MiniKaryaHersheyRef };
     function textMetricsOf() { return { width: 100, height: 100, ascent: 72, lineHeight: 125, lines: ['Hg'] }; }
     function textTrackingPx(e, s) { return ((e.tracking || 0) / 100) * s; }
   `;
-  const fn = new Function('MiniSketchHersheyRef',
+  const fn = new Function('MiniKaryaHersheyRef',
     stubs + sliceApp('textLocalStrokes') + '\nreturn textLocalStrokes;');
-  const local = fn(sandbox.MiniSketchHershey)({ text: 'Hg', single: true });
+  const local = fn(sandbox.MiniKaryaHershey)({ text: 'Hg', single: true });
   let lMin = Infinity, lMax = -Infinity;
   for (const st of local) for (const p of st) {
     if (p.y < lMin) lMin = p.y;
@@ -162,13 +162,13 @@ console.log('\n== deleting a text removes its guides and its dimension ==');
 // ---- 4. Hershey multi-line alignment -----------------------------------
 console.log('\n== Hershey align uses the slack against the widest line ==');
 {
-  const sandbox = { window: {}, console, MiniSketchHershey: { data: {} } };
+  const sandbox = { window: {}, console, MiniKaryaHershey: { data: {} } };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'fonts', 'hershey-data.js'), 'utf8'), sandbox);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'fonts', 'hershey.js'), 'utf8'), sandbox);
   const layout = (t, a) => vm.runInContext(
-    `MiniSketchHershey.layout(${JSON.stringify(t)}, 100, 125, ${JSON.stringify(a)})`, sandbox);
+    `MiniKaryaHershey.layout(${JSON.stringify(t)}, 100, 125, ${JSON.stringify(a)})`, sandbox);
   const minX = (strokes) => {
     let m = Infinity;
     for (const st of strokes) for (const p of st) if (p.x < m) m = p.x;
@@ -232,14 +232,14 @@ console.log('\n== text style persistence includes leading and align ==');
   };
   const fn = new Function('localStorage', 'TEXT_DEFAULT_FONT',
     'function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }\n' +
-    "const TEXT_STYLE_KEY = 'minisketch.textStyle.v1';\n" +
+    "const TEXT_STYLE_KEY = 'minikarya.textStyle.v1';\n" +
     sliceApp('textStyleLeading') + '\n' +
     sliceApp('textStyleAlign') + '\n' + sliceApp('loadTextStyle') + '\n' +
     sliceApp('saveTextStyle') + '\nreturn { loadTextStyle, saveTextStyle };');
   const { loadTextStyle, saveTextStyle } = fn(localStorage, 'Liberation Sans');
 
   // an OLD stored style (no leading/align) must load with the defaults
-  store['minisketch.textStyle.v1'] = JSON.stringify({ font: 'X', weight: 700, italic: true, tracking: 5 });
+  store['minikarya.textStyle.v1'] = JSON.stringify({ font: 'X', weight: 700, italic: true, tracking: 5 });
   let s = loadTextStyle();
   check('old style gains default leading', s.leading === 125, s.leading);
   check('old style gains default align', s.align === 'left', s.align);
@@ -253,7 +253,7 @@ console.log('\n== text style persistence includes leading and align ==');
   s = loadTextStyle();
   check('leading/align round-trip', s.leading === 150 && s.align === 'center', JSON.stringify(s));
 
-  delete store['minisketch.textStyle.v1'];
+  delete store['minikarya.textStyle.v1'];
   s = loadTextStyle();
   check('fresh fallback has leading/align', s.leading === 125 && s.align === 'left');
 }
@@ -270,15 +270,15 @@ console.log('\n== letter spacing: 100% = normal, and Hershey honours it ==');
   check('clamps to the old offset range', f(500) === 60 && f(0) === -30);
   check('garbage falls back to normal', f('x') === 0);
 
-  const sandbox = { window: {}, console, MiniSketchHershey: { data: {} } };
+  const sandbox = { window: {}, console, MiniKaryaHershey: { data: {} } };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'fonts', 'hershey-data.js'), 'utf8'), sandbox);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'fonts', 'hershey.js'), 'utf8'), sandbox);
-  const w0 = vm.runInContext('MiniSketchHershey.layout("ii", 100, 125, "left").width', sandbox);
-  const w1 = vm.runInContext('MiniSketchHershey.layout("ii", 100, 125, "left", 10).width', sandbox);
+  const w0 = vm.runInContext('MiniKaryaHershey.layout("ii", 100, 125, "left").width', sandbox);
+  const w1 = vm.runInContext('MiniKaryaHershey.layout("ii", 100, 125, "left", 10).width', sandbox);
   check('two glyphs gain two tracking steps', Math.abs(w1 - w0 - 20) < 1e-6, w1 - w0);
-  const w2 = vm.runInContext('MiniSketchHershey.layout("ii", 100, 125, "left", -5).width', sandbox);
+  const w2 = vm.runInContext('MiniKaryaHershey.layout("ii", 100, 125, "left", -5).width', sandbox);
   check('negative tracking tightens', Math.abs(w2 - w0 + 10) < 1e-6, w2 - w0);
 }
 

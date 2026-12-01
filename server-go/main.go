@@ -1,7 +1,7 @@
-// MiniSketch Go server — standalone replacement for `node server/serve.js`.
+// MiniKarya Go server — standalone replacement for `node server/serve.js`.
 //
-//   go build -o minisketch-go main.go static.go karyacnc.go aibridge.go marketplace.go
-//   ./minisketch-go [port]          (default 8090, binds 0.0.0.0 = LAN)
+//   go build -o minikarya-go main.go static.go karyacnc.go aibridge.go marketplace.go
+//   ./minikarya-go [port]          (default 8090, binds 0.0.0.0 = LAN)
 //
 // Serves the repository root (repo is one dir above this package), prefers the
 // dist/ mirror like the Node server, adds the PWA headers, and exposes the
@@ -49,7 +49,7 @@ func main() {
 	}
 
 	svr := &http.Server{Handler: mux}
-	fmt.Printf("minisketch-go server (statis + AI bridge + KaryaCNC proxy) on:\n")
+	fmt.Printf("minikarya-go server (statis + AI bridge + KaryaCNC proxy) on:\n")
 	fmt.Printf("  http://localhost:%s/\n", port)
 	for _, ip := range lanIPv4List() {
 		fmt.Printf("  http://%s:%s/\n", ip, port)

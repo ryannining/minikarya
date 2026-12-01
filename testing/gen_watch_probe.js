@@ -68,7 +68,7 @@ return { genWatchAdd, genWatchRemove, genWatchClear, genWatchDispatch,
   watchedCount: () => genWatchers.size };
 `;
 const factory = new Function('state', 'ui', 'window', 'solveSketch', 'toolApi', sandbox);
-const W = factory(state, ui, { MiniSketchTools: tools }, solveStub, () => ({}));
+const W = factory(state, ui, { MiniKaryaTools: tools }, solveStub, () => ({}));
 
 function solveStub() {
   solveRuns++;

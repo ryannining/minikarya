@@ -30,8 +30,8 @@ check('a circleSpline helper exists', /function circleSpline\(cx, cy, r\)/.test(
 
 // ---- run the apply path against a fake api ------------------------------
 const NS = { register(def) { NS.def = def; } };
-const sandbox = { window: { MiniSketchTools: NS }, localStorage: { getItem: () => null, setItem: () => {} } };
-const fn = new Function('window', 'localStorage', src + '\nreturn window.MiniSketchTools.def;');
+const sandbox = { window: { MiniKaryaTools: NS }, localStorage: { getItem: () => null, setItem: () => {} } };
+const fn = new Function('window', 'localStorage', src + '\nreturn window.MiniKaryaTools.def;');
 const def = fn(sandbox.window, sandbox.localStorage);
 
 // fields the dialog reads

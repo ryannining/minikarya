@@ -1,5 +1,5 @@
 'use strict';
-// Dev-only static server for testing MiniSketch from a phone/tablet.
+// Dev-only static server for testing MiniKarya from a phone/tablet.
 // The point is the headers: every response is no-store, so an edit to app.js
 // or styles.css shows up on the next pull-to-refresh instead of the browser
 // serving a stale copy from its HTTP cache (which has no service worker here,
@@ -80,7 +80,7 @@ server.listen(PORT, '0.0.0.0', () => {
       if (n.family === 'IPv4' && !n.internal) addrs.push(n.address);
     }
   }
-  console.log('minisketch static (no-store) on:');
+  console.log('minikarya static (no-store) on:');
   console.log('  http://localhost:' + PORT + '/');
   for (const a of addrs) console.log('  http://' + a + ':' + PORT + '/');
 });

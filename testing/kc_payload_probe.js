@@ -1,4 +1,4 @@
-// Regression probe for the MiniSketch -> KaryaCNC bridge.
+// Regression probe for the MiniKarya -> KaryaCNC bridge.
 //
 // 1. Slices the live CNC block out of ../app.js (never a copy of it) and runs it
 //    over a fixture sketch.

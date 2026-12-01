@@ -113,9 +113,9 @@ const world = {
   wrapPi: (a) => a, arcCubicNodes: () => [], render: () => {}, loopEntities: (l) => l && l.entities || []
 };
 
-const fakeWindow = { MiniSketchModules: {} };
+const fakeWindow = { MiniKaryaModules: {} };
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'app', 'boolean-engine.js'), 'utf8'), { window: fakeWindow, console });
-const api = fakeWindow.MiniSketchModules['boolean'](world);
+const api = fakeWindow.MiniKaryaModules['boolean'](world);
 
 // Art first (target), then every line entity of the two curves (tool).
 const artWrapper = Object.assign({}, artEnt, { _probePolys: artWorldContours.map(c => c.pts) });

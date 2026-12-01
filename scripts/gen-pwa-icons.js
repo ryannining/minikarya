@@ -1,5 +1,5 @@
 'use strict';
-// Zero-dependency PNG icon generator for MiniSketch PWA & iOS Safari compliance.
+// Zero-dependency PNG icon generator for MiniKarya PWA & iOS Safari compliance.
 // Generates anti-aliased RGBA PNG icons:
 //   - pwa-192x192.png (purpose: any)
 //   - pwa-512x512.png (purpose: any)

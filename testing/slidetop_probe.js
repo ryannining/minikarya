@@ -48,7 +48,7 @@ const NAMES = ['baseOutline', 'wallOutline', 'sideOutline',
 const consts = src.slice(src.indexOf('const NS ='), src.indexOf('// ---- edge patterns')) +
   src.slice(src.indexOf('// ---- edge patterns'), src.indexOf('// ---- panel outlines'));
 const H = new Function('window', consts + NAMES.map(slice).join('\n') +
-  '\nreturn {' + NAMES.concat(['bbox']).join(',') + '};')({ MiniSketchTools: {} });
+  '\nreturn {' + NAMES.concat(['bbox']).join(',') + '};')({ MiniKaryaTools: {} });
 
 const area = (pts) => Math.abs(C.signedAreaPts(pts));
 // the file rounds every coordinate to 3 decimals, so areas cannot match
@@ -439,7 +439,7 @@ function runTool() {
     getItem: (k) => (k in store ? store[k] : null),
     setItem: (k, v) => { store[k] = String(v); }
   };
-  const win = { MiniSketchTools: { list: [], register(t) { this.list.push(t); }, close() {}, open() {} } };
+  const win = { MiniKaryaTools: { list: [], register(t) { this.list.push(t); }, close() {}, open() {} } };
   const out = {
     entities: [], notes: [], grouped: [], history: 0, items: [], sheet: null, view: { x: 0, y: 0 }
   };
@@ -473,7 +473,7 @@ function runTool() {
   };
   out.view = api.s2w(640, 400);
   new Function('window', 'document', 'localStorage', src)(win, document, localStorage);
-  win.MiniSketchTools.list[0].apply(api);
+  win.MiniKaryaTools.list[0].apply(api);
   const names = ['Base', 'Front', 'Back', 'Left side', 'Right side', 'Slide', 'Rail', 'Rail'];
   out.items = out.entities.filter(e => e.color !== '#ff0000').map((e, i) => {
     const b = H.bbox([e.pts]);

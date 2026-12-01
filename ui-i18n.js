@@ -1,9 +1,9 @@
-// ui-i18n.js — Unified EN / ID UI localization for MiniSketch.
-// Synced with the existing File -> Lang switch (localStorage key: minisketch.help.lang).
+// ui-i18n.js — Unified EN / ID UI localization for MiniKarya.
+// Synced with the existing File -> Lang switch (localStorage key: minikarya.help.lang).
 (function () {
   'use strict';
 
-  const LANG_KEY = 'minisketch.help.lang';
+  const LANG_KEY = 'minikarya.help.lang';
 
   const DICT = {
     en: {
@@ -63,6 +63,8 @@
       'btn.move': 'Move',
       'btn.flipX': 'Flip X',
       'btn.flipY': 'Flip Y',
+      'btn.flipArc': 'Flip Arc',
+      'btn.flipArcTitle': 'Flip the arc to the other side of its chord (convex ↔ concave)',
       'btn.rotCcw': 'Rot ←',
       'btn.rotCw': 'Rot →',
       'btn.group': 'Group',
@@ -204,7 +206,7 @@
       'dlg.settingsLead': 'Click a group header to expand it. Hover or focus any field for details. Tolerances are in millimetres and saved per browser.',
       'dlg.settingsSearch': 'Search settings… (e.g. offset, snap, curve, frame)',
       'dlg.settingsReset': 'Reset defaults',
-      'dlg.docsTitle': 'MiniSketch Documentation',
+      'dlg.docsTitle': 'MiniKarya Documentation',
       'dlg.docsOpenTab': 'Open in new tab',
       'dlg.helpFullDocs': 'Full guide…',
       'dlg.tfToggle': 'L/T/W/H',
@@ -325,7 +327,7 @@
       'chat.extEditTitle': 'Send this extension to AI Chat (Mode: Extension) to edit, test, and install',
       'chat.extMgrNotLoaded': 'Extension Manager is not loaded.',
       'chat.extPublish': 'Publish…',
-      'chat.extPublishTitle': 'Publish permanently to Cloud Community, MiniSketch Server, or GitHub Marketplace',
+      'chat.extPublishTitle': 'Publish permanently to Cloud Community, MiniKarya Server, or GitHub Marketplace',
       'chat.extDownloadJs': 'Download .js',
       'chat.extDownloaded': 'Downloaded {fn}',
       'chat.extDownloadFail': 'Download failed.',
@@ -367,15 +369,15 @@
 
       // PWA & Offline
       'pwa.install': 'Install',
-      'pwa.installTitle': 'Install MiniSketch as an offline app on your device',
+      'pwa.installTitle': 'Install MiniKarya as an offline app on your device',
       'pwa.offlineBanner': 'Offline Mode — using local cache',
       'pwa.updateReady': 'App update ready',
       'pwa.reload': 'Reload',
       'pwa.iosTitle': 'Install on iPhone / iPad',
-      'pwa.iosLead': 'Add MiniSketch to your Home Screen for full-screen standalone launch and 100% offline CAD/CAM access.',
+      'pwa.iosLead': 'Add MiniKarya to your Home Screen for full-screen standalone launch and 100% offline CAD/CAM access.',
       'pwa.iosStep1': 'Tap the Share button in Safari toolbar.',
       'pwa.iosStep2': 'Scroll down and tap Add to Home Screen.',
-      'pwa.iosStep3': 'Tap Add, then launch MiniSketch from your Home Screen.'
+      'pwa.iosStep3': 'Tap Add, then launch MiniKarya from your Home Screen.'
     },
 
     id: {
@@ -435,6 +437,8 @@
       'btn.move': 'Geser',
       'btn.flipX': 'Balik X',
       'btn.flipY': 'Balik Y',
+      'btn.flipArc': 'Balik Busur',
+      'btn.flipArcTitle': 'Balikkan busur ke sisi lain talinya (cembung ↔ cekung)',
       'btn.rotCcw': 'Putar ←',
       'btn.rotCw': 'Putar →',
       'btn.group': 'Grup',
@@ -578,7 +582,7 @@
       'dlg.settingsLead': 'Klik nama grup untuk membukanya. Arahkan kursor atau fokuskan kolom untuk keterangan. Toleransi dalam milimeter dan tersimpan per browser.',
       'dlg.settingsSearch': 'Cari pengaturan… (mis. offset, snap, curve, frame)',
       'dlg.settingsReset': 'Reset standar',
-      'dlg.docsTitle': 'Dokumentasi MiniSketch',
+      'dlg.docsTitle': 'Dokumentasi MiniKarya',
       'dlg.docsOpenTab': 'Buka di tab baru',
       'dlg.helpFullDocs': 'Panduan lengkap…',
       'dlg.tfToggle': 'L/T/W/H',
@@ -699,7 +703,7 @@
       'chat.extEditTitle': 'Kirim kode ekstensi ke AI Chat (Mode: Extension) untuk diedit, diuji, dan dipasang',
       'chat.extMgrNotLoaded': 'Extension Manager belum dimuat.',
       'chat.extPublish': 'Terbitkan…',
-      'chat.extPublishTitle': 'Terbitkan ke Cloud Community, MiniSketch Server, atau GitHub Marketplace',
+      'chat.extPublishTitle': 'Terbitkan ke Cloud Community, MiniKarya Server, atau GitHub Marketplace',
       'chat.extDownloadJs': 'Unduh .js',
       'chat.extDownloaded': 'Terunduh {fn}',
       'chat.extDownloadFail': 'Unduh gagal.',
@@ -741,15 +745,15 @@
 
       // PWA & Offline
       'pwa.install': 'Pasang',
-      'pwa.installTitle': 'Pasang MiniSketch sebagai aplikasi offline di perangkat Anda',
+      'pwa.installTitle': 'Pasang MiniKarya sebagai aplikasi offline di perangkat Anda',
       'pwa.offlineBanner': 'Mode Offline — memakai cache lokal',
       'pwa.updateReady': 'Pembaruan aplikasi siap',
       'pwa.reload': 'Muat ulang',
       'pwa.iosTitle': 'Pasang di iPhone / iPad',
-      'pwa.iosLead': 'Tambahkan MiniSketch ke Layar Utama agar terbuka layar penuh dan berjalan 100% offline.',
+      'pwa.iosLead': 'Tambahkan MiniKarya ke Layar Utama agar terbuka layar penuh dan berjalan 100% offline.',
       'pwa.iosStep1': 'Ketuk tombol Share (Bagikan) di bilah alat Safari.',
       'pwa.iosStep2': 'Gulir ke bawah lalu ketuk Add to Home Screen (Tambah ke Layar Utama).',
-      'pwa.iosStep3': 'Ketuk Add, lalu buka MiniSketch dari Layar Utama.'
+      'pwa.iosStep3': 'Ketuk Add, lalu buka MiniKarya dari Layar Utama.'
     }
   };
 
@@ -820,7 +824,7 @@
     return currentLang;
   }
 
-  window.MiniSketchI18n = {
+  window.MiniKaryaI18n = {
     getLang,
     setLang,
     t,

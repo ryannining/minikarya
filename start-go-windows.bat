@@ -4,8 +4,8 @@ cd /d "%~dp0"
 
 if "%PORT%"=="" set "PORT=8090"
 
-set "BIN=server-go\bin\minisketch-go.exe"
-if not exist "%BIN%" set "BIN=server-go\minisketch-go.exe"
+set "BIN=server-go\bin\minikarya-go.exe"
+if not exist "%BIN%" set "BIN=server-go\minikarya-go.exe"
 if not exist "%BIN%" (
   echo.
   echo [ERROR] Binary Go tidak ditemukan: %BIN%
@@ -25,7 +25,7 @@ if not errorlevel 1 (
 )
 
 echo ============================================================
-echo  MiniSketch + KaryaCNC CAM - Go server
+echo  MiniKarya + KaryaCNC CAM - Go server
 echo ============================================================
 echo Menjalankan server di http://localhost:%PORT%/ ...
 echo Tekan Ctrl+C untuk menghentikan server.

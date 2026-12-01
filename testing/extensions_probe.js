@@ -1,4 +1,4 @@
-// Probe for MiniSketch Extension System, AI Extension Builder, and Marketplace Server API.
+// Probe for MiniKarya Extension System, AI Extension Builder, and Marketplace Server API.
 // Run: node testing/extensions_probe.js
 'use strict';
 
@@ -179,16 +179,16 @@ function callBridge(bridgeHandler, method, url, headers, body) {
     };
     sandbox.window = sandbox;
     vm.runInNewContext(registrySrc, sandbox);
-    const R = sandbox.MiniSketchTools;
+    const R = sandbox.MiniKaryaTools;
 
     const badSyntax = R.validateExtensionCode('function broken( {');
     check('validateExtensionCode catches syntax error', !badSyntax.ok && badSyntax.errors.some(e => /syntax/i.test(e)));
 
-    const badBareState = R.validateExtensionCode(`(() => { MiniSketchTools.register({ id: 'bad-state', apply(api) { return state.entities; } }); })();`);
+    const badBareState = R.validateExtensionCode(`(() => { MiniKaryaTools.register({ id: 'bad-state', apply(api) { return state.entities; } }); })();`);
     check('validateExtensionCode catches bare state. access', !badBareState.ok && badBareState.errors.some(e => /api\.state/.test(e)));
 
     const badModalId = R.validateExtensionCode(`(() => {
-      MiniSketchTools.register({
+      MiniKaryaTools.register({
         id: 'bad-modal',
         modalId: 'bm-modal',
         modal: '<div id="bm-modal"><input id="bm-a"></div>',
@@ -197,14 +197,14 @@ function callBridge(bridgeHandler, method, url, headers, body) {
     })();`);
     check('validateExtensionCode catches missing modal IDs', !badModalId.ok && badModalId.errors.some(e => /bm-missing/.test(e)));
 
-    const badIcon = R.validateExtensionCode(`(() => { MiniSketchTools.register({ id: 'bad-ic', icon: '<svg onclick="evil()"><script>alert(1)</script></svg>', modalId: 'bi-m', modal: '<div id="bi-m"></div>', apply(api){} }); })();`);
+    const badIcon = R.validateExtensionCode(`(() => { MiniKaryaTools.register({ id: 'bad-ic', icon: '<svg onclick="evil()"><script>alert(1)</script></svg>', modalId: 'bi-m', modal: '<div id="bi-m"></div>', apply(api){} }); })();`);
     check('validateExtensionCode rejects unsafe SVG icon', !badIcon.ok && badIcon.errors.some(e => /icon SVG/i.test(e)));
     check('sanitizeIconSvg strips unsafe script/onclick SVG', !/script|onclick/i.test(R.sanitizeIconSvg('<svg onclick="evil()"><script>1</script></svg>')));
 
     const varIdOk = R.validateExtensionCode(`(() => {
       const ID = 'keychain-var';
       const MODAL_HTML = '<div id="kv-m"><input id="kv-w" value="40"></div>';
-      MiniSketchTools.register({
+      MiniKaryaTools.register({
         id: ID,
         label: 'Keychain',
         modalId: 'kv-m',
@@ -220,7 +220,7 @@ function callBridge(bridgeHandler, method, url, headers, body) {
       const label = 'Keychain Shorthand';
       const modalId = 'ks-m';
       const modal = '<div id="ks-m"><input id="ks-r"></div>';
-      MiniSketchTools.register({
+      MiniKaryaTools.register({
         id,
         label,
         modalId,
@@ -233,7 +233,7 @@ function callBridge(bridgeHandler, method, url, headers, body) {
 
     const tplVarModalMissing = R.validateExtensionCode(`(() => {
       const MODAL_HTML = '<div id="kt-m"><input id="kt-a"></div>';
-      MiniSketchTools.register({
+      MiniKaryaTools.register({
         "id": \`keychain-tpl\`,
         "label": "Keychain Tpl",
         modalId: 'kt-m',
@@ -251,14 +251,14 @@ function callBridge(bridgeHandler, method, url, headers, body) {
         modal: '<div id="ko-m"></div>',
         apply(api) { api.pushHistory(); api.cmdGroupSelection({noHistory:true}); const wrap = {name:'x'}; wrap.name = 'Obj'; api.commit(); }
       };
-      MiniSketchTools.register(toolDef);
+      MiniKaryaTools.register(toolDef);
     })();`);
     check('validateExtensionCode captures object variable passed to register(toolDef)', objVarOk.ok && objVarOk.extracted.id === 'keychain-obj', objVarOk.errors.join('; '));
 
     const runtimeFallbackOk = R.validateExtensionCode(`(() => {
       const ID = 'keychain-fb';
       const label = 'Keychain Fallback';
-      MiniSketchTools.register({
+      MiniKaryaTools.register({
         id: ID,
         label: label,
         modalId: 'kf-m',
@@ -282,7 +282,7 @@ function callBridge(bridgeHandler, method, url, headers, body) {
     check('#ext-panel-count reflects active tool count', panelCount.textContent === '1');
 
     const sampleExt = `(() => {
-      MiniSketchTools.register({
+      MiniKaryaTools.register({
         id: 'sample-tag',
         label: 'Sample Tag',
         title: 'Sample generator',
@@ -303,7 +303,7 @@ function callBridge(bridgeHandler, method, url, headers, body) {
 
     const prevRes = R.installExtension({ name: 'Sample Tag' }, sampleExt, { preview: true });
     check('preview install succeeds', prevRes.ok && prevRes.tool.preview === true);
-    check('preview install does NOT persist to localStorage', !storage.getItem('minisketch.v1.ext.installed'));
+    check('preview install does NOT persist to localStorage', !storage.getItem('minikarya.v1.ext.installed'));
     check('preview button appears in #tools-row', !!doc.getElementById('btn-sample-tag'));
 
     const instRes = R.installExtension({
@@ -314,7 +314,7 @@ function callBridge(bridgeHandler, method, url, headers, body) {
       catalogUrl: 'https://example.com/ext/catalog.json'
     }, sampleExt, { source: 'marketplace' });
     check('permanent install succeeds', instRes.ok && instRes.tool.builtIn === false);
-    const savedList = JSON.parse(storage.getItem('minisketch.v1.ext.installed'));
+    const savedList = JSON.parse(storage.getItem('minikarya.v1.ext.installed'));
     check('permanent install persists icon, sourceUrl, catalogUrl to localStorage',
       savedList.length === 1 &&
       savedList[0].catalogUrl === 'https://example.com/ext/catalog.json' &&
@@ -322,7 +322,7 @@ function callBridge(bridgeHandler, method, url, headers, body) {
       /<svg/.test(savedList[0].icon));
     check('#ext-panel-count increments when extension enabled', panelCount.textContent === '2');
 
-    const cantOverwriteBuiltin = R.installExtension({}, `(() => { MiniSketchTools.register({ id: 'builtin-box', apply(api){} }); })();`);
+    const cantOverwriteBuiltin = R.installExtension({}, `(() => { MiniKaryaTools.register({ id: 'builtin-box', apply(api){} }); })();`);
     check('cannot overwrite built-in tool', !cantOverwriteBuiltin.ok);
 
     R.setEnabled('sample-tag', false);
@@ -336,15 +336,15 @@ function callBridge(bridgeHandler, method, url, headers, body) {
     const sb2 = { console, setTimeout, clearTimeout, localStorage: storage, document: doc2 };
     sb2.window = sb2;
     vm.runInNewContext(registrySrc, sb2);
-    sb2.MiniSketchTools.register({ id: 'builtin-box', label: 'Box', apply() {} });
-    sb2.MiniSketchTools.mount(mockApi, hostRow2);
+    sb2.MiniKaryaTools.register({ id: 'builtin-box', label: 'Box', apply() {} });
+    sb2.MiniKaryaTools.mount(mockApi, hostRow2);
     check('disabled extension remains hidden across reload', !doc2.getElementById('btn-sample-tag'));
-    sb2.MiniSketchTools.setEnabled('sample-tag', true);
+    sb2.MiniKaryaTools.setEnabled('sample-tag', true);
     check('re-enabling after reload restores button', !!doc2.getElementById('btn-sample-tag'));
 
-    const unBuiltin = sb2.MiniSketchTools.uninstallExtension('builtin-box');
+    const unBuiltin = sb2.MiniKaryaTools.uninstallExtension('builtin-box');
     check('uninstall refuses built-in tool', !unBuiltin.ok);
-    const unExt = sb2.MiniSketchTools.uninstallExtension('sample-tag');
+    const unExt = sb2.MiniKaryaTools.uninstallExtension('sample-tag');
     check('uninstall removes dynamic extension cleanly', unExt.ok && !doc2.getElementById('btn-sample-tag'));
 
     // Built-in tools all declare version and valid SVG icon
@@ -373,7 +373,7 @@ function callBridge(bridgeHandler, method, url, headers, body) {
       const sandbox = { console, setTimeout, clearTimeout, Math, localStorage: storage, document: doc };
       sandbox.window = sandbox;
       vm.runInNewContext(registrySrc, sandbox);
-      const R = sandbox.MiniSketchTools;
+      const R = sandbox.MiniKaryaTools;
       const v = R.validateExtensionCode(src);
       check(item.id + ' passes static validateExtensionCode() and has SVG icon', v.ok && /<svg\b/i.test(v.extracted.icon || '') && /<svg\b/i.test(item.icon || ''), v.errors.join('; '));
 
@@ -453,11 +453,11 @@ function callBridge(bridgeHandler, method, url, headers, body) {
 
     const badId = await callBridge(bridgeHandler, 'POST', '/api/marketplace/publish', { origin: 'http://127.0.0.1:8090' }, JSON.stringify({
       meta: { id: '../evil', name: 'Evil' },
-      code: 'MiniSketchTools.register({ id: "../evil", apply(){} });'
+      code: 'MiniKaryaTools.register({ id: "../evil", apply(){} });'
     }));
     check('publish rejects path traversal ID with 400', badId.statusCode === 400);
 
-    const validCode = `(() => { MiniSketchTools.register({ id: 'test-jig', label: 'Test Jig', modalId: 'tj-m', modal: '<div id="tj-m"></div>', apply(api){ api.pushHistory(); api.cmdGroupSelection({noHistory:true}); api.commit(); } }); })();`;
+    const validCode = `(() => { MiniKaryaTools.register({ id: 'test-jig', label: 'Test Jig', modalId: 'tj-m', modal: '<div id="tj-m"></div>', apply(api){ api.pushHistory(); api.cmdGroupSelection({noHistory:true}); api.commit(); } }); })();`;
     const pub1 = await callBridge(bridgeHandler, 'POST', '/api/marketplace/publish', { origin: 'http://127.0.0.1:8090' }, JSON.stringify({
       meta: { id: 'test-jig', name: 'Test Jig', version: '1.0.0', author: 'Tester', category: 'Jigs', description: 'A test jig' },
       code: validCode
@@ -484,7 +484,7 @@ function callBridge(bridgeHandler, method, url, headers, body) {
     }));
     check('publish with overwrite:true succeeds (200)', upd.statusCode === 200 && JSON.parse(upd.body).entry.version === '1.0.1');
 
-    const varJigCode = `(() => { const id = 'var-jig'; MiniSketchTools.register({ id, label: 'Var Jig', apply(api){} }); })();`;
+    const varJigCode = `(() => { const id = 'var-jig'; MiniKaryaTools.register({ id, label: 'Var Jig', apply(api){} }); })();`;
     const pubVarOk = await callBridge(bridgeHandler, 'POST', '/api/marketplace/publish', { origin: 'http://127.0.0.1:8090' }, JSON.stringify({
       meta: { id: 'var-jig', name: 'Var Jig', version: '1.0.0' },
       code: varJigCode
@@ -560,26 +560,26 @@ function callBridge(bridgeHandler, method, url, headers, body) {
     sb.window = sb;
     vm.runInNewContext(skillsSrc, sb);
     vm.runInNewContext(promptSrc, sb);
-    await sb.MiniSketchAIPrompt.ready();
-    await sb.MiniSketchAIPrompt.ensureExtPrompt();
-    const extSysMsg = sb.MiniSketchAIPrompt.systemMessage([{ role: 'user', content: 'buat coaster' }], null, [], { extMode: true });
+    await sb.MiniKaryaAIPrompt.ready();
+    await sb.MiniKaryaAIPrompt.ensureExtPrompt();
+    const extSysMsg = sb.MiniKaryaAIPrompt.systemMessage([{ role: 'user', content: 'buat coaster' }], null, [], { extMode: true });
     check('systemMessage({ extMode: true }) uses Extension Builder prompt',
-      extSysMsg && extSysMsg.content.includes('MiniSketchTools.register'));
+      extSysMsg && extSysMsg.content.includes('MiniKaryaTools.register'));
 
     vm.runInNewContext(chatSrc, sb);
-    const extracted = sb.MiniSketchAI.extractExtensionCode('Berikut kodenya:\n```js\n(() => { MiniSketchTools.register({ id: "foo-tool", apply(){} }); })();\n```\nSilakan test.');
+    const extracted = sb.MiniKaryaAI.extractExtensionCode('Berikut kodenya:\n```js\n(() => { MiniKaryaTools.register({ id: "foo-tool", apply(){} }); })();\n```\nSilakan test.');
     check('extractExtensionCode extracts fenced JS tool block', extracted && extracted.includes('foo-tool'));
-    const extractedUnfenced = sb.MiniSketchAI.extractExtensionCode('(function(){ const reg = window.MiniSketchTools; reg.register({ id: "un-fenced", apply(){} }); })();');
+    const extractedUnfenced = sb.MiniKaryaAI.extractExtensionCode('(function(){ const reg = window.MiniKaryaTools; reg.register({ id: "un-fenced", apply(){} }); })();');
     check('extractExtensionCode extracts unfenced (function(){...}) extension block', extractedUnfenced && extractedUnfenced.includes('un-fenced'));
-    check('extractExtensionCode returns null for normal SVG/text', sb.MiniSketchAI.extractExtensionCode('<svg><rect/></svg>') === null);
+    check('extractExtensionCode returns null for normal SVG/text', sb.MiniKaryaAI.extractExtensionCode('<svg><rect/></svg>') === null);
 
     vm.runInNewContext(mgrSrc, sb);
     check('manager compareVersions compares semantic versions',
-      sb.MiniSketchExtensions._debug.compareVersions('1.2.0', '1.1.9') > 0 &&
-      sb.MiniSketchExtensions._debug.compareVersions('1.0.0', '1.0.0') === 0);
+      sb.MiniKaryaExtensions._debug.compareVersions('1.2.0', '1.1.9') > 0 &&
+      sb.MiniKaryaExtensions._debug.compareVersions('1.0.0', '1.0.0') === 0);
     check('manager resolveUrl resolves relative scriptUrl against catalog URL',
-      sb.MiniSketchExtensions._debug.resolveUrl('extensions/coaster-maker.js', 'https://example.com/mkt/catalog.json') === 'https://example.com/mkt/extensions/coaster-maker.js' &&
-      sb.MiniSketchExtensions._debug.resolveUrl('extensions/coaster-maker.js', 'http://127.0.0.1:8090/api/marketplace/catalog') === 'http://127.0.0.1:8090/marketplace/extensions/coaster-maker.js');
+      sb.MiniKaryaExtensions._debug.resolveUrl('extensions/coaster-maker.js', 'https://example.com/mkt/catalog.json') === 'https://example.com/mkt/extensions/coaster-maker.js' &&
+      sb.MiniKaryaExtensions._debug.resolveUrl('extensions/coaster-maker.js', 'http://127.0.0.1:8090/api/marketplace/catalog') === 'http://127.0.0.1:8090/marketplace/extensions/coaster-maker.js');
 
     // Chat extension card rendering & recovery buttons (single pinned #chat-ext-dock above prompt)
     const { doc: cDoc, byId: cById, makeEl: cMakeEl } = makeFakeDom();
@@ -621,18 +621,18 @@ function callBridge(bridgeHandler, method, url, headers, body) {
     const validAiTurn = {
       role: 'ai',
       done: true,
-      text: '```js\n(() => {\n  const ID = "keychain-tag";\n  MiniSketchTools.register({\n    id: ID,\n    label: "Keychain",\n    icon: \'<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5"/></svg>\',\n    modalId: "kc-m",\n    modal: \'<div id="kc-m"><input id="kc-w" value="40"></div>\',\n    apply(api) { const w = document.getElementById("kc-w").value; api.pushHistory(); api.cmdGroupSelection({noHistory:true}); const wrap = {name:"x"}; wrap.name = "Keychain " + w; api.commit(); }\n  });\n})();\n```'
+      text: '```js\n(() => {\n  const ID = "keychain-tag";\n  MiniKaryaTools.register({\n    id: ID,\n    label: "Keychain",\n    icon: \'<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5"/></svg>\',\n    modalId: "kc-m",\n    modal: \'<div id="kc-m"><input id="kc-w" value="40"></div>\',\n    apply(api) { const w = document.getElementById("kc-w").value; api.pushHistory(); api.cmdGroupSelection({noHistory:true}); const wrap = {name:"x"}; wrap.name = "Keychain " + w; api.commit(); }\n  });\n})();\n```'
     };
     const brokenAiTurn = {
       role: 'ai',
       done: true,
-      text: '```js\n(() => {\n  MiniSketchTools.register({\n    label: "Broken Keychain",\n    apply(api) {}\n  });\n})();\n```'
+      text: '```js\n(() => {\n  MiniKaryaTools.register({\n    label: "Broken Keychain",\n    apply(api) {}\n  });\n})();\n```'
     };
 
     // Turn 1 -> Turn 2: older valid turn, latest broken turn
-    cSb.MiniSketchAI.mode = 'chat';
-    cSb.MiniSketchAI.log = [validAiTurn, brokenAiTurn];
-    cSb.MiniSketchAI.renderLog();
+    cSb.MiniKaryaAI.mode = 'chat';
+    cSb.MiniKaryaAI.log = [validAiTurn, brokenAiTurn];
+    cSb.MiniKaryaAI.renderLog();
     const chatHost = cDoc.getElementById('chat-log');
     const chatDock = cDoc.getElementById('chat-ext-dock');
     const logCards = findAll(chatHost, n => n.className === 'chat-ext');
@@ -661,8 +661,8 @@ function callBridge(bridgeHandler, method, url, headers, body) {
       /Invalid/i.test(cDoc.getElementById('ext-imp-status').textContent));
 
     // Turn 3: AI repairs the extension -> dock replaces broken card with latest valid card
-    cSb.MiniSketchAI.log = [validAiTurn, brokenAiTurn, validAiTurn];
-    cSb.MiniSketchAI.renderLog();
+    cSb.MiniKaryaAI.log = [validAiTurn, brokenAiTurn, validAiTurn];
+    cSb.MiniKaryaAI.renderLog();
     const dockCards2 = findAll(chatDock, n => n.className === 'chat-ext');
     const validCard = dockCards2[0];
     const validBtns = findAll(validCard, n => n.tagName === 'BUTTON');
@@ -682,12 +682,12 @@ function callBridge(bridgeHandler, method, url, headers, body) {
       !validBtns.some(b => b.textContent === 'Minta AI Perbaiki'));
 
     // Switching to History hides the dock; clearing session hides & empties it
-    cSb.MiniSketchAI.mode = 'log';
-    cSb.MiniSketchAI.renderLog();
+    cSb.MiniKaryaAI.mode = 'log';
+    cSb.MiniKaryaAI.renderLog();
     check('History tab hides #chat-ext-dock', chatDock.hidden === true);
-    cSb.MiniSketchAI.mode = 'chat';
-    cSb.MiniSketchAI.log = [];
-    cSb.MiniSketchAI.renderLog();
+    cSb.MiniKaryaAI.mode = 'chat';
+    cSb.MiniKaryaAI.log = [];
+    cSb.MiniKaryaAI.renderLog();
     check('New/empty session empties and hides #chat-ext-dock',
       chatDock.hidden === true && findAll(chatDock, n => n.className === 'chat-ext').length === 0);
 
@@ -727,8 +727,8 @@ function callBridge(bridgeHandler, method, url, headers, body) {
       byId.set(id, node);
     }
 
-    const v1Code = `(() => { MiniSketchTools.register({ id: 'up-tool', label: 'Up Tool', version: '1.0.0', icon: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="4"/></svg>', modalId: 'up-m', modal: '<div id="up-m"></div>', apply(api){ api.pushHistory(); api.cmdGroupSelection({noHistory:true}); api.commit(); } }); })();`;
-    const v2Code = `(() => { MiniSketchTools.register({ id: 'up-tool', label: 'Up Tool', version: '1.1.0', icon: '<svg viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10"/></svg>', modalId: 'up-m', modal: '<div id="up-m"></div>', apply(api){ api.pushHistory(); api.cmdGroupSelection({noHistory:true}); api.commit(); } }); })();`;
+    const v1Code = `(() => { MiniKaryaTools.register({ id: 'up-tool', label: 'Up Tool', version: '1.0.0', icon: '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="4"/></svg>', modalId: 'up-m', modal: '<div id="up-m"></div>', apply(api){ api.pushHistory(); api.cmdGroupSelection({noHistory:true}); api.commit(); } }); })();`;
+    const v2Code = `(() => { MiniKaryaTools.register({ id: 'up-tool', label: 'Up Tool', version: '1.1.0', icon: '<svg viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10"/></svg>', modalId: 'up-m', modal: '<div id="up-m"></div>', apply(api){ api.pushHistory(); api.cmdGroupSelection({noHistory:true}); api.commit(); } }); })();`;
 
     const toasts = [];
     const sb = {
@@ -764,8 +764,8 @@ function callBridge(bridgeHandler, method, url, headers, body) {
     sb.window = sb;
     vm.runInNewContext(registrySrc, sb);
     vm.runInNewContext(mgrSrc, sb);
-    sb.MiniSketchTools.mount({ state: { entities: {} }, toast: (m) => toasts.push(m) }, doc.getElementById('tools-row'));
-    sb.MiniSketchTools.installExtension({
+    sb.MiniKaryaTools.mount({ state: { entities: {} }, toast: (m) => toasts.push(m) }, doc.getElementById('tools-row'));
+    sb.MiniKaryaTools.installExtension({
       id: 'up-tool',
       name: 'Up Tool',
       version: '1.0.0',
@@ -773,17 +773,17 @@ function callBridge(bridgeHandler, method, url, headers, body) {
       sourceUrl: 'http://127.0.0.1:8090/mkt/extensions/up-tool.js',
       catalogUrl: 'http://127.0.0.1:8090/mkt/catalog.json'
     }, v1Code);
-    sb.MiniSketchExtensions.mount({ state: { entities: {} }, toast: (m) => toasts.push(m) });
+    sb.MiniKaryaExtensions.mount({ state: { entities: {} }, toast: (m) => toasts.push(m) });
 
-    const checkRes = await sb.MiniSketchExtensions.checkUpdates({ silent: false, autoApply: false });
+    const checkRes = await sb.MiniKaryaExtensions.checkUpdates({ silent: false, autoApply: false });
     check('checkUpdates detects newer catalog version 1.0.0 -> 1.1.0',
       checkRes.checked === 1 && checkRes.updates.length === 1 && checkRes.updates[0].toVersion === '1.1.0');
     check('side Check Updates button shows available count',
       doc.getElementById('btn-ext-check-updates').textContent === 'Updates (1)' &&
       doc.getElementById('ext-inst-update-all').hidden === false);
 
-    const applied = await sb.MiniSketchExtensions.applyAllUpdates();
-    const afterCatalog = sb.MiniSketchTools.getCatalogState().find(x => x.id === 'up-tool');
+    const applied = await sb.MiniKaryaExtensions.applyAllUpdates();
+    const afterCatalog = sb.MiniKaryaTools.getCatalogState().find(x => x.id === 'up-tool');
     const updatedBtn = doc.getElementById('btn-up-tool');
     check('applyAllUpdates upgrades installed extension to v1.1.0 in storage & DOM button',
       applied === 1 &&
@@ -792,7 +792,7 @@ function callBridge(bridgeHandler, method, url, headers, body) {
       doc.getElementById('btn-ext-check-updates').textContent === 'Check Updates');
 
     // Test autoApply mode from v1.0.0 -> v1.1.0 directly
-    sb.MiniSketchTools.installExtension({
+    sb.MiniKaryaTools.installExtension({
       id: 'up-tool',
       name: 'Up Tool',
       version: '1.0.0',
@@ -800,8 +800,8 @@ function callBridge(bridgeHandler, method, url, headers, body) {
       sourceUrl: 'http://127.0.0.1:8090/mkt/extensions/up-tool.js',
       catalogUrl: 'http://127.0.0.1:8090/mkt/catalog.json'
     }, v1Code);
-    const autoRes = await sb.MiniSketchExtensions.checkUpdates({ silent: true, autoApply: true });
-    const afterAuto = sb.MiniSketchTools.getCatalogState().find(x => x.id === 'up-tool');
+    const autoRes = await sb.MiniKaryaExtensions.checkUpdates({ silent: true, autoApply: true });
+    const afterAuto = sb.MiniKaryaTools.getCatalogState().find(x => x.id === 'up-tool');
     check('autoApply upgrades extension automatically when newer version exists',
       autoRes.applied === 1 && afterAuto && afterAuto.version === '1.1.0');
   }
@@ -862,9 +862,9 @@ function callBridge(bridgeHandler, method, url, headers, body) {
     const sb = { console, setTimeout, clearTimeout, localStorage: storage, document: doc };
     sb.window = sb;
     vm.runInNewContext(registrySrc, sb);
-    sb.MiniSketchTools.mount({ state: { entities: {} }, toast: (m) => toasts.push(m) }, makeEl('DIV'));
-    const boomRes = sb.MiniSketchTools.installExtension({ name: 'Boom' }, `(() => {
-      MiniSketchTools.register({
+    sb.MiniKaryaTools.mount({ state: { entities: {} }, toast: (m) => toasts.push(m) }, makeEl('DIV'));
+    const boomRes = sb.MiniKaryaTools.installExtension({ name: 'Boom' }, `(() => {
+      MiniKaryaTools.register({
         id: 'boom-tool',
         label: 'Boom',
         modalId: 'boom-m',
@@ -872,7 +872,7 @@ function callBridge(bridgeHandler, method, url, headers, body) {
         apply() { throw new Error('kaboom'); }
       });
     })();`);
-    sb.MiniSketchTools.open('boom-tool');
+    sb.MiniKaryaTools.open('boom-tool');
     let uncaught = false;
     try {
       (okBtn.listeners.click || []).forEach(fn => fn());
@@ -933,7 +933,7 @@ function callBridge(bridgeHandler, method, url, headers, body) {
     const sb = {
       console, setTimeout, clearTimeout, setInterval, clearInterval, performance: { now: () => Date.now() },
       TextDecoder, TextEncoder, AbortController, URL,
-      MiniSketchFonts: { index: () => [{ family: 'Liberation Sans' }, { family: 'Liberation Serif' }] },
+      MiniKaryaFonts: { index: () => [{ family: 'Liberation Sans' }, { family: 'Liberation Serif' }] },
       localStorage: createStorage(),
       document: { currentScript: null, getElementById: () => null, querySelector: () => null, querySelectorAll: () => [], addEventListener: () => {} },
       fetch: async (url) => {
@@ -947,12 +947,12 @@ function callBridge(bridgeHandler, method, url, headers, body) {
     sb.window = sb;
     vm.runInNewContext(skillsSrc, sb);
     vm.runInNewContext(promptSrc, sb);
-    await sb.MiniSketchAIPrompt.ready();
-    await sb.MiniSketchAIPrompt.ensureExtPrompt();
+    await sb.MiniKaryaAIPrompt.ready();
+    await sb.MiniKaryaAIPrompt.ensureExtPrompt();
 
-    const cadMsg = sb.MiniSketchAIPrompt.systemMessage([{ role: 'user', content: 'buat tulisan' }], { count: 0 }, [], {});
-    const svgMsg = sb.MiniSketchAIPrompt.systemMessage([{ role: 'user', content: 'gambar bintang' }], { count: 2 }, [], { svgMode: true });
-    const extMsg = sb.MiniSketchAIPrompt.systemMessage([{ role: 'user', content: 'buat coaster' }], { count: 2 }, [], { extMode: true });
+    const cadMsg = sb.MiniKaryaAIPrompt.systemMessage([{ role: 'user', content: 'buat tulisan' }], { count: 0 }, [], {});
+    const svgMsg = sb.MiniKaryaAIPrompt.systemMessage([{ role: 'user', content: 'gambar bintang' }], { count: 2 }, [], { svgMode: true });
+    const extMsg = sb.MiniKaryaAIPrompt.systemMessage([{ role: 'user', content: 'buat coaster' }], { count: 2 }, [], { extMode: true });
 
     check('CAD mode injects AVAILABLE FONTS + CURRENT DOCUMENT while SVG & Ext skip font dump bloat',
       cadMsg.content.includes('AVAILABLE FONTS') &&
@@ -974,8 +974,8 @@ function callBridge(bridgeHandler, method, url, headers, body) {
       svgMsg.content.includes('<g id='));
 
     vm.runInNewContext(mgrSrc, sb);
-    const hl = sb.MiniSketchExtensions.highlightCode;
-    check('MiniSketchExtensions.highlightCode is exported', typeof hl === 'function');
+    const hl = sb.MiniKaryaExtensions.highlightCode;
+    check('MiniKaryaExtensions.highlightCode is exported', typeof hl === 'function');
 
     const unescapeHtml = (s) => String(s)
       .replace(/<[^>]+>/g, '')
@@ -986,7 +986,7 @@ function callBridge(bridgeHandler, method, url, headers, body) {
 
     const sampleMixed = `// Test JS + HTML + CSS + SVG
 (() => {
-  const NS = window.MiniSketchTools;
+  const NS = window.MiniKaryaTools;
   const ID = 'test-hl';
   const html = \`<style>.box { padding: 8px; color: #ff0000; }</style>
 <div id="\${ID}-modal" style="display:flex;gap:6px"><button onclick="return true">OK</button></div>\`;
@@ -1033,31 +1033,31 @@ function callBridge(bridgeHandler, method, url, headers, body) {
       };
       sb.window = sb;
       vm.runInNewContext(chatSrc, sb);
-      sb.MiniSketchAI.mount({ settings: { aiModel: '', aiThinkLevel: 'normal' }, state: { entities: {} } });
+      sb.MiniKaryaAI.mount({ settings: { aiModel: '', aiThinkLevel: 'normal' }, state: { entities: {} } });
       return { sb, doc };
     }
 
     const first = mountChatSandbox();
     check('AI builderMode defaults to svg on fresh storage',
-      first.sb.MiniSketchAI.builderMode === 'svg' && first.doc.getElementById('chat-builder-mode').value === 'svg');
-    first.sb.MiniSketchAI.setBuilderMode('ext');
-    check('Switching to Extension mode saves minisketch.chat.builderMode in localStorage',
-      storage.getItem('minisketch.chat.builderMode') === 'ext');
+      first.sb.MiniKaryaAI.builderMode === 'svg' && first.doc.getElementById('chat-builder-mode').value === 'svg');
+    first.sb.MiniKaryaAI.setBuilderMode('ext');
+    check('Switching to Extension mode saves minikarya.chat.builderMode in localStorage',
+      storage.getItem('minikarya.chat.builderMode') === 'ext');
 
     const reloaded = mountChatSandbox();
     check('AI builderMode restores Extension mode & UI after simulated browser restart',
-      reloaded.sb.MiniSketchAI.builderMode === 'ext' &&
+      reloaded.sb.MiniKaryaAI.builderMode === 'ext' &&
       reloaded.doc.getElementById('chat-builder-mode').value === 'ext' &&
       /parametric CNC tool/i.test(reloaded.doc.getElementById('chat-input').placeholder));
 
-    reloaded.sb.MiniSketchAI.setBuilderMode('svg');
+    reloaded.sb.MiniKaryaAI.setBuilderMode('svg');
     const reloadedSvg = mountChatSandbox();
     check('Switching back to SVG persists svg across simulated restart',
-      reloadedSvg.sb.MiniSketchAI.builderMode === 'svg' &&
+      reloadedSvg.sb.MiniKaryaAI.builderMode === 'svg' &&
       reloadedSvg.doc.getElementById('chat-builder-mode').value === 'svg');
 
     check('app.js syncAiQuickControls preserves Extension placeholder when builderMode === "ext"',
-      /MiniSketchAI\.builderMode === 'ext'/.test(fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8')));
+      /MiniKaryaAI\.builderMode === 'ext'/.test(fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8')));
 
     const aiDoc = fs.readFileSync(path.join(ROOT, 'docs', 'ai.html'), 'utf8');
     const extDoc = fs.readFileSync(path.join(ROOT, 'docs', 'extensions.html'), 'utf8');

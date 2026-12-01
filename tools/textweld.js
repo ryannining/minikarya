@@ -27,8 +27,8 @@
 (() => {
   'use strict';
 
-  const NS = window.MiniSketchTools;
-  const KEY = 'minisketch.v1.textweld';
+  const NS = window.MiniKaryaTools;
+  const KEY = 'minikarya.v1.textweld';
   const CUT = '#000000';
   const MARK = '#ff0000';
   const KEY_EPS = 1e-4;       // mm: coordinate grid for point-coincidence comparison
@@ -60,19 +60,6 @@
       }
       return d;
     });
-  }
-
-  function ringsBBox(rings) {
-    let box = null;
-    for (const r of rings) {
-      const b = polyBBox(r);
-      if (!b) continue;
-      box = box ? {
-        minX: Math.min(box.minX, b.minX), minY: Math.min(box.minY, b.minY),
-        maxX: Math.max(box.maxX, b.maxX), maxY: Math.max(box.maxY, b.maxY)
-      } : b;
-    }
-    return box;
   }
 
   // A curve loop ({nodes:[{x,y,o,i}], closed}) -> a sampled ring, for bbox /
@@ -147,7 +134,7 @@
     for (const l of A) for (const nd of l.nodes || []) aKeys.add(nodeKey(nd, KEY_EPS));
 
     const order = objects.slice().sort((a, b) =>
-      (ringsBBox([a.outer]).minX - ringsBBox([b.outer]).minX));
+      (api.ringsBBox([a.outer]).minX - api.ringsBBox([b.outer]).minX));
     const leftLoops = [], redRuns = [];
     let joints = 0;
     for (const o of order) {
@@ -345,7 +332,7 @@
       let shiftX = 0, shiftY = 0;
       if (prev) {
         const o = api.P(prev.p0);
-        const nb = ringsBBox(weld.A.map(sampleLoop));
+        const nb = api.ringsBBox(weld.A.map(sampleLoop));
         if (o && nb) { shiftX = o.x - nb.minX; shiftY = o.y - nb.minY; }
         api.removeEntity(prev.id);
       } else if (srcIds) {

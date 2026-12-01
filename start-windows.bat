@@ -5,7 +5,7 @@ cd /d "%~dp0"
 if "%PORT%"=="" set "PORT=8090"
 
 echo ============================================================
-echo  MiniSketch + KaryaCNC CAM - Windows Local Server Launcher
+echo  MiniKarya + KaryaCNC CAM - Windows Local Server Launcher
 echo ============================================================
 
 where node >nul 2>&1
@@ -28,10 +28,10 @@ if %NODE_MAJOR% LSS 18 (
   exit /b 1
 )
 
-rem If MiniSketch is already listening on %PORT%, just open the browser
+rem If MiniKarya is already listening on %PORT%, just open the browser
 node -e "const http=require('http');const r=http.get('http://127.0.0.1:%PORT%/api/karyacnc/health',res=>{process.exit(res.statusCode===200?0:1)});r.on('error',()=>process.exit(1));r.setTimeout(600,()=>{r.destroy();process.exit(1);});"
 if not errorlevel 1 (
-  echo Server MiniSketch sudah berjalan di http://localhost:%PORT%/
+  echo Server MiniKarya sudah berjalan di http://localhost:%PORT%/
   start "" "http://localhost:%PORT%/"
   exit /b 0
 )

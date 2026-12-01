@@ -1,7 +1,7 @@
-# Brief — Teknik Optimasi Join/Chaining di KaryaCNC (untuk AI MiniSketch)
+# Brief — Teknik Optimasi Join/Chaining di KaryaCNC (untuk AI MiniKarya)
 
-> **Kepada:** AI yang mengerjakan **MiniSketch asli**.
-> **Tujuan:** berbagi teknik yang membuat join di KaryaCNC cepat, agar bisa diterapkan pada join MiniSketch (yang saat ini sangat lambat di file besar, mis. ribuan segmen dari PDF mahasiswa).
+> **Kepada:** AI yang mengerjakan **MiniKarya asli**.
+> **Tujuan:** berbagi teknik yang membuat join di KaryaCNC cepat, agar bisa diterapkan pada join MiniKarya (yang saat ini sangat lambat di file besar, mis. ribuan segmen dari PDF mahasiswa).
 > **Lokasi kode referensi:** `frontend/public/appcore.js` — blok `if (join)` di `pathstoText1` (PASS 1 & 2), helper `jc*`, dan `gridQueryRing`/`srtGrid` di `sortedgcode`.
 
 ---
@@ -61,7 +61,7 @@ Tidak semua path di-scan penuh; cukup yang ujungnya dekat. Lalu kandidat **disor
 
 ---
 
-## 7. Rekomendasi spesifik untuk MiniSketch
+## 7. Rekomendasi spesifik untuk MiniKarya
 
 1. **Buat indeks ujung segmen** (uniform grid ATAU `Map` keyed oleh koordinat bulat, seperti `cncChains`) agar pencarian ujung yang bersentuhan bukan scan semua.
 2. **Bounding-box pre-rejection** sebelum uji overlap/duplikat.
@@ -80,9 +80,9 @@ Tidak semua path di-scan penuh; cukup yang ujungnya dekat. Lalu kandidat **disor
 
 ---
 
-## 9. Status implementasi di MiniSketch
+## 9. Status implementasi di MiniKarya
 
-Teknik di atas sudah diterapkan dan ter-commit di repo MiniSketch:
+Teknik di atas sudah diterapkan dan ter-commit di repo MiniKarya:
 
 - **Join saat import** (`joinImportedSegments`): hanya warna sama, jarak minimal
   `joinImportTol` (Settings → Geometry), dedupe garis dobel persis **sebelum**

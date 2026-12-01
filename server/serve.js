@@ -1,5 +1,5 @@
 'use strict';
-// MiniSketch combined server: static files + AI bridge on ONE port.
+// MiniKarya combined server: static files + AI bridge on ONE port.
 //
 //   node server/serve.js [port]        (default 8090, binds 0.0.0.0 = LAN)
 //
@@ -9,7 +9,7 @@
 // so an edit to app.js/styles.css shows up on the next pull-to-refresh.
 //
 // From another PC or phone: http://<ip-desktop-ini>:8090/
-// In MiniSketch settings, AI bridge URL may stay EMPTY: the app then uses its
+// In MiniKarya settings, AI bridge URL may stay EMPTY: the app then uses its
 // own origin (http://<host>:8090). Fill it in only for a bridge elsewhere.
 
 const http = require('http');
@@ -21,7 +21,7 @@ const { bridgeHandler } = require('./ai-bridge.js');
 const PORT = +(process.argv[2] || process.env.PORT || 8090);
 const ROOT = path.resolve(__dirname, '..');
 const DIST_ROOT = path.join(ROOT, 'dist');
-const ENV_RAW = process.env.MINISKETCH_RAW === '1';
+const ENV_RAW = process.env.MINIKARYA_RAW === '1';
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -202,8 +202,8 @@ function sendJson(res, status, obj, extraHeaders) {
 }
 
 function sanitizeKaryaFilename(raw) {
-  const clean = String(raw || 'minisketch_job.gcode').replace(/[^a-zA-Z0-9._-]/g, '_');
-  return clean || 'minisketch_job.gcode';
+  const clean = String(raw || 'minikarya_job.gcode').replace(/[^a-zA-Z0-9._-]/g, '_');
+  return clean || 'minikarya_job.gcode';
 }
 
 function handleKaryaCncProxy(req, res, pathname) {
@@ -577,7 +577,7 @@ if (require.main === module) {
         if (n.family === 'IPv4' && !n.internal) addrs.push(n.address);
       }
     }
-    console.log('minisketch server (statis + AI bridge + KaryaCNC proxy) on:');
+    console.log('minikarya server (statis + AI bridge + KaryaCNC proxy) on:');
     console.log('  http://localhost:' + PORT + '/');
     for (const a of addrs) console.log('  http://' + a + ':' + PORT + '/');
     console.log('  AI bridge: endpoint /api/chat di port yang sama — "AI bridge URL" di Settings boleh kosong');

@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "minisketch",
+      "name": "minikarya",
       "dependencies": {
         "@firebase/eslint-plugin-security-rules": "^0.0.2",
         "eslint": "^10.15.0",

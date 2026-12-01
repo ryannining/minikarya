@@ -2,8 +2,8 @@
 (() => {
   'use strict';
 
-  const NS = window.MiniSketchTools;
-  const KEY = 'minisketch.v1.ext.divider-grid';
+  const NS = window.MiniKaryaTools;
+  const KEY = 'minikarya.v1.ext.divider-grid';
 
   function plan(p) {
     if (!(p.len >= 40 && p.wid >= 40)) return { ok: false, why: 'length and width must be at least 40 mm' };
@@ -74,7 +74,7 @@
     icon: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2" y="3" width="12" height="10" rx="0.8"/><path d="M6 3v10M10 3v10M2 8h12"/></svg>',
     title: 'Half-lap slotted drawer organizer divider strips',
     version: '1.0.0',
-    author: 'MiniSketch Official',
+    author: 'MiniKarya Official',
     category: 'Box & Joinery',
     modalId: 'divider-grid-modal',
     modal: `

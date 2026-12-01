@@ -1,9 +1,9 @@
-// ai/ui-strings.js — MiniSketch (upstream master) USER-FACING STRINGS (EN / ID).
+// ai/ui-strings.js — MiniKarya (upstream master) USER-FACING STRINGS (EN / ID).
 //
-// Read by ai/chat.js as window.MiniSketchAIStrings. Loaded before ai/chat.js.
+// Read by ai/chat.js as window.MiniKaryaAIStrings. Loaded before ai/chat.js.
 // Missing keys fall back to chat.js defaults.
 
-window.MiniSketchAIStrings = {
+window.MiniKaryaAIStrings = {
   en: {
     offlineNoEndpoint: 'No bridge connected: run "node server/serve.js" and open http://127.0.0.1:8090 (or set AI bridge URL in Settings). Offline basic commands still work: "100x60 box", "circle d50", "move 10,0", "delete".',
     errorPrefix: 'Bridge error: ',

@@ -1,6 +1,6 @@
-// MiniSketch lazy feature module: settings-ui
-window.MiniSketchModules = window.MiniSketchModules || Object.create(null);
-window.MiniSketchModules["settings-ui"] = function init_settings_ui(_H) {
+// MiniKarya lazy feature module: settings-ui
+window.MiniKaryaModules = window.MiniKaryaModules || Object.create(null);
+window.MiniKaryaModules["settings-ui"] = function init_settings_ui(_H) {
   'use strict';
   const {
     settings, GOOGLE_DEFAULT_BASE, isGeminiBaseUrl, uiPrompt, saveAiProviders, toast, loadSettings, clampSetting, applySettings, saveSettings, syncWallIndicator, render, settingsDefaults
@@ -155,7 +155,7 @@ window.MiniSketchModules["settings-ui"] = function init_settings_ui(_H) {
       def: 0.05, min: 0.005, max: 1, step: 0.005,
       help: 'One number, shown in both this window and the KaryaCNC window: circles and arcs are flattened so they never deviate more than this. Smaller = smoother and more points; 0.05 mm is a good laser default, 0.02 mm for fine detail.' },
     { group: 'AI chat', key: 'aiBridgeUrl', label: 'AI bridge URL', unit: '', text: true, def: '',
-      help: 'AI bridge server (server/serve.js), e.g. http://127.0.0.1:8090. Empty = the same server that served MiniSketch (needs the app served over http, not opened as a file). With no server at all the chat tab falls back to offline mode: it parses simple Indonesian/English commands directly, no LLM needed.' },
+      help: 'AI bridge server (server/serve.js), e.g. http://127.0.0.1:8090. Empty = the same server that served MiniKarya (needs the app served over http, not opened as a file). With no server at all the chat tab falls back to offline mode: it parses simple Indonesian/English commands directly, no LLM needed.' },
     { group: 'AI chat', key: 'aiProviderGoogle', label: 'Google Gemini', unit: '', bool: true, def: false,
       help: 'Pakai Google Gemini sebagai provider: cukup isi AI API key dan model (mis. gemini-2.5-flash). Base URL otomatis ke https://generativelanguage.googleapis.com/v1beta — field AI API base URL diabaikan. Matikan centang ini untuk endpoint OpenAI-compatible biasa (z.ai, DeepSeek, dst.) dengan base URL sendiri.' },
     { group: 'AI chat', key: 'aiApiUrl', label: 'AI API base URL', unit: '', text: true, def: '',
@@ -178,10 +178,10 @@ window.MiniSketchModules["settings-ui"] = function init_settings_ui(_H) {
     host.innerHTML = '';
     // open/closed state survives reopening the modal (per browser)
     let openState = null;
-    try { openState = JSON.parse(localStorage.getItem('minisketch.settings.open') || 'null'); } catch (err) { openState = null; }
+    try { openState = JSON.parse(localStorage.getItem('minikarya.settings.open') || 'null'); } catch (err) { openState = null; }
     const saveOpenState = () => {
       try {
-        localStorage.setItem('minisketch.settings.open', JSON.stringify(
+        localStorage.setItem('minikarya.settings.open', JSON.stringify(
           [...host.querySelectorAll('details.settings-group')].map(d => ({ g: d.dataset.group, open: d.open }))));
       } catch (err) { /* private mode: just do not persist */ }
     };
@@ -198,11 +198,11 @@ window.MiniSketchModules["settings-ui"] = function init_settings_ui(_H) {
       if (sp.key === 'aiModel') continue;
       // KaryaCNC serves the AI chat through its own built-in Go proxy
       // (/api/chat), so it has no separate Node bridge to point at. It hides
-      // the "AI bridge URL" row by setting window.MiniSketchUI.showBridgeUrl
+      // the "AI bridge URL" row by setting window.MiniKaryaUI.showBridgeUrl
       // = false in its app-specific ai/ui-flags.js (never synced). Upstream
-      // MiniSketch leaves the flag unset -> defaults to true -> row shows.
+      // MiniKarya leaves the flag unset -> defaults to true -> row shows.
       if (sp.key === 'aiBridgeUrl' &&
-          window.MiniSketchUI && window.MiniSketchUI.showBridgeUrl === false) {
+          window.MiniKaryaUI && window.MiniKaryaUI.showBridgeUrl === false) {
         continue;
       }
       // P1-13: hidden keys (lives in a menu toggle) still show as a readonly
@@ -592,8 +592,8 @@ window.MiniSketchModules["settings-ui"] = function init_settings_ui(_H) {
           statusEl.className = 'ai-test-status is-ok';
           statusEl.textContent = '✓ Terhubung (' + list.length + ' model tersedia)';
           statusEl.title = list.slice(0, 12).join(', ');
-          if (list.length && window.MiniSketchAI && window.MiniSketchAI.fillModelList) {
-            window.MiniSketchAI.fillModelList(list);
+          if (list.length && window.MiniKaryaAI && window.MiniKaryaAI.fillModelList) {
+            window.MiniKaryaAI.fillModelList(list);
           }
         } catch (err) {
           statusEl.className = 'ai-test-status is-err';
@@ -649,7 +649,7 @@ window.MiniSketchModules["settings-ui"] = function init_settings_ui(_H) {
     syncWallIndicator();
     render();
     // keep the AI chat panel title in sync (provider/model shown there)
-    try { if (window.MiniSketchAI && window.MiniSketchAI.updateTitle) window.MiniSketchAI.updateTitle(); } catch (err) { /* ignore */ }
+    try { if (window.MiniKaryaAI && window.MiniKaryaAI.updateTitle) window.MiniKaryaAI.updateTitle(); } catch (err) { /* ignore */ }
     // P1-13: Apply keeps the modal open — the search + tweak loop stays alive.
     // Close explicitly with Close / Esc / backdrop.
     toast('Settings applied');
@@ -673,8 +673,8 @@ window.MiniSketchModules["settings-ui"] = function init_settings_ui(_H) {
     const settingsReset = document.getElementById('settings-reset');
     if (settingsReset) settingsReset.addEventListener('click', resetSettingsForm);
   }
-  if (window.MiniSketchModals) {
-    window.MiniSketchModals.onMount('settings-modal', wireSettingsModal);
+  if (window.MiniKaryaModals) {
+    window.MiniKaryaModals.onMount('settings-modal', wireSettingsModal);
   }
 
   return {

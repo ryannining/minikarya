@@ -8,7 +8,7 @@
 const fs = require('fs');
 const path = require('path');
 const NW = require(path.join(__dirname, '..', 'tools', 'nest.js'));
-global.MiniSketchNest = NW; // worker global untuk modul io
+global.MiniKaryaNest = NW; // worker global untuk modul io
 const io = require(path.join(__dirname, '..', 'tools', 'nest_io.js'));
 const appSrc = fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8');
 let pass = 0, fail = 0;

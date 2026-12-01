@@ -12,8 +12,8 @@
 (() => {
   'use strict';
 
-  const NS = window.MiniSketchTools;
-  const KEY = 'minisketch.v1.spiral';
+  const NS = window.MiniKaryaTools;
+  const KEY = 'minikarya.v1.spiral';
   const ARC_ERR = 0.02;      // mm: max deviation of one chord from the true arc
   const MAX_TURNS = 400;
   const MAX_STARTS = 8;

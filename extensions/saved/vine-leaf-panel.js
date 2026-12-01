@@ -1,8 +1,8 @@
-// saved by MiniSketch (server disk) — id: vine-leaf-panel
+// saved by MiniKarya (server disk) — id: vine-leaf-panel
 // label: Sulur Daun
 (() => {
   'use strict';
-  const NS = window.MiniSketchTools;
+  const NS = window.MiniKaryaTools;
   const ID = 'vine-leaf-panel';
   const el = (id) => document.getElementById(id);
 
@@ -215,7 +215,7 @@
     return out;
   }
 
-  MiniSketchTools.register({
+  MiniKaryaTools.register({
     id: ID,
     label: 'Sulur Daun',
     title: 'Panel ACP Pola Aliran Sulur Daun Siap Cutting',
@@ -375,10 +375,7 @@
         }
       }
 
-      for (const hole of holeRings) {
-        const hid = api.addPanelEntity(hole, '#000000');
-        if (hid) madeIds.push(hid);
-      }
+      madeIds.push(...api.addPanelEntities(holeRings, '#000000'));
 
       api.commit();
 
@@ -387,20 +384,11 @@
         return;
       }
 
-      api.ui.selection = madeIds.map((id) => ({ kind: 'entity', id }));
-      api.cmdGroupSelection({ noHistory: true });
-
-      const wrap = api.ui.selection.length === 1 ? api.state.entities[api.ui.selection[0].id] : null;
-      if (wrap && wrap.type === 'art') {
-        wrap.gen = {
-          kind: ID,
-          params: { w, h, margin, leafLen, leafWidth, bridge, curl, density, seed }
-        };
-        wrap.name = createOuterFrame
-          ? `Panel Sulur ${api.fmt(w)}x${api.fmt(h)}`
-          : `Panel Sulur (Custom Wadah)`;
-        api.commit();
-      }
+      api.finishGroup(madeIds, {
+        kind: ID,
+        params: { w, h, margin, leafLen, leafWidth, bridge, curl, density, seed },
+        name: createOuterFrame ? `Panel Sulur ${api.fmt(w)}x${api.fmt(h)}` : `Panel Sulur (Custom Wadah)`
+      });
 
       api.toast(`Panel Sulur selesai (${holeRings.length} lubang cutting)`);
     }

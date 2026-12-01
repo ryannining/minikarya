@@ -27,7 +27,7 @@ const check = (name, cond, extra) => {
 };
 
 // ---- load the tracer the way the browser does --------------------------
-// tools/trace.js is a plain script that registers window.MiniSketchTrace.
+// tools/trace.js is a plain script that registers window.MiniKaryaTrace.
 // In Node there is no window, so stand one up before evaluating it. ImageTracerJS
 // installs itself on `self` when it sees a CommonJS `module`, so `self` has
 // to point at the same object the tracer will land on.
@@ -48,11 +48,11 @@ vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(path.join(ROOT, 'tools', 'imagetracer.js'), 'utf8'), sandbox);
 vm.runInContext(fs.readFileSync(path.join(ROOT, 'tools', 'subpixel_trace.js'), 'utf8'), sandbox);
 vm.runInContext(traceSrc, sandbox);
-const T = win.MiniSketchTrace;
+const T = win.MiniKaryaTrace;
 
 console.log('\n== the tracer module loads ==');
 {
-  check('tools/trace.js registers window.MiniSketchTrace', !!T);
+  check('tools/trace.js registers window.MiniKaryaTrace', !!T);
   check('it exposes trace / toImageData / binarize',
     typeof T.trace === 'function' && typeof T.toImageData === 'function' && typeof T.binarize === 'function');
 }

@@ -6,7 +6,7 @@
 // ax / ay / bx / by are never declared in either function -> ReferenceError on
 // every call. cmdBooleanExact catches it (app.js:11880), toasts "Exact boolean
 // failed", and silently falls back to Clipper, which flattens + re-fits: the
-// garbage geometry. MiniSketch.flipSpline() has the same bug.
+// garbage geometry. MiniKarya.flipSpline() has the same bug.
 //
 // Run: node testing/boolean_chain_probe.js
 const fs = require('fs');

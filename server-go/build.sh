@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the MiniSketch Go server for Linux (static) and Windows.
+# Build the MiniKarya Go server for Linux (static) and Windows.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -11,8 +11,8 @@ fi
 mkdir -p bin
 
 echo "==> Linux amd64 (static)"
-CGO_ENABLED=0 "$GO_BIN" build -ldflags="-s -w" -o bin/minisketch-go .
+CGO_ENABLED=0 "$GO_BIN" build -ldflags="-s -w" -o bin/minikarya-go .
 echo "==> Windows amd64 (static)"
-CGO_ENABLED=0 GOOS=windows GOARCH=amd64 "$GO_BIN" build -ldflags="-s -w" -o bin/minisketch-go.exe .
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 "$GO_BIN" build -ldflags="-s -w" -o bin/minikarya-go.exe .
 
 ls -lh bin/

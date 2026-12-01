@@ -3,13 +3,13 @@
 **Status:** DRAF — belum ada implementasi. Dokumen ini rencana murni, untuk direview sebelum coding.
 **Tanggal:** 31 Oktober 2026
 **Relasi:** melanjutkan [`pasar-laser-cutting-shopee.md`](pasar-laser-cutting-shopee.md) — katalog produk &amp; tier di dokumen itu adalah sumber kebutuhan di sini.
-**Basis teknis:** `ARCHITECTURE.md` (MiniSketch) dan `TOOLS.md` (kontrak tool).
+**Basis teknis:** `ARCHITECTURE.md` (MiniKarya) dan `TOOLS.md` (kontrak tool).
 
 ---
 
 ## 1. Tujuan
 
-Menyusun daftar tool di panel **Tools** MiniSketch yang membuat desain **siap cutting** untuk produk yang terbukti laris di Shopee, sehingga satu pesanan bisa diselesaikan dalam hitungan menit, bukan digambar ulang tiap kali.
+Menyusun daftar tool di panel **Tools** MiniKarya yang membuat desain **siap cutting** untuk produk yang terbukti laris di Shopee, sehingga satu pesanan bisa diselesaikan dalam hitungan menit, bukan digambar ulang tiap kali.
 
 **Apa artinya "siap cutting"** — didefinisikan dulu supaya semua tool punya target yang sama:
 
@@ -227,7 +227,7 @@ Prioritas: **P0** fondasi / pengungkit terbesar · **P1** penghasil omzet · **P
 #### T18 — Mockup foto listing *(opsional, P2)*
 
 - Render desain jadi PNG dengan latar polos untuk foto produk Shopee.
-- **Upaya:** sedang. **Pertanyaan:** perlu di dalam MiniSketch, atau cukup screenshot?
+- **Upaya:** sedang. **Pertanyaan:** perlu di dalam MiniKarya, atau cukup screenshot?
 
 ---
 
@@ -266,7 +266,7 @@ Untuk direview sebelum ada coding:
 4. Ukuran lembar bahan yang benar-benar dipakai (untuk T1).
 5. Kerf aktual per bahan — perlu diukur di mesin Anda, angka default `0.4` di `wall.js (jawab: KERF Diurus di software laser cutting)` mungkin belum cocok.  
 6. Fee marketplace + ongkir yang dipakai di kalkulator harga (T17). (Jawab: KaryaCNC sudah bisa menghitung harga)  
-7. Apakah T17 memang perlu di MiniSketch, atau cukup spreadsheet? (Jawab: sudah ada di KaryaCNC minisketch urusan desain saja)
+7. Apakah T17 memang perlu di MiniKarya, atau cukup spreadsheet? (Jawab: sudah ada di KaryaCNC minikarya urusan desain saja)
 
 **Teknis**
 8. **Target mesin:** laser CO2 saja, atau juga CNC router? Menentukan warna operasi yang relevan dan apakah `#800080` pocket dipakai. (Jawab: saya punya keduanya) 9. **Bahasa UI tool** — `paneliklan` memakai Indonesia, sisanya Inggris. Perlu diseragamkan? (jawab:Ya) 10. **Update** `ai/tools.json` — apakah tool baru juga harus terdaftar untuk AI agent (tidak)? Belum dicek apakah generator tool otomatis terlihat di sana.  

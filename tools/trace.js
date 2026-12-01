@@ -1,5 +1,5 @@
 /*
- * MiniSketch raster tracer — ImageTracerJS based.
+ * MiniKarya raster tracer — ImageTracerJS based.
  *
  * Why this file exists
  * --------------------
@@ -16,7 +16,7 @@
  * wrapper binarises the source (dark = shape, light = background) and keeps
  * only the dark layer — the silhouette the user actually wants to cut.
  *
- * Contract (registered on window.MiniSketchTrace)
+ * Contract (registered on window.MiniKaryaTrace)
  * -----------------------------------------------
  *   toImageData(blob)      -> Promise<ImageData>     decode + binarise
  *   trace(imageData, opts) -> Promise<{svg, paths}>   foreground-only SVG
@@ -33,7 +33,7 @@
   // worker URLs, so resolve against this script's own directory.
   const TRACE_BASE = ((document.currentScript && document.currentScript.src) || location.href).replace(/[^/]*$/, '');
 
-  const NS = window.MiniSketchTrace = window.MiniSketchTrace || {};
+  const NS = window.MiniKaryaTrace = window.MiniKaryaTrace || {};
 
   // ---- option defaults ---------------------------------------------------
   // The names are the app-facing ones (the image dialog speaks these), not

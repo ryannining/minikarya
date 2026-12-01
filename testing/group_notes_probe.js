@@ -445,7 +445,7 @@ console.log('\n== a generator puts its labels inside the group ==');
     new Function('window', 'document', 'localStorage', fs.readFileSync(path.join(root, 'tools', 'registry.js'), 'utf8'))
       (win, doc, localStorage);
     new Function('window', 'document', 'localStorage', src)(win, doc, localStorage);
-    const tool = win.MiniSketchTools.list[0];
+    const tool = win.MiniKaryaTools.list[0];
     tool.open(api, null);
     tool.apply(api);
     return { w, selected: w.selected, toasts: w.toasts };

@@ -1,5 +1,5 @@
 'use strict';
-// KaryaCNC CAM Pricing Estimator + removal of standalone MiniSketch Cost panel.
+// KaryaCNC CAM Pricing Estimator + removal of standalone MiniKarya Cost panel.
 //
 // Formula:
 //   area (cm²)     = ((bbox.width + 2*margin) / 10) * ((bbox.height + 2*margin) / 10)
@@ -163,7 +163,7 @@ console.log('karyacnc pricing: live CAM UI update');
   const ctx = {
     window: {
       KaryaCNCLib,
-      MiniSketchModules: {},
+      MiniKaryaModules: {},
       location: { origin: 'http://127.0.0.1:8090', protocol: 'http:' },
       addEventListener: () => {}
     },
@@ -185,7 +185,7 @@ console.log('karyacnc pricing: live CAM UI update');
   };
   ctx.window.document = ctx.document;
   vm.runInNewContext(fs.readFileSync(path.join(root, 'app/karyacnc-cam.js'), 'utf8'), ctx);
-  const ctrl = ctx.window.MiniSketchModules['karyacnc-cam']({ toast: () => {} });
+  const ctrl = ctx.window.MiniKaryaModules['karyacnc-cam']({ toast: () => {} });
   ctrl.onActivate();
 
   const genCountBefore = (() => {
@@ -221,7 +221,7 @@ console.log('karyacnc pricing: live CAM UI update');
     genCountBefore.total3 + ' | ' + genCountBefore.inlineTxt);
 }
 
-console.log('minisketch standalone cost panel: removed');
+console.log('minikarya standalone cost panel: removed');
 {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const modals = fs.readFileSync(path.join(root, 'ui/modals.js'), 'utf8');

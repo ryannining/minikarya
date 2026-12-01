@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<title>AI Chat (SVG &amp; Extension Builder) | MiniSketch Help</title>
+<title>AI Chat (SVG &amp; Extension Builder) | MiniKarya Help</title>
 <link rel="stylesheet" href="help.css">
-<script>try{var p=new URLSearchParams(location.search).get("lang"),l=(p==="en"||p==="id")?p:(localStorage.getItem("minisketch.help.lang")||"en");if(l!=="en"&&l!=="id")l="en";document.documentElement.dataset.docLang=l;document.documentElement.lang=l;}catch(e){}</script>
+<script>try{var p=new URLSearchParams(location.search).get("lang"),l=(p==="en"||p==="id")?p:(localStorage.getItem("minikarya.help.lang")||"en");if(l!=="en"&&l!=="id")l="en";document.documentElement.dataset.docLang=l;document.documentElement.lang=l;}catch(e){}</script>
 </head>
 <body>
 <div class="help-shell">
@@ -86,10 +86,10 @@
 
           <h2>1. Mengaktifkan AI Chat</h2>
           <ol>
-            <li>Jalankan server MiniSketch: <code>node server/serve.js</code> lalu buka <code>http://127.0.0.1:8090</code>.</li>
+            <li>Jalankan server MiniKarya: <code>node server/serve.js</code> lalu buka <code>http://127.0.0.1:8090</code>.</li>
             <li>Buka <b>Tool ▸ Settings ▸ AI chat</b> dan atur:
               <ul>
-                <li><b>AI bridge URL</b> — kosongkan jika diakses lewat server MiniSketch sendiri, atau isi mis. <code>http://127.0.0.1:8090</code>.</li>
+                <li><b>AI bridge URL</b> — kosongkan jika diakses lewat server MiniKarya sendiri, atau isi mis. <code>http://127.0.0.1:8090</code>.</li>
                 <li><b>Google Gemini</b> — centang bila memakai kunci Google Gemini API (Base URL otomatis mengarah ke endpoint resmi Gemini); matikan jika memakai endpoint OpenAI-compatible kustom (DeepSeek, z.ai, Ollama, dll.) di kolom <b>AI API base URL</b>.</li>
                 <li><b>AI API key</b> — kunci API Anda sendiri (klik tombol uji koneksi di Settings untuk memeriksa).</li>
                 <li><b>AI reasoning level</b> — pilih <code>Off</code> (tercepat/hemat), <code>Low</code>, atau <code>Normal</code> (paling teliti). Dapat diganti cepat langsung dari dropdown di panel AI Chat.</li>
@@ -120,7 +120,7 @@
           <h3 id="mode-extension">B. Mode: Extension (AI Extension Builder &amp; Panel Testing)</h3>
           <p>Cocok saat Anda ingin membuat <b>alat/generator parametrik baru</b> yang bisa dipakai berulang kali (seperti pembuat gantungan kunci, coaster berpola, rak custom, atau pembungkus objek terpilih) — maupun saat ingin menempelkan (paste) kode sumber ekstensi dari luar untuk langsung diuji dan dipasang di satu tempat.</p>
           <ul>
-            <li>AI menghasilkan satu skrip JavaScript tervalidasi untuk <code>window.MiniSketchTools.register({...})</code> lengkap dengan dialog input parameter, ikon SVG, serta dukungan grup parametrik dan Undo.</li>
+            <li>AI menghasilkan satu skrip JavaScript tervalidasi untuk <code>window.MiniKaryaTools.register({...})</code> lengkap dengan dialog input parameter, ikon SVG, serta dukungan grup parametrik dan Undo.</li>
             <li>Di dalam satu sesi chat, hanya ada <b>satu Panel Testing Extension permanen</b> yang terpasang tetap <b>tepat di atas kotak teks prompt</b> (tidak ikut ter-scroll saat Anda membaca percakapan panjang). Panel ini selalu menampilkan ekstensi terbaru hasil generasi AI pada sesi tersebut, sedangkan balasan chat lama diberi penanda singkat agar riwayat tetap rapi.</li>
           </ul>
 
@@ -133,7 +133,7 @@
               <tr><td><b>Test Run</b></td><td>Memuat ekstensi <b>sementara</b> (belum disimpan permanen) dan langsung membuka dialog parameternya agar Anda bisa langsung menguji hasil potongannya di kanvas.</td></tr>
               <tr><td><b>Install</b></td><td>Menyimpan ekstensi secara permanen ke browser dan menambahkan tombolnya ke <a href="extensions.html">Panel Extensions</a> di sidebar kanan.</td></tr>
               <tr><td><b>Edit with AI</b></td><td>Memulai sesi AI Chat baru dengan kode ekstensi tersemat sehingga Anda bisa meminta perubahan atau memodifikasi kode secara langsung di chat.</td></tr>
-              <tr><td><b>Publish…</b></td><td>Membuka tab <b>Publish</b> untuk mengunggah ekstensi ke MiniSketch Server atau GitHub Marketplace.</td></tr>
+              <tr><td><b>Publish…</b></td><td>Membuka tab <b>Publish</b> untuk mengunggah ekstensi ke MiniKarya Server atau GitHub Marketplace.</td></tr>
               <tr><td><b>Load URL… / Copy</b></td><td>Mengunduh kode sumber ekstensi <code>.js</code> langsung dari URL ke editor di bawah (mendukung tautan GitHub/jsDelivr), atau menyalin kode ke clipboard.</td></tr>
               <tr><td><b>Minta AI Perbaiki</b></td><td>Muncul otomatis bila kode gagal validasi; satu klik langsung mengirim daftar error ke AI untuk diperbaiki. (Jika error muncul saat <i>Test Run</i> di kanvas, tombol <b>Fix with AI</b> juga otomatis muncul di dialog alat tersebut.)</td></tr>
               <tr><td><b>▸ View source</b></td><td>Lipatan pratinjau kode lengkap dengan pewarnaan sintaks (<i>syntax highlighting</i>) untuk memeriksa detail implementasi tanpa keluar dari chat.</td></tr>
@@ -176,10 +176,10 @@
 
           <h2>1. Enabling AI Chat</h2>
           <ol>
-            <li>Start the MiniSketch server: <code>node server/serve.js</code> and open <code>http://127.0.0.1:8090</code>.</li>
+            <li>Start the MiniKarya server: <code>node server/serve.js</code> and open <code>http://127.0.0.1:8090</code>.</li>
             <li>Open <b>Tool ▸ Settings ▸ AI chat</b> and configure:
               <ul>
-                <li><b>AI bridge URL</b> — leave blank when served by MiniSketch itself, or set e.g. <code>http://127.0.0.1:8090</code>.</li>
+                <li><b>AI bridge URL</b> — leave blank when served by MiniKarya itself, or set e.g. <code>http://127.0.0.1:8090</code>.</li>
                 <li><b>Google Gemini</b> — check if using a Google Gemini API key (automatically targets the official Gemini endpoint); uncheck to enter any OpenAI-compatible base URL (DeepSeek, z.ai, Ollama, etc.) in <b>AI API base URL</b>.</li>
                 <li><b>AI API key</b> — your own API key (use the connection test button in Settings to verify).</li>
                 <li><b>AI reasoning level</b> — choose <code>Off</code> (fastest/cheapest), <code>Low</code>, or <code>Normal</code> (deepest) for thinking-capable models; also switchable directly in the AI Chat panel.</li>
@@ -210,7 +210,7 @@
           <h3 data-anchor="mode-extension">B. Mode: Extension (AI Extension Builder &amp; Testing Panel)</h3>
           <p>Ideal when you want a <b>reusable parametric tool/generator</b> (such as a keychain maker, patterned coaster generator, custom rack, or selection wrapper) — or when pasting external extension source code to test, refine, and install in one place.</p>
           <ul>
-            <li>AI generates a validated JavaScript module for <code>window.MiniSketchTools.register({...})</code> complete with a parameter dialog, SVG icon, parametric group metadata, and single-step Undo.</li>
+            <li>AI generates a validated JavaScript module for <code>window.MiniKaryaTools.register({...})</code> complete with a parameter dialog, SVG icon, parametric group metadata, and single-step Undo.</li>
             <li>Each chat session displays <b>one pinned Extension Testing Panel</b> anchored right above the prompt box so it never scrolls out of sight. It always reflects the latest extension generated in the session, while earlier turns display a compact badge to keep chat history clean.</li>
           </ul>
 
@@ -223,7 +223,7 @@
               <tr><td><b>Test Run</b></td><td>Loads the extension <b>temporarily</b> (not saved permanently) and opens its parameter dialog immediately so you can test cuts on the canvas.</td></tr>
               <tr><td><b>Install</b></td><td>Saves the extension permanently to your browser and adds its button to the <a href="extensions.html">Extensions Panel</a> in the right sidebar.</td></tr>
               <tr><td><b>Edit with AI</b></td><td>Starts a fresh AI Chat session with the extension code embedded so you can inspect or request modifications directly in chat.</td></tr>
-              <tr><td><b>Publish…</b></td><td>Opens the <b>Publish</b> tab to upload the extension to a MiniSketch Server or GitHub Marketplace catalog.</td></tr>
+              <tr><td><b>Publish…</b></td><td>Opens the <b>Publish</b> tab to upload the extension to a MiniKarya Server or GitHub Marketplace catalog.</td></tr>
               <tr><td><b>Load URL… / Copy</b></td><td>Downloads an extension <code>.js</code> script directly from a URL into the source editor below (supports GitHub/jsDelivr links), or copies the code to the clipboard.</td></tr>
               <tr><td><b>Fix with AI</b></td><td>Appears automatically if validation fails (<i>Fix with AI</i>); one click sends the exact errors back to AI for repair. If a runtime error happens during <i>Test Run</i>, a <b>Fix with AI</b> button also appears right inside the tool dialog.</td></tr>
               <tr><td><b>▸ View source</b></td><td>Collapsible syntax-highlighted source preview to inspect implementation details without leaving chat.</td></tr>

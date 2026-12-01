@@ -1,8 +1,8 @@
-// MiniSketch tool registry (loaded before every tool file and before app.js).
+// MiniKarya tool registry (loaded before every tool file and before app.js).
 //
 // A tool is one file in tools/ (built-in) or a dynamic extension installed
 // from AI Extension Builder, local file, or Marketplace. It calls
-// MiniSketchTools.register({...}):
+// MiniKaryaTools.register({...}):
 //   id       unique key, also the gen.kind app.js stores on a generated group
 //   label    button text in the Tools panel
 //   title    button tooltip
@@ -18,7 +18,7 @@
 // The dialog needs no extra wiring: its .btn.primary is "Create" and an
 // element whose id ends in -cancel is "Cancel", which is exactly what app.js's
 // generic modal keyboard handler already looks for (Enter / Escape).
-window.MiniSketchTools = (() => {
+window.MiniKaryaTools = (() => {
   'use strict';
 
   const NS = {};
@@ -26,9 +26,9 @@ window.MiniSketchTools = (() => {
   NS.api = null;
   NS.host = null;
 
-  const LANG_KEY = 'minisketch.help.lang';
-  const DISABLED_KEY = 'minisketch.v1.ext.disabled';
-  const INSTALLED_KEY = 'minisketch.v1.ext.installed';
+  const LANG_KEY = 'minikarya.help.lang';
+  const DISABLED_KEY = 'minikarya.v1.ext.disabled';
+  const INSTALLED_KEY = 'minikarya.v1.ext.installed';
 
   // Best-effort line-number extraction from a JS error stack for readable toasts.
   function errLineOf(err) {
@@ -52,7 +52,7 @@ window.MiniSketchTools = (() => {
     const actions = modal.querySelector('.modal-actions');
     if (!actions) return;
     if (actions.querySelector('.ext-fix-ai')) return;   // already added
-    const chat = window.MiniSketchAI;
+    const chat = window.MiniKaryaAI;
     if (!chat || typeof chat.send !== 'function') return;
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -72,7 +72,7 @@ window.MiniSketchTools = (() => {
         'Ekstensi "' + (tool.label || tool.id) + '" melempar error saat dijalankan:\n' +
         String(err && err.message || err) + (line ? ' (line ' + line + ')' : '') + '\n\n' +
         (code ? 'Kode ekstensinya:\n```js\n' + code + '\n```\n\n' : '') +
-        'Perbaiki error tersebut dan kirim ulang SATU blok kode ```js ... ``` yang lengkap dan valid untuk window.MiniSketchTools.register({...}).';
+        'Perbaiki error tersebut dan kirim ulang SATU blok kode ```js ... ``` yang lengkap dan valid untuk window.MiniKaryaTools.register({...}).';
       if (chat.setTab) chat.setTab('chat');
       chat.send(prompt);
       NS.close(tool.id);
@@ -108,7 +108,7 @@ window.MiniSketchTools = (() => {
   // lives in IndexedDB; localStorage keeps a cache for a synchronous boot. When
   // the quota denies the localStorage write (QuotaExceededError), the IDB copy
   // is still safe and the next boot restores from it via refreshFromIdb().
-  const EXT_IDB_NAME = 'minisketch-ext';
+  const EXT_IDB_NAME = 'minikarya-ext';
   const EXT_IDB_VER = 1;
   const EXT_IDB_STORE = 'installed';
   let _extIdb = null;
@@ -196,7 +196,7 @@ window.MiniSketchTools = (() => {
   // does NOT need to write any localStorage save/restore code. Reopen with
   // explicit params (double-clicked generated group, gen.params) always wins
   // over the saved values.
-  const PARAM_KEY_PREFIX = 'minisketch.tools.params.';
+  const PARAM_KEY_PREFIX = 'minikarya.tools.params.';
 
   function collectToolParams(tool) {
     const modal = modalOf(tool);
@@ -292,7 +292,7 @@ window.MiniSketchTools = (() => {
             tool.apply(NS.api);
             saveToolParams(tool); // auto-persist modal values after a successful apply
           } catch (err) {
-            console.warn('[minisketch] Extension apply error (' + tool.id + '):', err);
+            console.warn('[minikarya] Extension apply error (' + tool.id + '):', err);
             if (NS.api && NS.api.toast) {
               const line = errLineOf(err);
               NS.api.toast((tool.label || tool.id) + ' error: ' + String(err && err.message || err) +
@@ -311,7 +311,7 @@ window.MiniSketchTools = (() => {
       if (tool.builtIn) tool.wire(NS.api);
       else {
         try { tool.wire(NS.api); } catch (err) {
-          console.warn('[minisketch] Extension wire error (' + tool.id + '):', err);
+          console.warn('[minikarya] Extension wire error (' + tool.id + '):', err);
         }
       }
     }
@@ -409,7 +409,7 @@ window.MiniSketchTools = (() => {
     tool.builtIn = tool.builtIn !== false;
     tool.source = tool.source || 'builtin';
     tool.version = tool.version || '1.0.0';
-    tool.author = tool.author || 'MiniSketch';
+    tool.author = tool.author || 'MiniKarya';
     tool.category = tool.category || 'Built-in';
     tool.icon = tool.icon || '';
     tool._lazy = false;
@@ -458,10 +458,10 @@ window.MiniSketchTools = (() => {
     }
 
     const hasRegisterCall =
-      /(?:MiniSketchTools|NS)\s*\.\s*register\s*\(/.test(src) ||
-      (/\bMiniSketchTools\b/.test(src) && /\.register\s*\(/.test(src));
+      /(?:MiniKaryaTools|NS)\s*\.\s*register\s*\(/.test(src) ||
+      (/\bMiniKaryaTools\b/.test(src) && /\.register\s*\(/.test(src));
     if (!hasRegisterCall) {
-      errors.push('Missing MiniSketchTools.register({...}) call.');
+      errors.push('Missing MiniKaryaTools.register({...}) call.');
     }
 
     // Stage 2: Static constant/shorthand/literal extraction (fallback if runtime capture throws)
@@ -493,7 +493,7 @@ window.MiniSketchTools = (() => {
     let modalMarkup = pickStr('modal');
     let capturedApply = false;
 
-    // Stage 3: Safe capture of MiniSketchTools.register({...}) object when syntax is valid
+    // Stage 3: Safe capture of MiniKaryaTools.register({...}) object when syntax is valid
     if (syntaxOk && hasRegisterCall) {
       try {
         const reg = runExtensionCode(src);
@@ -528,7 +528,7 @@ window.MiniSketchTools = (() => {
     }
 
     if (!extracted.id) {
-      errors.push('Missing string property id in MiniSketchTools.register({...}).');
+      errors.push('Missing string property id in MiniKaryaTools.register({...}).');
     } else if (!/^[a-z][a-z0-9-]{1,39}$/.test(extracted.id)) {
       errors.push('id "' + extracted.id + '" must be 2-40 lowercase letters, digits, or hyphens.');
     }
@@ -562,10 +562,11 @@ window.MiniSketchTools = (() => {
     if (pushCount === 0) warnings.push('No api.pushHistory() call detected (geometry edits will not create an Undo step).');
     else if (pushCount > 1) warnings.push('Multiple api.pushHistory() calls detected (prefer exactly one per apply).');
 
-    if (!/\bcmdGroupSelection\s*\(/.test(src)) {
-      warnings.push('No api.cmdGroupSelection({ noHistory: true }) detected — output will stay ungrouped.');
+    const usesFinishGroup = /\bapi\.finishGroup\s*\(/.test(src);
+    if (!usesFinishGroup && !/\bcmdGroupSelection\s*\(/.test(src)) {
+      warnings.push('No api.finishGroup(...) or api.cmdGroupSelection({ noHistory: true }) detected — output will stay ungrouped.');
     }
-    if (!/\bwrap\.name\s*=/.test(src)) {
+    if (!usesFinishGroup && !/\bwrap\.name\s*=/.test(src)) {
       warnings.push('No wrap.name assignment detected.');
     }
 
@@ -603,7 +604,7 @@ window.MiniSketchTools = (() => {
       return { ok: false, error: 'Runtime error while registering extension: ' + String(err && err.message || err) };
     }
     if (!tool || !tool.id || typeof tool.apply !== 'function') {
-      return { ok: false, error: 'Extension did not call MiniSketchTools.register({ id, apply, ... }).' };
+      return { ok: false, error: 'Extension did not call MiniKaryaTools.register({ id, apply, ... }).' };
     }
 
     const existing = NS.list.find(t => t.id === tool.id);
@@ -664,8 +665,8 @@ window.MiniSketchTools = (() => {
       if (recIdx >= 0) installedRecords[recIdx] = record;
       else installedRecords.push(record);
       saveInstalled();
-      if (!o.silentSync && window.MiniSketchCloud && window.MiniSketchCloud.onExtensionSaved) {
-        window.MiniSketchCloud.onExtensionSaved(record);
+      if (!o.silentSync && window.MiniKaryaCloud && window.MiniKaryaCloud.onExtensionSaved) {
+        window.MiniKaryaCloud.onExtensionSaved(record);
       }
     }
 
@@ -689,8 +690,8 @@ window.MiniSketchTools = (() => {
     saveDisabled();
     syncToolsRow();
     notifyChange();
-    if (window.MiniSketchCloud && window.MiniSketchCloud.onDisabledExtensionsChanged) {
-      window.MiniSketchCloud.onDisabledExtensionsChanged();
+    if (window.MiniKaryaCloud && window.MiniKaryaCloud.onDisabledExtensionsChanged) {
+      window.MiniKaryaCloud.onDisabledExtensionsChanged();
     }
     return true;
   };
@@ -712,8 +713,8 @@ window.MiniSketchTools = (() => {
     installedRecords = installedRecords.filter(r => r.id !== key);
     saveInstalled();
     notifyChange();
-    if (window.MiniSketchCloud && window.MiniSketchCloud.onExtensionDeleted) {
-      window.MiniSketchCloud.onExtensionDeleted(key);
+    if (window.MiniKaryaCloud && window.MiniKaryaCloud.onExtensionDeleted) {
+      window.MiniKaryaCloud.onExtensionDeleted(key);
     }
     return { ok: true };
   };
@@ -781,7 +782,7 @@ window.MiniSketchTools = (() => {
         icon: sanitizeIconSvg((rec && rec.icon) || t.icon || ''),
         rawIcon: (rec && rec.icon) || t.icon || '',
         version: (rec && rec.version) || t.version || '1.0.0',
-        author: (rec && rec.author) || t.author || (t.builtIn ? 'MiniSketch' : 'Community'),
+        author: (rec && rec.author) || t.author || (t.builtIn ? 'MiniKarya' : 'Community'),
         category: (rec && rec.category) || t.category || (t.builtIn ? 'Built-in' : 'CNC Utility'),
         source: t.builtIn ? 'builtin' : (t.source || 'local'),
         sourceUrl: (rec && rec.sourceUrl) || t.sourceUrl || '',
@@ -911,8 +912,8 @@ window.MiniSketchTools = (() => {
     if (!tool) return null;
     if (tool._lazy && tool._lazyFile) {
       const deps = Array.isArray(tool._lazyDeps) ? tool._lazyDeps : [];
-      if (window.MiniSketchLoader) {
-        await window.MiniSketchLoader.ensure([...deps, tool._lazyFile]);
+      if (window.MiniKaryaLoader) {
+        await window.MiniKaryaLoader.ensure([...deps, tool._lazyFile]);
       }
       tool = NS.list.find(t => t.id === id);
     }
@@ -928,7 +929,7 @@ window.MiniSketchTools = (() => {
 
   // Preload built-in tools referenced by existing generated groups (e.g. finger watchers).
   NS.preloadForState = (st) => {
-    if (!st || !st.entities || !window.MiniSketchLoader) return;
+    if (!st || !st.entities || !window.MiniKaryaLoader) return;
     const needed = new Set();
     for (const e of Object.values(st.entities)) {
       if (e && e.gen && e.gen.kind) needed.add(String(e.gen.kind));
@@ -949,7 +950,7 @@ window.MiniSketchTools = (() => {
 
     // Register lightweight lazy stubs for built-in generators not eagerly loaded
     // (only when the on-demand script loader is active in the browser).
-    if (window.MiniSketchLoader) {
+    if (window.MiniKaryaLoader) {
       for (const meta of BUILTIN_CATALOG) {
         if (!NS.list.some(t => t.id === meta.id)) {
           NS.list.push({
@@ -957,7 +958,7 @@ window.MiniSketchTools = (() => {
             label: meta.label,
             title: meta.title,
             version: meta.version,
-            author: 'MiniSketch',
+            author: 'MiniKarya',
             category: meta.category,
             icon: meta.icon,
             builtIn: true,
@@ -985,7 +986,7 @@ window.MiniSketchTools = (() => {
       refreshFromIdb();
       NS.loadSavedFromDisk();
     };
-    if (window.MiniSketchLoader && window.MiniSketchLoader.idle) window.MiniSketchLoader.idle(runBg, 1200);
+    if (window.MiniKaryaLoader && window.MiniKaryaLoader.idle) window.MiniKaryaLoader.idle(runBg, 1200);
     else setTimeout(runBg, 250);
   };
 
@@ -996,7 +997,7 @@ window.MiniSketchTools = (() => {
       NS.ensureTool(id).then((loadedTool) => {
         if (loadedTool) NS.open(id, params);
       }).catch((err) => {
-        console.warn('[minisketch] Failed to load tool ' + id + ':', err);
+        console.warn('[minikarya] Failed to load tool ' + id + ':', err);
         if (NS.api && NS.api.toast) NS.api.toast('Failed to load tool: ' + (tool.label || id));
       });
       return true;
@@ -1012,7 +1013,7 @@ window.MiniSketchTools = (() => {
       if (tool.builtIn) tool.open(NS.api, params || null);
       else {
         try { tool.open(NS.api, params || null); } catch (err) {
-          console.warn('[minisketch] Extension open error (' + tool.id + '):', err);
+          console.warn('[minikarya] Extension open error (' + tool.id + '):', err);
           if (NS.api && NS.api.toast) NS.api.toast((tool.label || tool.id) + ' open error: ' + String(err && err.message || err));
         }
       }

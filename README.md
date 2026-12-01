@@ -1,10 +1,10 @@
-# MiniSketch
+# MiniKarya
 
 A keyboard-driven **2D constraint sketcher that speaks CNC**: draw with real
 dimensions in your browser, generate laser / router-ready parts with one-click
 tools, nest them, and send the job to the machine — no install, no build step.
 
-![MiniSketch — the whole app: constraint sketch, driving dimensions, tools and panels](docs/img/app.png)
+![MiniKarya — the whole app: constraint sketch, driving dimensions, tools and panels](docs/img/app.png)
 
 The sketch above is a live drawing: `D 220`, `D 130` and `Ø 76` are **driving
 dimensions** and the `H`/`V` badges are constraints. Edit a number and the
@@ -37,7 +37,7 @@ geometry solves; drag a corner and everything that depends on it follows.
 - **Local-first and private.** Documents autosave to the browser (with
   crash-recovery from a `.bak`), save as readable JSON (`.sketch`), export SVG,
   and `Ctrl+C` / `Ctrl+Shift+C` copies the selection to the OS clipboard in
-  three flavours at once — the MiniSketch JSON payload, the SVG document for
+  three flavours at once — the MiniKarya JSON payload, the SVG document for
   Inkscape / Illustrator, and a PNG screenshot of the visible frame cropped to
   the selection. The optional AI chat is
   **bring-your-own-key**: no API key ships in the repo, and the bridge never
@@ -89,8 +89,8 @@ it doesn't cut.
 Any modern desktop browser. Millimetres, Y up.
 
 ```bash
-git clone https://github.com/ryannining/minisketch.git
-cd minisketch
+git clone https://github.com/ryannining/minikarya.git
+cd minikarya
 
 # Option A — no tools at all: open index.html straight from disk (file://)
 #
@@ -124,10 +124,10 @@ menerjemahkan `messages`/`tools` OpenAI → Gemini (termasuk gambar lampiran dan
 tool calls) tanpa perubahan di frontend. Untuk provider OpenAI-compatible lain
 (z.ai, DeepSeek, dst.) biarkan centangan kosong dan isi base URL biasa.
 
-**Mode SVG (tanpa tools):** kalau model tidak akurat dengan tools MiniSketch
+**Mode SVG (tanpa tools):** kalau model tidak akurat dengan tools MiniKarya
 (amis. Gemini), centang **Mode SVG** di Settings › AI chat — AI hanya diminta
 menghasilkan **satu `<svg>`**, muncul pratinjau + tombol **Masukkan ke
-MiniSketch** (impor satu Undo) dan **Salin SVG**. Mode agen penuh (tool calls)
+MiniKarya** (impor satu Undo) dan **Salin SVG**. Mode agen penuh (tool calls)
 tetap tersedia dengan mematikan centangan ini.
 
 ## Deploy to Vercel (serve via `server/serve.js`)

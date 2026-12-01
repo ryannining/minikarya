@@ -4,7 +4,7 @@
 //
 // The worker receives the engine *entries* (built by nestBuildEntries on the
 // main thread) as plain data: each variant is its aligned/rotated GEOM-space
-// rings. It rebuilds MiniSketchNest.Path objects, runs the GA (single or
+// rings. It rebuilds MiniKaryaNest.Path objects, runs the GA (single or
 // multi-sheet), and returns plain placement lists (originIndex + variantIdx +
 // bounds) that the app feeds into nestApplyResult.
 (function (root) {
@@ -28,7 +28,7 @@
   }
 
   function deserializeEntries(data) {
-    var NW = root.MiniSketchNest;
+    var NW = root.MiniKaryaNest;
     return (data || []).map(function (entry) {
       var variants = (entry.variants || []).map(function (v) {
         var rings = (v.rings || []).map(function (ring) {
@@ -60,7 +60,7 @@
   // Plain result the worker returns: placements + blockBounds + optional multi-sheet
   // breakdown + utilization + bestOrder seed (for island migration in infinite mode).
   function buildWorkerResult(ga, res) {
-    var GEOM = root.MiniSketchNest.GEOM_SCALE;
+    var GEOM = root.MiniKaryaNest.GEOM_SCALE;
     var placements = serializePlacements(res.placements);
     var n = ga.calculateTotalBounds(res.placements);
     var sheets = null;

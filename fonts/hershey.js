@@ -1,4 +1,4 @@
-// MiniSketchHershey — decoder + layout for the single-line (stroke) fonts.
+// MiniKaryaHershey — decoder + layout for the single-line (stroke) fonts.
 // A stroke font has no filled outline: every glyph is a set of open polylines,
 // which is what engrave / V-carve want (one pass per stem, no loops to clear).
 //
@@ -52,7 +52,7 @@
 
   const decoded = new Map();    // cache key -> decoded glyph
   function glyphOf(fontKey, code) {
-    const table = MiniSketchHershey.data[fontKey];
+    const table = MiniKaryaHershey.data[fontKey];
     if (!table) return null;
     const key = fontKey + ':' + code;
     let g = decoded.get(key);
@@ -130,7 +130,7 @@
     return { strokes: out.strokes, width: out.width, height: out.height };
   }
 
-  window.MiniSketchHershey = Object.assign(window.MiniSketchHershey, {
+  window.MiniKaryaHershey = Object.assign(window.MiniKaryaHershey, {
     fonts: () => Object.keys(fonts).map(k => fonts[k].name),
     isSingleLine,
     layout,

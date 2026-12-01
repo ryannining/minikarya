@@ -153,7 +153,7 @@ console.log('\n== the language switch works ==');
     setItem: (k, v) => { store[k] = String(v); }
   };
   const api = new Function('document', 'localStorage',
-    'const HELP_LANG_KEY = "minisketch.help.lang";\n' +
+    'const HELP_LANG_KEY = "minikarya.help.lang";\n' +
     sliceApp('helpLang') + '\n' + sliceApp('setHelpLang') +
     '\nreturn { helpLang, setHelpLang };')(document, localStorage);
 
@@ -161,7 +161,7 @@ console.log('\n== the language switch works ==');
   check('choosing Indonesian hides English', panes[0].hidden === true && panes[1].hidden === false,
     JSON.stringify(panes.map(p => p.hidden)));
   check('the active button is marked', btns[1].cls.has('is-on') && !btns[0].cls.has('is-on'));
-  check('the choice is remembered', store['minisketch.help.lang'] === 'id', store['minisketch.help.lang']);
+  check('the choice is remembered', store['minikarya.help.lang'] === 'id', store['minikarya.help.lang']);
   check('the pane scrolls back to the top', body.scrollTop === 0);
 
   api.setHelpLang('en');
@@ -172,7 +172,7 @@ console.log('\n== the language switch works ==');
   check('an unknown language falls back to English', api.helpLang() === 'en' && panes[0].hidden === false);
 
   const broken = new Function('document', 'localStorage',
-    'const HELP_LANG_KEY = "minisketch.help.lang";\n' + sliceApp('helpLang') +
+    'const HELP_LANG_KEY = "minikarya.help.lang";\n' + sliceApp('helpLang') +
     '\nreturn helpLang();')(document, { getItem: () => { throw new Error('blocked'); }, setItem: () => {} });
   check('a blocked localStorage still yields a language', broken === 'en', broken);
 }

@@ -1,33 +1,14 @@
-// saved by MiniSketch (server disk) — id: acp-bitmap-halftone
+// saved by MiniKarya (server disk) — id: acp-bitmap-halftone
 // label: ACP Halftone
 (() => {
   'use strict';
-  const NS = window.MiniSketchTools;
+  const NS = window.MiniKaryaTools;
   const ID = 'acp-bitmap-halftone';
   const el = (id) => document.getElementById(id);
 
   let loadedDataUrl = '';
   let loadedFileName = '';
   let currentImgKey = '';
-
-  const rectPts = (cx, cy, w, h) => {
-    const hw = w / 2, hh = h / 2;
-    return [
-      { x: cx - hw, y: cy - hh },
-      { x: cx + hw, y: cy - hh },
-      { x: cx + hw, y: cy + hh },
-      { x: cx - hw, y: cy + hh }
-    ];
-  };
-
-  function ensureCCW(pts) {
-    let area = 0;
-    for (let i = 0, n = pts.length; i < n; i++) {
-      const a = pts[i], b = pts[(i + 1) % n];
-      area += a.x * b.y - b.x * a.y;
-    }
-    return area < 0 ? pts.slice().reverse() : pts.slice();
-  }
 
   function makeCirclePts(cx, cy, d, segs) {
     const r = d / 2;
@@ -63,7 +44,7 @@
     return isFinite(minX) ? { minX, minY, maxX, maxY } : null;
   }
 
-  MiniSketchTools.register({
+  MiniKaryaTools.register({
     id: ID,
     label: 'ACP Halftone',
     title: 'Panel ACP Pola Halftone Bitmap',
@@ -229,7 +210,7 @@
 
       if (prev && prev.gen && prev.gen.params && prev.gen.params.customContainerRings) {
         useCustomContainer = true;
-        outerRings = prev.gen.params.customContainerRings.map(r => ensureCCW(r));
+        outerRings = prev.gen.params.customContainerRings.map(r => api.ensureCCW(r));
       } else if (nonPrevSel.length > 0 || sb) {
         useCustomContainer = true;
         if (nonPrevSel.length > 0) {
@@ -240,14 +221,14 @@
             const isClosed = ct.closed || Math.hypot(last.x - first.x, last.y - first.y) < 0.5;
             if (isClosed) {
               const clean = Math.hypot(last.x - first.x, last.y - first.y) < 1e-4 ? ct.pts.slice(0, -1) : ct.pts;
-              if (clean.length >= 3) outerRings.push(ensureCCW(clean));
+              if (clean.length >= 3) outerRings.push(api.ensureCCW(clean));
             }
           }
         }
         if (outerRings.length === 0 && sb && (sb.maxX - sb.minX) > 1 && (sb.maxY - sb.minY) > 1) {
           const cx = (sb.minX + sb.maxX) / 2;
           const cy = (sb.minY + sb.maxY) / 2;
-          outerRings = [ensureCCW(rectPts(cx, cy, sb.maxX - sb.minX, sb.maxY - sb.minY))];
+          outerRings = [api.ensureCCW(api.rectPts(cx, cy, sb.maxX - sb.minX, sb.maxY - sb.minY))];
         }
         if (outerRings.length === 0) {
           api.toast('Objek wadah yang dipilih tidak membentuk kontur tertutup yang valid.');
@@ -272,7 +253,7 @@
       }
 
       if (!useCustomContainer) {
-        outerRings = [ensureCCW(rectPts(center.x, center.y, w, h))];
+        outerRings = [api.ensureCCW(api.rectPts(center.x, center.y, w, h))];
       }
 
       const outerBB = polyBounds(outerRings);
@@ -290,11 +271,11 @@
         );
         for (const r of offsetRes || []) {
           if (r && Array.isArray(r.pts) && r.pts.length >= 3) {
-            innerRings.push(ensureCCW(r.pts));
+            innerRings.push(api.ensureCCW(r.pts));
           }
         }
       } else {
-        innerRings = outerRings.map(r => ensureCCW(r));
+        innerRings = outerRings.map(r => api.ensureCCW(r));
       }
 
       if (!innerRings.length) {
@@ -362,12 +343,12 @@
             ? makeHexPts(px, py, d)
             : makeCirclePts(px, py, d, segsCircle);
 
-          const clipped = api.polyBoolOp('intersection', [ensureCCW(rawPoly)], innerRings);
+          const clipped = api.polyBoolOp('intersection', [api.ensureCCW(rawPoly)], innerRings);
           if (clipped && clipped.length) {
             for (const ring of clipped) {
               if (!ring || ring.length < 3) continue;
               if (api.signedAreaPts(ring) > 0.25) {
-                holePolys.push(ensureCCW(ring));
+                holePolys.push(api.ensureCCW(ring));
               }
             }
           }
@@ -384,7 +365,7 @@
       for (const ring of (merged && merged.length ? merged : holePolys)) {
         if (!ring || ring.length < 3) continue;
         if (api.signedAreaPts(ring) > 0.25) {
-          finalHoles.push(ensureCCW(ring));
+          finalHoles.push(api.ensureCCW(ring));
         }
       }
 
@@ -393,17 +374,8 @@
 
       const madeIds = [];
 
-      if (!useCustomContainer) {
-        for (const frameRing of outerRings) {
-          const fid = api.addPanelEntity(frameRing, '#000000');
-          if (fid) madeIds.push(fid);
-        }
-      }
-
-      for (const hRing of finalHoles) {
-        const hid = api.addPanelEntity(hRing, '#000000');
-        if (hid) madeIds.push(hid);
-      }
+      if (!useCustomContainer) madeIds.push(...api.addPanelEntities(outerRings, '#000000'));
+      madeIds.push(...api.addPanelEntities(finalHoles, '#000000'));
 
       api.commit();
 
@@ -412,33 +384,26 @@
         return;
       }
 
-      api.ui.selection = madeIds.map(id => ({ kind: 'entity', id }));
-      api.cmdGroupSelection({ noHistory: true });
-
-      const wrap = api.ui.selection.length === 1 ? api.state.entities[api.ui.selection[0].id] : null;
-      if (wrap && wrap.type === 'art') {
-        wrap.gen = {
-          kind: ID,
-          params: {
-            w,
-            h,
-            margin,
-            shape,
-            layout,
-            maxSize,
-            gap,
-            minSize,
-            invert,
-            imgKey: currentImgKey,
-            imgName: loadedFileName,
-            customContainerRings: useCustomContainer ? outerRings : null
-          }
-        };
-        const shapeLbl = shape === 'hexagon' ? 'Hex' : 'Bulat';
-        const layoutLbl = isStaggered ? 'Staggered' : 'Grid';
-        wrap.name = `ACP Halftone (${shapeLbl} ${layoutLbl} ${api.fmt(maxSize)}mm)`;
-        api.commit();
-      }
+      const shapeLbl = shape === 'hexagon' ? 'Hex' : 'Bulat';
+      const layoutLbl = isStaggered ? 'Staggered' : 'Grid';
+      api.finishGroup(madeIds, {
+        kind: ID,
+        params: {
+          w,
+          h,
+          margin,
+          shape,
+          layout,
+          maxSize,
+          gap,
+          minSize,
+          invert,
+          imgKey: currentImgKey,
+          imgName: loadedFileName,
+          customContainerRings: useCustomContainer ? outerRings : null
+        },
+        name: `ACP Halftone (${shapeLbl} ${layoutLbl} ${api.fmt(maxSize)}mm)`
+      });
 
       api.toast(`Panel ACP selesai dibuat (${finalHoles.length} lubang).`);
     }

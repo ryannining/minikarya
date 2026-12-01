@@ -1,5 +1,5 @@
 // Comprehensive probe for unified CNC stroke color & 3-mode KaryaCNC fill
-// across all 10 MiniSketch entity types, Canvas, Swatch UI, KaryaCNC, SVG, and AI.
+// across all 10 MiniKarya entity types, Canvas, Swatch UI, KaryaCNC, SVG, and AI.
 //
 // Run: node testing/color_fill_probe.js
 'use strict';

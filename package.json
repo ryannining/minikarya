@@ -1,5 +1,5 @@
 {
-  "name": "minisketch",
+  "name": "minikarya",
   "version": "1.0.0",
   "private": true,
   "description": "2D constraint sketcher with parametric CNC generator tools, nesting, image tracing, and optional BYOK AI chat",

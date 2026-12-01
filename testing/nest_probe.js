@@ -35,7 +35,7 @@ sandbox.ClipperLib = sandbox.module.exports;
 delete sandbox.module;
 loadClassic(path.join(ROOT, 'tools/nest.js'), sandbox);
 
-const Nest = sandbox.window.MiniSketchNest;
+const Nest = sandbox.window.MiniKaryaNest;
 const { GEOM_SCALE, Point, Path, GeometryUtil, NFP2SpatialHash, NFP2, NFPGA } = Nest;
 
 let fails = 0;
@@ -300,7 +300,7 @@ function allInsideSheet(placements, sheetMmW, sheetMmH) {
 }
 
 // 9. engine loads without window (sandbox.window stays an empty object with no
-//    DOM); MiniSketchNest exposed both ways
+//    DOM); MiniKaryaNest exposed both ways
 ok(typeof NFP2 === 'function' && typeof NFPGA === 'function', '9: classes exported');
 ok(moduleOverrideWorks(), '9: module.exports works under Node');
 function moduleOverrideWorks() {

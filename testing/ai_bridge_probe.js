@@ -3,7 +3,7 @@
 // The bridge is the only place a paid LLM call happens, so three things
 // must hold and are pinned here:
 //
-//  1. NO BUILT-IN KEY. The API key belongs to whoever runs MiniSketch. A key
+//  1. NO BUILT-IN KEY. The API key belongs to whoever runs MiniKarya. A key
 //     baked into the source leaks with the source, so the bridge must start
 //     with no key and take it from the request, from POST /api/settings, or
 //     from the environment.

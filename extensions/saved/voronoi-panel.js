@@ -1,29 +1,10 @@
-// saved by MiniSketch (server disk) — id: voronoi-panel
+// saved by MiniKarya (server disk) — id: voronoi-panel
 // label: Voronoi
 (() => {
   'use strict';
-  const NS = window.MiniSketchTools;
+  const NS = window.MiniKaryaTools;
   const ID = 'voronoi-panel';
   const el = (id) => document.getElementById(id);
-
-  function mulberry32(a) {
-    return function () {
-      let t = (a += 0x6d2b79f5);
-      t = Math.imul(t ^ (t >>> 15), t | 1);
-      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-
-  function rectPts(cx, cy, w, h) {
-    const x = w / 2, y = h / 2;
-    return [
-      { x: cx - x, y: cy - y },
-      { x: cx + x, y: cy - y },
-      { x: cx + x, y: cy + y },
-      { x: cx - x, y: cy + y }
-    ];
-  }
 
   function closedPts(api, ct) {
     const src = ct && ct.pts;
@@ -113,26 +94,9 @@
     return cells;
   }
 
-  function pointInRings(api, pt, rings) {
-    let inside = false;
-    for (const r of rings) {
-      if (api.pointInPoly(pt, r)) inside = !inside;
-    }
-    return inside;
-  }
+  // geometry helpers provided by api.* (ringsBBox, pointInRings, rectPts, mulberry32)
 
-  function bboxOf(rings) {
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (const r of rings) for (const p of r) {
-      if (p.x < minX) minX = p.x;
-      if (p.y < minY) minY = p.y;
-      if (p.x > maxX) maxX = p.x;
-      if (p.y > maxY) maxY = p.y;
-    }
-    return { minX, minY, maxX, maxY };
-  }
-
-  MiniSketchTools.register({
+  MiniKaryaTools.register({
     id: ID,
     label: 'Voronoi',
     title: 'Parametric Gradient Voronoi Panel',
@@ -220,7 +184,7 @@
         const ids = containerEnts.map(e => e.id);
         const box = (ids.length ? api.boundsOf(ids) : null) || sb;
         if (box && box.maxX > box.minX && box.maxY > box.minY) {
-          workRings = [rectPts(
+          workRings = [api.rectPts(
             (box.minX + box.maxX) / 2,
             (box.minY + box.maxY) / 2,
             box.maxX - box.minX,
@@ -230,7 +194,7 @@
       }
       if (workRings.length === 0) {
         const c = api.s2w(api.getW() / 2, api.getH() / 2);
-        workRings = [rectPts(c.x, c.y, w, h)];
+        workRings = [api.rectPts(c.x, c.y, w, h)];
       }
 
       // Panel = work area inset by Outer Margin; cells live inside the panel.
@@ -249,7 +213,7 @@
         }
       }
 
-      const bbox = bboxOf(panelRings);
+      const bbox = api.ringsBBox(panelRings);
 
       let getT;
       if (greenCircles.length > 0) {
@@ -292,7 +256,7 @@
         getT = (x, y) => api.clamp((y - bbox.minY) / spanY, 0, 1);
       }
 
-      const rng = mulberry32(seed);
+      const rng = api.mulberry32(seed);
       const seeds = [];
       const minCell = Math.min(topCell, botCell);
       const areaApprox = (bbox.maxX - bbox.minX) * (bbox.maxY - bbox.minY);
@@ -302,7 +266,7 @@
       for (let att = 0; att < maxAttempts && seeds.length < maxSeeds; att++) {
         const x = bbox.minX + rng() * (bbox.maxX - bbox.minX);
         const y = bbox.minY + rng() * (bbox.maxY - bbox.minY);
-        if (!pointInRings(api, { x, y }, panelRings)) continue;
+        if (!api.pointInRings({ x, y }, panelRings)) continue;
         const t = getT(x, y);
         const targetR = (topCell + t * (botCell - topCell)) * 0.85;
         let ok = true;
@@ -352,25 +316,16 @@
 
       // OUT: only the Voronoi cell wall network is drawn. The clipped panel rings
       // (outer frame) are intentionally NOT emitted — no outer box.
-      const madeIds = [];
-      for (const hPts of finalHoles) {
-        if (hPts && hPts.length >= 3) {
-          const id = api.addPanelEntity(hPts, '#000000');
-          if (id) madeIds.push(id);
-        }
-      }
+      const madeIds = api.addPanelEntities(finalHoles.filter(hPts => hPts && hPts.length >= 3), '#000000');
 
       api.commit();
       if (!madeIds.length) return;
 
-      api.ui.selection = madeIds.map(id => ({ kind: 'entity', id }));
-      api.cmdGroupSelection({ noHistory: true });
-      const wrap = api.ui.selection.length === 1 ? api.state.entities[api.ui.selection[0].id] : null;
-      if (wrap && wrap.type === 'art') {
-        wrap.gen = { kind: ID, params: { w, h, topCell, botCell, wall, margin, seed } };
-        wrap.name = `Voronoi ${api.fmt(bbox.maxX - bbox.minX)}x${api.fmt(bbox.maxY - bbox.minY)}`;
-        api.commit();
-      }
+      api.finishGroup(madeIds, {
+        kind: ID,
+        params: { w, h, topCell, botCell, wall, margin, seed },
+        name: `Voronoi ${api.fmt(bbox.maxX - bbox.minX)}x${api.fmt(bbox.maxY - bbox.minY)}`
+      });
       api.toast(`Voronoi dibuat (${finalHoles.length} sel)`);
     }
   });

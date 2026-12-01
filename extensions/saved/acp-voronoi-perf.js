@@ -1,20 +1,10 @@
-// saved by MiniSketch (server disk) — id: acp-voronoi-perf
+// saved by MiniKarya (server disk) — id: acp-voronoi-perf
 // label: ACP Voronoi
 (() => {
   'use strict';
-  const NS = window.MiniSketchTools;
+  const NS = window.MiniKaryaTools;
   const ID = 'acp-voronoi-perf';
   const el = (id) => document.getElementById(id);
-
-  function rectPts(cx, cy, w, h) {
-    const hw = w / 2, hh = h / 2;
-    return [
-      { x: cx - hw, y: cy - hh },
-      { x: cx + hw, y: cy - hh },
-      { x: cx + hw, y: cy + hh },
-      { x: cx - hw, y: cy + hh }
-    ];
-  }
 
   function makeRng(seed) {
     let s = (Math.floor(Math.abs(seed)) || 1) % 2147483647;
@@ -23,15 +13,6 @@
       s = (s * 16807) % 2147483647;
       return (s - 1) / 2147483646;
     };
-  }
-
-  function ensureCCW(pts) {
-    let a = 0;
-    for (let i = 0, n = pts.length; i < n; i++) {
-      const p = pts[i], q = pts[(i + 1) % n];
-      a += p.x * q.y - q.x * p.y;
-    }
-    return a < 0 ? pts.slice().reverse() : pts.slice();
   }
 
   function cleanRing(pts) {
@@ -80,14 +61,6 @@
     return Math.abs((x - mx) * (vx / len) + (y - my) * (vy / len));
   }
 
-  function pointInRings(api, pt, rings) {
-    let inside = false;
-    for (let i = 0; i < rings.length; i++) {
-      if (api.pointInPoly(pt, rings[i])) inside = !inside;
-    }
-    return inside;
-  }
-
   function outerRingsOnly(api, rings) {
     const valid = rings.map(r => cleanRing(r)).filter(r => r.length >= 3);
     const outers = [];
@@ -97,12 +70,12 @@
       for (let j = 0; j < valid.length; j++) {
         if (i !== j && api.pointInPoly(probe, valid[j])) depth++;
       }
-      if (depth % 2 === 0) outers.push(ensureCCW(valid[i]));
+      if (depth % 2 === 0) outers.push(api.ensureCCW(valid[i]));
     }
     return outers;
   }
 
-  MiniSketchTools.register({
+  MiniKaryaTools.register({
     id: ID,
     label: 'ACP Voronoi',
     title: 'ACP Perforated Voronoi Pattern',
@@ -206,7 +179,7 @@
           const c = api.s2w(api.getW() / 2, api.getH() / 2);
           cx = c.x; cy = c.y;
         }
-        containerRings = [ensureCCW(rectPts(cx, cy, w, h))];
+        containerRings = [api.ensureCCW(api.rectPts(cx, cy, w, h))];
         drawFrame = true;
       } else {
         const nonGreen = selEnts.filter(e => api.colorOf(e) !== '#00ff00');
@@ -220,17 +193,17 @@
             api.toast('Objek wadah terpilih tidak memiliki kontur tertutup');
             return;
           }
-          containerRings = closedCts.map(ensureCCW);
+          containerRings = closedCts.map(api.ensureCCW);
         } else if (sb) {
           const sw = sb.maxX - sb.minX, sh = sb.maxY - sb.minY;
           if (!(sw > 1 && sh > 1)) {
             api.toast('Seleksi wadah terlalu kecil');
             return;
           }
-          containerRings = [ensureCCW(rectPts((sb.minX + sb.maxX) / 2, (sb.minY + sb.maxY) / 2, sw, sh))];
+          containerRings = [api.ensureCCW(api.rectPts((sb.minX + sb.maxX) / 2, (sb.minY + sb.maxY) / 2, sw, sh))];
         } else {
           const c = api.s2w(api.getW() / 2, api.getH() / 2);
-          containerRings = [ensureCCW(rectPts(c.x, c.y, w, h))];
+          containerRings = [api.ensureCCW(api.rectPts(c.x, c.y, w, h))];
           drawFrame = true;
         }
       }
@@ -260,7 +233,7 @@
           api.toast('Wadah terlalu sempit untuk outer margin ' + margin + ' mm');
           return;
         }
-        clipRings = off.map(o => ensureCCW(cleanRing(o.pts))).filter(r => r.length >= 3);
+        clipRings = off.map(o => api.ensureCCW(cleanRing(o.pts))).filter(r => r.length >= 3);
         if (!clipRings.length) {
           api.toast('Area setelah outer margin kosong');
           return;
@@ -313,7 +286,7 @@
           if (px + dmax * 0.5 < cMinX || px - dmax * 0.5 > cMaxX ||
               py + dmax * 0.5 < cMinY || py - dmax * 0.5 > cMaxY) continue;
           const dRidge = voronoiRidgeDist(px, py, seeds);
-          if (dRidge > maxRidge && pointInRings(api, { x: px, y: py }, clipRings)) {
+          if (dRidge > maxRidge && api.pointInRings({ x: px, y: py }, clipRings)) {
             maxRidge = dRidge;
           }
           candidates.push({ x: px, y: py, dRidge });
@@ -332,7 +305,7 @@
         const dia = dmin + (dmax - dmin) * smoothT;
         if (dia < 0.8) continue;
 
-        const poly = ensureCCW(buildHolePoly(pt.x, pt.y, dia, shape));
+        const poly = api.ensureCCW(buildHolePoly(pt.x, pt.y, dia, shape));
         const clipped = api.polyBoolOp('intersection', [poly], clipRings);
         if (clipped && clipped.length) {
           const noIslands = outerRingsOnly(api, clipped);
@@ -353,31 +326,17 @@
       if (prev) api.removeEntity(prev.id);
 
       const madeIds = [];
-      if (drawFrame) {
-        for (const r of containerRings) {
-          const fid = api.addPanelEntity(r, '#000000');
-          if (fid) madeIds.push(fid);
-        }
-      }
-      for (const hPoly of holePolys) {
-        const hid = api.addPanelEntity(hPoly, '#000000');
-        if (hid) madeIds.push(hid);
-      }
+      if (drawFrame) madeIds.push(...api.addPanelEntities(containerRings, '#000000'));
+      madeIds.push(...api.addPanelEntities(holePolys, '#000000'));
 
       api.commit();
       if (!madeIds.length) return;
 
-      api.ui.selection = madeIds.map(id => ({ kind: 'entity', id }));
-      api.cmdGroupSelection({ noHistory: true });
-      const wrap = api.ui.selection.length === 1 ? api.state.entities[api.ui.selection[0].id] : null;
-      if (wrap && wrap.type === 'art') {
-        wrap.gen = {
-          kind: ID,
-          params: { w, h, margin, shape, dmax, dmin, gap, grid: gridType, cells, seed }
-        };
-        wrap.name = 'ACP Voronoi ' + api.fmt(w) + 'x' + api.fmt(h);
-        api.commit();
-      }
+      api.finishGroup(madeIds, {
+        kind: ID,
+        params: { w, h, margin, shape, dmax, dmin, gap, grid: gridType, cells, seed },
+        name: 'ACP Voronoi ' + api.fmt(w) + 'x' + api.fmt(h)
+      });
       api.toast('Panel ACP Voronoi selesai (' + holePolys.length + ' lubang)');
     }
   });

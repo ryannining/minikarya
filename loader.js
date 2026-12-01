@@ -1,6 +1,6 @@
-// MiniSketch on-demand classic script & bundle loader.
+// MiniKarya on-demand classic script & bundle loader.
 // Works identically over file://, localhost:8090, and hosted HTTP/HTTPS (no ES modules).
-window.MiniSketchLoader = (() => {
+window.MiniKaryaLoader = (() => {
   'use strict';
 
   const loaded = new Set();
@@ -111,7 +111,7 @@ window.MiniSketchLoader = (() => {
 
 // Lazy modal template registry & one-time DOM mounter.
 // Keeps hidden dialogs out of index.html until first opened.
-window.MiniSketchModals = (() => {
+window.MiniKaryaModals = (() => {
   'use strict';
 
   const templates = Object.create(null);
@@ -163,8 +163,8 @@ window.MiniSketchModals = (() => {
       const toast = document.getElementById('toast');
       if (toast && toast.parentNode) toast.parentNode.insertBefore(el, toast);
       else document.body.appendChild(el);
-      if (window.MiniSketchI18n && typeof window.MiniSketchI18n.applyDom === 'function') {
-        window.MiniSketchI18n.applyDom(el);
+      if (window.MiniKaryaI18n && typeof window.MiniKaryaI18n.applyDom === 'function') {
+        window.MiniKaryaI18n.applyDom(el);
       }
     }
     runHooks(id, el);
@@ -175,8 +175,8 @@ window.MiniSketchModals = (() => {
     if (typeof document !== 'undefined' && document.getElementById(id)) {
       return mount(id);
     }
-    if (!templates[id] && window.MiniSketchLoader) {
-      await window.MiniSketchLoader.bundle('modals');
+    if (!templates[id] && window.MiniKaryaLoader) {
+      await window.MiniKaryaLoader.bundle('modals');
     }
     return mount(id);
   }

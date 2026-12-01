@@ -1,7 +1,7 @@
-// MiniSketch AI chat tab: natural-language modeling on the worksheet.
+// MiniKarya AI chat tab: natural-language modeling on the worksheet.
 //
 // Design notes (ARCHITECTURE.md):
-// - No build step, no modules: this file registers window.MiniSketchAI and the
+// - No build step, no modules: this file registers window.MiniKaryaAI and the
 //   app.js hook `mountAiChat(api)` wires the panel created in index.html.
 // - Coordinates are world mm, Y-down (+Y is down, the SVG/CNC convention). The
 //   bridge clamps to +/-10000 too.
@@ -14,22 +14,22 @@
 (() => {
   'use strict';
 
-  const NS = window.MiniSketchAI = window.MiniSketchAI || {};
+  const NS = window.MiniKaryaAI = window.MiniKaryaAI || {};
   NS.log = [];
   NS.mode = 'chat';
   let api = null;
 
-  const BUILDER_MODE_KEY = 'minisketch.chat.builderMode';
+  const BUILDER_MODE_KEY = 'minikarya.chat.builderMode';
   const lsGet = (k) => { try { return localStorage.getItem(k); } catch (err) { return null; } };
   const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (err) { /* private mode */ } };
   const lsDel = (k) => { try { localStorage.removeItem(k); } catch (err) { /* ignore */ } };
 
   function curLang() {
     try {
-      if (window.MiniSketchI18n && typeof window.MiniSketchI18n.getLang === 'function') {
-        return window.MiniSketchI18n.getLang() === 'id' ? 'id' : 'en';
+      if (window.MiniKaryaI18n && typeof window.MiniKaryaI18n.getLang === 'function') {
+        return window.MiniKaryaI18n.getLang() === 'id' ? 'id' : 'en';
       }
-      const saved = lsGet('minisketch.help.lang');
+      const saved = lsGet('minikarya.help.lang');
       if (saved === 'id' || saved === 'en') return saved;
     } catch (err) { /* ignore */ }
     return 'en';
@@ -37,8 +37,8 @@
   function tr(key, fallback, vars) {
     let out;
     try {
-      if (window.MiniSketchI18n && typeof window.MiniSketchI18n.t === 'function') {
-        out = window.MiniSketchI18n.t(key, fallback, vars);
+      if (window.MiniKaryaI18n && typeof window.MiniKaryaI18n.t === 'function') {
+        out = window.MiniKaryaI18n.t(key, fallback, vars);
       } else {
         out = fallback != null ? fallback : key;
         if (vars && typeof out === 'string') {
@@ -105,7 +105,7 @@
     if (count) titleEl.appendChild(count);
   };
 
-  // App-specific USER-FACING strings live in ai/ui-strings.js (window.MiniSketchAIStrings).
+  // App-specific USER-FACING strings live in ai/ui-strings.js (window.MiniKaryaAIStrings).
   const STR_DEFAULTS = {
     en: {
       offlineNoEndpoint: 'No bridge connected: run "node server/serve.js" and open http://127.0.0.1:8090 (or set AI bridge URL in Settings). Offline basic commands still work: "100x60 box", "circle d50", "move 10,0", "delete".',
@@ -120,7 +120,7 @@
   };
   function strVal(key) {
     const lang = curLang();
-    const ext = window.MiniSketchAIStrings || {};
+    const ext = window.MiniKaryaAIStrings || {};
     if (ext[lang] && typeof ext[lang][key] === 'string') return ext[lang][key];
     if (typeof ext[key] === 'string' && lang === 'en') return ext[key];
     return (STR_DEFAULTS[lang] && STR_DEFAULTS[lang][key]) || STR_DEFAULTS.en[key] || '';
@@ -130,7 +130,7 @@
   // skills are static files fetched at send-time, so tuning them never needs a
   // rebuild and the SAME chat works against the Node proxy OR the KaryaCNC Go
   // proxy (both are policy-free streams now).
-  const P = window.MiniSketchAIPrompt || null;
+  const P = window.MiniKaryaAIPrompt || null;
   const ensurePolicy = () => (P && P.ready ? P.ready() : Promise.resolve());
 
   const HEX_RE = /^#(?:[0-9a-f]{6})$/i;
@@ -330,12 +330,12 @@
   //   • localStorage key CURRENT_ID_KEY — which session is RUNNING right now.
   // The running session always survives a reload; "New" moves it into `meta`
   // (History), and clicking a History entry moves it back to running.
-  const DB_NAME = 'minisketch-chat';
+  const DB_NAME = 'minikarya-chat';
   const DB_VER = 1;
   const SESSIONS = 'sessions';
   const META = 'meta';
-  const CURRENT_ID_KEY = 'minisketch.chat.currentId';
-  const LEGACY_CHAT_KEY = 'minisketch.chat.v1';   // v0 localStorage record, migrated once
+  const CURRENT_ID_KEY = 'minikarya.chat.currentId';
+  const LEGACY_CHAT_KEY = 'minikarya.chat.v1';   // v0 localStorage record, migrated once
   let _db = null;
   const dbOpen = () => new Promise((resolve, reject) => {
     if (_db) return resolve(_db);
@@ -415,8 +415,8 @@
       messages: msgs
     };
     return idbPut(SESSIONS, sess).then(() => {
-      if (msgs.length && window.MiniSketchCloud && window.MiniSketchCloud.onChatSessionSaved) {
-        window.MiniSketchCloud.onChatSessionSaved(Object.assign({}, sess, { archived: false }));
+      if (msgs.length && window.MiniKaryaCloud && window.MiniKaryaCloud.onChatSessionSaved) {
+        window.MiniKaryaCloud.onChatSessionSaved(Object.assign({}, sess, { archived: false }));
       }
     }).catch(() => { /* IDB unavailable: chat won't survive refresh */ });
   }
@@ -495,8 +495,8 @@
           count: msgs.length,
           img: msgs.some(m => m.images && m.images.length)
         };
-        if (window.MiniSketchCloud && window.MiniSketchCloud.onChatSessionSaved) {
-          window.MiniSketchCloud.onChatSessionSaved({
+        if (window.MiniKaryaCloud && window.MiniKaryaCloud.onChatSessionSaved) {
+          window.MiniKaryaCloud.onChatSessionSaved({
             id: NS.sessionId,
             title: metaRow.title,
             at: metaRow.at,
@@ -518,16 +518,16 @@
       NS.sessionAt = sess.at;
       NS.log = sanitizeMessages(sess.messages);
       lsSet(CURRENT_ID_KEY, id);
-      if (window.MiniSketchCloud && window.MiniSketchCloud.onChatSessionSaved) {
-        window.MiniSketchCloud.onChatSessionSaved(Object.assign({}, sess, { archived: false }));
+      if (window.MiniKaryaCloud && window.MiniKaryaCloud.onChatSessionSaved) {
+        window.MiniKaryaCloud.onChatSessionSaved(Object.assign({}, sess, { archived: false }));
       }
       // it is the running session again: drop it from the History list
       return idbDel(META, id).then(() => true);
     }).catch(() => false);
   }
   function deleteArchivedSession(id) {
-    if (window.MiniSketchCloud && window.MiniSketchCloud.onChatSessionDeleted) {
-      window.MiniSketchCloud.onChatSessionDeleted(id);
+    if (window.MiniKaryaCloud && window.MiniKaryaCloud.onChatSessionDeleted) {
+      window.MiniKaryaCloud.onChatSessionDeleted(id);
     }
     return idbDel(SESSIONS, id).then(() => idbDel(META, id)).catch(() => {});
   }
@@ -1059,7 +1059,7 @@
   // modal is filled from params, then apply() runs its own pushHistory, so
   // the whole thing stays one undo step and double-click re-edit keeps working.
   function runGenerator(kind, params) {
-    const tools = window.MiniSketchTools;
+    const tools = window.MiniKaryaTools;
     if (!tools) return { ok: false, error: 'generators unavailable' };
     const tool = tools.list.find(t => t.id === kind);
     if (!tool) return { ok: false, error: 'unknown generator: ' + kind };
@@ -1087,7 +1087,7 @@
     const list = (ops || []).filter(Boolean);
     if (!list.length) return { made: 0, ids: [], queryResults: [], errors: ['no ops'], results: [], pushedHistory: false };
     // Preload fonts needed by import_svg or add_text so frame metrics are accurate immediately.
-    if (window.MiniSketchFonts) {
+    if (window.MiniKaryaFonts) {
       const fontsToLoad = new Set();
       if (list.some(op => op.name === 'import_svg')) {
         fontsToLoad.add('Liberation Sans');
@@ -1100,7 +1100,7 @@
       }
       if (fontsToLoad.size) {
         try {
-          await Promise.all([...fontsToLoad].map(f => window.MiniSketchFonts.load(f, 400, 'normal')));
+          await Promise.all([...fontsToLoad].map(f => window.MiniKaryaFonts.load(f, 400, 'normal')));
         } catch (err) { /* fall back to whatever metrics we have */ }
       }
     }
@@ -1822,7 +1822,7 @@
     return null;
   }
 
-  const DOCK_DRAFT_KEY = 'minisketch.chat.dockDraft';
+  const DOCK_DRAFT_KEY = 'minikarya.chat.dockDraft';
   function saveDockDraft(code) {
     try {
       localStorage.setItem(DOCK_DRAFT_KEY, JSON.stringify({ code: String(code || ''), at: Date.now() }));
@@ -1969,8 +1969,8 @@
     let html;
     if (m.role === 'ai' && extractExtensionCode(body)) {
       const hasReg = (s) =>
-        /(?:MiniSketchTools|NS)\s*\.\s*register\s*\(/.test(s) ||
-        (/\bMiniSketchTools\b/.test(s) && /\.register\s*\(/.test(s));
+        /(?:MiniKaryaTools|NS)\s*\.\s*register\s*\(/.test(s) ||
+        (/\bMiniKaryaTools\b/.test(s) && /\.register\s*\(/.test(s));
       const hadFence = /```(?:js|javascript|ts)?\s*\n[\s\S]*?```/i.test(body);
       let stripped = hadFence
         ? body.replace(/```(?:js|javascript|ts)?\s*\n([\s\S]*?)```/gi, (full, inner) => (hasReg(inner) ? '' : full))
@@ -2144,8 +2144,8 @@
     // Drop cached policy/system-prompt assets so the next send refetches them
     // (same as the Fork button does).
     try {
-      if (window.MiniSketchAIPrompt && window.MiniSketchAIPrompt.reload) {
-        window.MiniSketchAIPrompt.reload();
+      if (window.MiniKaryaAIPrompt && window.MiniKaryaAIPrompt.reload) {
+        window.MiniKaryaAIPrompt.reload();
       }
     } catch (e) { /* reload is best-effort */ }
     NS.liveMsg = null;
@@ -2227,8 +2227,8 @@
         scheduleSave();
         // Muat ulang policy (system prompt) supaya session baru memakai prompt
         // TERBARU — bukan versi ter-cache dari sesi lama.
-        const reload = (window.MiniSketchAIPrompt && window.MiniSketchAIPrompt.reload)
-          ? window.MiniSketchAIPrompt.reload()
+        const reload = (window.MiniKaryaAIPrompt && window.MiniKaryaAIPrompt.reload)
+          ? window.MiniKaryaAIPrompt.reload()
           : Promise.resolve(null);
         Promise.resolve(reload).then(() => {
           const inp = document.getElementById('chat-input');
@@ -2376,11 +2376,11 @@
   async function importUserSvg(svgText) {
     if (typeof api.svgImportParse !== 'function' || typeof api.svgImportInsert !== 'function') return -1;
     try {
-      if (window.MiniSketchFonts) {
+      if (window.MiniKaryaFonts) {
         try {
           await Promise.all([
-            window.MiniSketchFonts.load('Liberation Sans', 400, 'normal'),
-            window.MiniSketchFonts.load('Liberation Serif', 400, 'normal')
+            window.MiniKaryaFonts.load('Liberation Sans', 400, 'normal'),
+            window.MiniKaryaFonts.load('Liberation Serif', 400, 'normal')
           ]);
         } catch (err) { /* ignore */ }
       }
@@ -2471,8 +2471,8 @@
   function extractExtensionCode(text) {
     const raw = String(text == null ? '' : text);
     const hasReg = (s) =>
-      /(?:MiniSketchTools|NS)\s*\.\s*register\s*\(/.test(s) ||
-      (/\bMiniSketchTools\b/.test(s) && /\.register\s*\(/.test(s));
+      /(?:MiniKaryaTools|NS)\s*\.\s*register\s*\(/.test(s) ||
+      (/\bMiniKaryaTools\b/.test(s) && /\.register\s*\(/.test(s));
     if (!hasReg(raw)) return null;
     const blocks = [];
     const fenceRe = /```(?:js|javascript|ts)?\s*\n([\s\S]*?)```/gi;
@@ -2484,7 +2484,7 @@
     // Fallback: raw un-fenced code if the model omitted markdown fences.
     // Start at the actual code (IIFE or register(...)) and cut after the final
     // `})();` so stray narrative before/after is never included.
-    const startRe = /(?:^|\n)\s*(?:\(\s*\(\)\s*=>|\(function\s*\(|\/\/|\/\*|(?:window\.)?MiniSketchTools\.register\s*\()/;
+    const startRe = /(?:^|\n)\s*(?:\(\s*\(\)\s*=>|\(function\s*\(|\/\/|\/\*|(?:window\.)?MiniKaryaTools\.register\s*\()/;
     const st = raw.search(startRe);
     if (st < 0) return null;
     let code = raw.slice(st);
@@ -2513,7 +2513,7 @@
   function appendExtensionBlock(li, m, baseCode, force) {
     let liveCode = String(baseCode || extractExtensionCode(m && m.text) || '');
     if (!liveCode && !force) return;
-    const reg = window.MiniSketchTools;
+    const reg = window.MiniKaryaTools;
     let val = (reg && reg.validateExtensionCode)
       ? reg.validateExtensionCode(liveCode)
       : { ok: true, errors: [], warnings: [], extracted: { id: 'custom-tool', label: 'Custom Tool' } };
@@ -2580,9 +2580,9 @@
       else NS.builderMode = 'ext';
       const prompt = curLang() === 'id'
         ? ('Kode ekstensi sebelumnya gagal validasi:\n- ' + val.errors.join('\n- ') +
-           '\n\nPerbaiki error tersebut dan kirim ulang SATU blok kode ```js ... ``` yang lengkap dan valid untuk window.MiniSketchTools.register({...}).')
+           '\n\nPerbaiki error tersebut dan kirim ulang SATU blok kode ```js ... ``` yang lengkap dan valid untuk window.MiniKaryaTools.register({...}).')
         : ('The previous extension code failed validation:\n- ' + val.errors.join('\n- ') +
-           '\n\nPlease fix those errors and resend ONE complete, valid ```js ... ``` code block for window.MiniSketchTools.register({...}).');
+           '\n\nPlease fix those errors and resend ONE complete, valid ```js ... ``` code block for window.MiniKaryaTools.register({...}).');
       send(prompt);
     });
     actions.appendChild(fixBtn);
@@ -2652,13 +2652,13 @@
     pubBtn.className = 'btn small';
     pubBtn.textContent = tr('chat.extPublish', 'Publish…');
     pubBtn.disabled = !val.ok;
-    pubBtn.title = tr('chat.extPublishTitle', 'Publish permanently to Cloud Community, MiniSketch Server, or GitHub Marketplace');
+    pubBtn.title = tr('chat.extPublishTitle', 'Publish permanently to Cloud Community, MiniKarya Server, or GitHub Marketplace');
     pubBtn.addEventListener('click', async () => {
-      if (!window.MiniSketchExtensions && typeof window._msEnsureExtensions === 'function') {
+      if (!window.MiniKaryaExtensions && typeof window._msEnsureExtensions === 'function') {
         try { await window._msEnsureExtensions(); } catch (e) { /* ignore */ }
       }
-      if (window.MiniSketchExtensions && window.MiniSketchExtensions.openPublish) {
-        window.MiniSketchExtensions.openPublish(meta, liveCode);
+      if (window.MiniKaryaExtensions && window.MiniKaryaExtensions.openPublish) {
+        window.MiniKaryaExtensions.openPublish(meta, liveCode);
       } else if (api && api.toast) {
         api.toast(tr('chat.extMgrNotLoaded', 'Extension Manager is not loaded.'));
       }
@@ -2792,8 +2792,8 @@
     const paintHl = () => {
       const v = srcTa.value;
       const tail = v.endsWith('\n') ? '\n' : '';
-      if (window.MiniSketchExtensions && typeof window.MiniSketchExtensions.highlightCode === 'function') {
-        srcHlCode.innerHTML = v ? (window.MiniSketchExtensions.highlightCode(v) + tail) : '';
+      if (window.MiniKaryaExtensions && typeof window.MiniKaryaExtensions.highlightCode === 'function') {
+        srcHlCode.innerHTML = v ? (window.MiniKaryaExtensions.highlightCode(v) + tail) : '';
       } else {
         srcHlCode.textContent = v + tail;
         if (typeof window._msEnsureExtensions === 'function' && !hlLoading) {
@@ -2853,7 +2853,7 @@
     loadUrlBtn.addEventListener('click', async () => {
       if (loadUrlBtn._closePop) loadUrlBtn._closePop();
       let lastUrl = '';
-      try { lastUrl = localStorage.getItem('minisketch.chat.lastExtUrl') || ''; } catch (e) { /* ignore */ }
+      try { lastUrl = localStorage.getItem('minikarya.chat.lastExtUrl') || ''; } catch (e) { /* ignore */ }
       let rawUrl = null;
       if (typeof window.uiFormPrompt === 'function') {
         const res = await window.uiFormPrompt([
@@ -2881,7 +2881,7 @@
         rawUrl = String(res).trim();
       }
       if (!rawUrl) return;
-      try { localStorage.setItem('minisketch.chat.lastExtUrl', rawUrl); } catch (e) { /* ignore */ }
+      try { localStorage.setItem('minikarya.chat.lastExtUrl', rawUrl); } catch (e) { /* ignore */ }
       // Auto-convert GitHub web blob URLs into raw.githubusercontent.com URLs
       let fetchUrl = rawUrl;
       const ghBlob = /^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/(.+)$/i.exec(rawUrl);
@@ -2992,10 +2992,10 @@
     // renders immediately: by the time applyOps awaits the face it is already
     // cached (the await resolves instantly) and the frame is fitted with real
     // metrics — no late-appearing text, no reload needed.
-    if (window.MiniSketchFonts) {
+    if (window.MiniKaryaFonts) {
       Promise.all([
-        window.MiniSketchFonts.load('Liberation Sans', 400, 'normal'),
-        window.MiniSketchFonts.load('Liberation Serif', 400, 'normal')
+        window.MiniKaryaFonts.load('Liberation Sans', 400, 'normal'),
+        window.MiniKaryaFonts.load('Liberation Serif', 400, 'normal')
       ]).catch(() => { /* fonts stay on-demand if preload fails */ });
     }
     document.querySelectorAll('[data-chat-tab]').forEach(b => {
@@ -3016,8 +3016,8 @@
           ? tr('chat.inputPhExt', 'Describe a parametric CNC tool to build… (e.g. "coaster generator with inner pattern")')
           : tr('chat.inputPhSvg', 'Describe a vector image… (Shift+Enter for a new line)');
       }
-      if (window.MiniSketchCloud && window.MiniSketchCloud.scheduleSync) {
-        window.MiniSketchCloud.scheduleSync('prefs');
+      if (window.MiniKaryaCloud && window.MiniKaryaCloud.scheduleSync) {
+        window.MiniKaryaCloud.scheduleSync('prefs');
       }
       // The extension testing dock visibility depends on the mode — re-render.
       if (typeof renderLog === 'function') renderLog();
@@ -3183,9 +3183,9 @@
       const name = (meta && (meta.label || meta.name || meta.id)) || 'extension';
       const msg = (curLang() === 'id')
         ? ('[Edit Ekstensi] Ini kode ekstensi "' + name + '" saat ini.\n' +
-           'Jangan mengubah apa pun dulu — tunggu perintah saya berikutnya, lalu kirim ulang SATU blok kode ```js ... ``` yang lengkap dan valid untuk window.MiniSketchTools.register({...}).\n\n```js\n' + src + '\n```')
+           'Jangan mengubah apa pun dulu — tunggu perintah saya berikutnya, lalu kirim ulang SATU blok kode ```js ... ``` yang lengkap dan valid untuk window.MiniKaryaTools.register({...}).\n\n```js\n' + src + '\n```')
         : ('[Extension Edit] Here is the current code of the "' + name + '" extension.\n' +
-           'Do not change anything yet — wait for my next instruction, then resend ONE complete, valid ```js ... ``` code block for window.MiniSketchTools.register({...}).\n\n```js\n' + src + '\n```');
+           'Do not change anything yet — wait for my next instruction, then resend ONE complete, valid ```js ... ``` code block for window.MiniKaryaTools.register({...}).\n\n```js\n' + src + '\n```');
       pushLog('user', msg);
       renderLog();
       const inp = document.getElementById('chat-input');

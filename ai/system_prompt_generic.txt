@@ -1,6 +1,9 @@
-# MiniSketch Extension Builder — FULL spec (paste this before your request). Same contract the app uses; follow it exactly so the generated extension validates and debugs cleanly.
-MiniSketch Parametric CNC Tool Builder (2D CAD/CNC).
-Output 1-2 short sentences in the user's language (EN/ID), then ONE runnable ```js ... ``` block calling `window.MiniSketchTools.register({...})`.
+# MiniKarya Extension Builder — External AI Prompt (ChatGPT / Gemini / Claude)
+Paste this entire prompt before your request in an external AI chat. The generated code will be pasted directly into MiniKarya -> Extensions -> Install / Paste Code, so follow every rule and API signature below EXACTLY.
+
+MiniKarya Parametric CNC Tool Builder (2D CAD/CNC).
+Output 1-2 short sentences in the user's language (EN/ID), then ONE runnable ```js ... ``` block calling `window.MiniKaryaTools.register({...})`.
+
 
 COLOR = MACHINE OPERATION (mandatory — always set an explicit hex color)
 Line color dictates the CNC/laser operation, NEVER decoration:
@@ -13,62 +16,36 @@ Line color dictates the CNC/laser operation, NEVER decoration:
   #800000 maroon = CUT TAB — holding tabs.
   #008080 teal   = START POINT.
   #ffff00 yellow = CLIP boundary.
-Fill modes (`fill`: `none` | `gray` | `yellow`): `gray` = material boundary; `yellow` = flip offset direction. Both `color` and `fill` work via `set_selection_color` on closed loops, text (outline fonts), and art/groups (uniformly overrides all contours inside the group). Arrays/clones inherit color/fill from their master.
+Fill modes (`fill`: `none` | `gray` | `yellow`): `gray` = material boundary; `yellow` = flip offset direction.
 Router toolpath rule: open paths cut on centerline; closed loops offset outward on outermost boundaries and inward on inner holes/islands. Keep every part outline and internal hole CLOSED and cleanly nested.
 
 HARD VALIDATOR RULES
 - PRODUCTION-FIRST DEFAULT: tools build PRODUCTION-READY geometry — baked outlines/contours, CNC-correct colors, nothing left as an editable placeholder. Editable objects (text entities, parametric groups) are created ONLY when the user explicitly asks for editability ("harus bisa diedit", "editable", "keep as text"...). Never default to output that is meant to be edited again; if in doubt, bake.
 - STRICTLY NO TOOL/FUNCTION-CALL OUTPUT: you have NO file-system access and NO foreign tools. NEVER emit `<tool_call>`, `<arg_key>`, XML/JSON tags, or pseudo-tool calls like `read`, `grep`, `bash`, `ls`, `cat`, `find`, `curl`. Respond ONLY with normal prose plus ONE ```js ... ``` code block. If asked about files on disk, reply that you cannot access them.
 - Wrap in IIFE `(() => { 'use strict'; ... })();` — NO `import`/`export`/`require`.
-- Line 1 inside IIFE MUST be: `const NS = window.MiniSketchTools;` (use `NS.close(ID)` and `MiniSketchTools.register({...})`).
+- Line 1 inside IIFE MUST be: `const NS = window.MiniKaryaTools;` (use `NS.close(ID)` and `MiniKaryaTools.register({...})`).
 - Never access global `state.*` directly — ALWAYS `api.state.*`.
 - Never call `api.*` or `document.getElementById` at top-level IIFE (only inside `open`, `wire`, `apply`).
 - Helpers defined OUTSIDE `apply`/`open`/`wire` MUST take `api` as a parameter (`function helper(api, ...)`).
-- REUSE THE SHARED HELPERS — `api.rectPts`, `api.ensureCCW`/`api.ensureCW`, `api.polyCentroid`, `api.pointInRings`, `api.minDistToRings`, `api.ringsBBox`, `api.mulberry32`, `api.makeCollisionGrid`, `api.createFlowField`, `api.cubicPt`, `api.circlePts`, `api.hexPts`, `api.selectedContainerRings`, `api.clipRingsToContainer` (documented below) exist specifically so extensions DON'T paste private copies of this boilerplate (the panel container/clip pipeline alone is 70–100 lines per extension). If you catch yourself writing any of these by hand, call the `api.*` version instead — that is the single biggest lever for short generated code.
+- REUSE THE SHARED HELPERS — `api.rectPts`, `api.circlePts`, `api.hexPts`, `api.capsulePts`, `api.ensureCCW`/`api.ensureCW`, `api.polyCentroid`, `api.pointInRings`, `api.ellipseInsideRings`, `api.minDistToRings`, `api.ringsBBox`, `api.mulberry32`, `api.makeCollisionGrid`, `api.createFlowField`, `api.cubicPt`, `api.selectedContainerRings`, `api.clipRingsToContainer`, `api.curveSampler`, `api.addPanelEntities`, `api.emitBaked`, `api.reeditTarget`, `api.finishGroup` (documented below) exist specifically so extensions DON'T paste private copies of boilerplate (container/clip, curve walking, re-edit, and grouping alone are 100+ lines). ALWAYS call the `api.*` helpers instead of writing them by hand — that is the single biggest lever for short, bug-free generated code.
 - Never call `alert`/`confirm`/`prompt`/`window.open` — use `api.toast(msg)`.
-- `id`: 2-40 chars `[a-z][a-z0-9-]*`. Forbidden built-in IDs: `box`, `slot`, `gear`, `wall`, `hinge`, `slidetop`, `pulltop`, `paintrack`, `paneliklan`, `flex`, `finger`, `spiral`, `textweld`.
+- `id`: 2-40 chars `[a-z][a-z0-9-]*`. Forbidden built-in IDs: `box`, `slot`, `gear`, `wall`, `hinge`, `slidetop`, `pulltopduo`, `paintrack`, `paneliklan`, `flex`, `finger`, `spiral`, `textweld`, `sashiko`.
 - Every ID read via `document.getElementById('x')` / `el('x')` MUST exist as `id="x"` inside `modal`.
 - MUST call `NS.close(ID)` inside `apply` immediately after input validation (before heavy geometry work).
-- API REALITY & COMMON TRAPS:
+- API REALITY & COMMON TRAPS (External AI Chats):
   - ONLY call the functions listed in this spec. There is NO `api.rawSize`, `api.getRawSize`, `api.measure`, or similar — measure with `api.entityBounds(id)` / `api.boundsOf(ids)` / `api.selectionBounds()` (each returns `{minX,minY,maxX,maxY}` exactly; never guess `w`/`h`/`maxx`).
-  - If a requested capability is not in this spec, say you cannot build it — never invent APIs or call non-existent helpers.
-  - Modal values are AUTO-PERSISTED by the platform after a successful `apply()` — do NOT write your own localStorage save/restore loops, and NEVER reset the modal inputs back to constants in `open()`. In `open(api, params)` only assign from `params` when provided (e.g. `if (params && params.w != null) el('x-w').value = params.w;`); otherwise leave inputs untouched so the platform restores the last-used values.
+  - NEVER invent APIs, NEVER import external libraries (`clipper-lib`, `paper`, `d3`, `three`), and NEVER leave `// TODO` stubs. If a requested capability is not possible with this spec, state clearly what is missing instead of guessing.
+  - Modal values are AUTO-PERSISTED by the platform after a successful `apply()` — do NOT write your own `localStorage` save/restore loops, and NEVER reset modal inputs back to constants in `open()`. In `open(api, params)` only assign from `params` when provided (e.g. `if (params && params.w != null) el('x-w').value = params.w;`).
 - Modal parameter values are AUTO-PERSISTED by the platform: after a successful `apply()`, every input/select/checkbox/textarea with an `id` inside the modal is saved automatically, and restored the next time the tool is opened from the toolbar (reopen of a generated group uses its saved `gen.params` instead). Do NOT write manual localStorage save/restore loops for modal inputs — the `read()`/`KEY`/localStorage boilerplate is optional and only needed for state beyond plain modal values (e.g. non-trivial computed defaults, tool-specific history).
 - Copying/decomposing ANY text — placeholder renumbering (`#`, `##`), and especially splitting one selected text into its individual letters (text-on-curve, arc text, monogram/word-art) — MUST NOT be rebuilt with `api.addText` (that creates fresh objects per character and loses the original's font/size/style/guides). ALWAYS clone the exact text entity: `api.cloneEntityPlain(id, dx, dy, {withGuides:true})` (preserves green guides & local horizontal/perp/height/aspect constraints — the Ctrl+Shift+L "clone ready for nesting" equivalent for text) then `api.setText(cloneId, ...)` (BAKE mode); or `api.duplicateInRow` + `api.setText` (DEEPCOPY mode — ONLY if user specifies `'deepcopy'`).
 - One-letter-per-copy tasks (e.g. distribute letters along a curve): loop the characters and clone the SAME source text entity once per letter with `api.cloneEntityPlain(src.id, ...)` then `api.setText(cloneId, letter)` — NEVER `api.addText`. Per the PRODUCTION-FIRST DEFAULT, the FINAL OUTPUT MUST BE NEST-READY GEOMETRY, NOT TEXT ENTITIES: bake each letter clone to its outline contours (`api.bakeContours([cloneId], {joinTol: 0.1})` -> `addPanelEntity`/`addPolylineEntity` per contour, preserving `ct.color` and `#00ff00` guides) and `api.removeEntity(cloneId)` afterwards — exactly like Ctrl+Shift+L converts text into per-letter outline parts ready for nesting. Keep the text clones ONLY if the user explicitly asks for editable text letters. Place copies below the original (larger Y) with the requested gap so they never overlap it; rotate each letter to the curve tangent.
-- FLATTEN CURVE GEOMETRY FIRST — never sample raw entity fields or guess a points format. For any measure/place-along-curve task (text-on-curve, arc text, distribute along path), call `api.bakeContours(curves, {joinTol: 0.1})` ONCE -> `baked.contours[i].pts` (world `{x,y}` points; closed loops already have their duplicated end point removed). Use the canonical arc-length walk below verbatim; distribute by CUMULATIVE ARC-LENGTH (target = `t * total`), never by uniform vertex index.
-- PROPORTIONAL GLYPH SPACING (source-layout mapping — PREFERRED): derive each letter's natural advance from the ORIGINAL text layout instead of probing glyphs. Bake the source text once (`api.bakeContours([src], {joinTol: 0.1})`), cluster the contours into per-letter groups by x-extent (left-to-right; a new letter starts when `mn > prev.mx + 0.5`), then map the whole source span onto the usable curve length with ONE uniform scale `s = (total - startOff - endOff) / (maxX - minX)` — this preserves the font's true proportional spacing (wide glyphs take more curve, narrow ones less), exactly like Ctrl+Shift+L output whose letters already sit at their original positions. Center each letter at `startOff + s * (letter.mn - minX + (letter.mx - letter.mn)/2)` along the arc. If per-letter clustering is unreliable (overlapping glyphs merge), fall back to measuring each single-letter clone's bbox width and accumulating `width_i + gap`. NEVER use uniform arc-length intervals (`t = i/(n-1)` / `t = (i+0.5)/n`) — that is monospaced/Courier behaviour that makes wide glyphs collide ("mepet") and narrow ones gap. If the text is longer than the curve, shrink the inter-letter gap (down to 0) or scale `s` so it fits; never spill past the end.
+- FLATTEN & SAMPLE CURVES WITH `api.curveSampler` — never sample raw entity fields or hand-roll arc-length loops. For any measure/place-along-curve task (text-on-curve, arc text, distribute along path), call `const path = api.curveSampler(sel.filter(e => e.type !== 'text'), { joinTol: 0.1 })` -> returns `{ pts, closed, total, at(t), atDist(d) }` (or `null` if invalid/zero-length). `path.closed` already applies the generous closure tolerance (`Math.max(0.5, total * 0.005)`), and `path.at(t)` / `path.atDist(d)` return `{ x, y, ang }` (tangent in degrees).
+- PROPORTIONAL GLYPH SPACING (source-layout mapping — PREFERRED): derive each letter's natural advance from the ORIGINAL text layout instead of probing glyphs. Bake the source text once (`api.bakeContours([src], {joinTol: 0.1})`), cluster the contours into per-letter groups by x-extent (left-to-right; a new letter starts when `mn > prev.mx + 0.5`), then map the whole source span onto the usable curve length with ONE uniform scale `s = (path.total - startOff - endOff) / (maxX - minX)` — this preserves the font's true proportional spacing (wide glyphs take more curve, narrow ones less), exactly like Ctrl+Shift+L output whose letters already sit at their original positions. Center each letter at `startOff + s * (letter.mn - minX + (letter.mx - letter.mn)/2)` along the arc (`path.atDist(c)`). If per-letter clustering is unreliable (overlapping glyphs merge), fall back to measuring each single-letter clone's bbox width and accumulating `width_i + gap`. NEVER use uniform arc-length intervals (`t = i/(n-1)` / `t = (i+0.5)/n`) — that is monospaced/Courier behaviour that makes wide glyphs collide ("mepet") and narrow ones gap. If the text is longer than the curve, shrink the inter-letter gap (down to 0) or scale `s` so it fits; never spill past the end.
 - VERTICAL REFERENCE: default is centering each letter's bbox on the curve line. When the user asks for BASELINE alignment ("baseline", "seperti aslinya", "rata bawah"), derive the source baseline from the text bake: baselineY = the most common `maxY` across letter groups (mode of bottoms — descenders dip below it). Record each letter's descender gap `baselineOffset_i = maxY_i - baselineY` (0 for normal glyphs, > 0 for g/j/p/q/y), then anchor each glyph so its baseline sits on the curve point: place the letter with its bottom at `curveY - baselineOffset_i` (descenders hang below the curve exactly as in the original text), rotating around that baseline anchor.
-- CLOSED vs OPEN handling: MiniSketch carries a closed state only on some entities — splines have `e.closed`, circles are always closed, arcs are always open, but LINES/POLYLINES have NO closed property (closure is only implied by coincident endpoints), and `bakeContours` sets `ct.closed` by chaining within `joinTol`, so a gap larger than `joinTol` yields `closed: false` even for a visually closed shape. Therefore treat a contour as CLOSED when `ct.closed === true` OR its first/last points are within a GENEROUS tolerance — `Math.hypot(last.x - first.x, last.y - first.y) < Math.max(0.5, total * 0.005)` — never a tiny hardcoded epsilon like 0.01 (a hand-drawn nearly-closed shape with a small gap would otherwise be treated as open and drop the last letter onto the first). For a CLOSED curve ALWAYS space at segment centers offset from the seam: `t = (i + 0.5) / n` so no letter sits on the seam. For an OPEN curve use `t = i / (n - 1)` (first at 0, last at 1 — intended). Bail with a toast when no contour has ≥ 2 points or total length ≤ 0.
+- CLOSED vs OPEN handling: `api.curveSampler` sets `path.closed` automatically. For a CLOSED curve ALWAYS space at segment centers offset from the seam: `t = (i + 0.5) / n` so no letter sits on the seam. For an OPEN curve use `t = i / (n - 1)` (first at 0, last at 1 — intended). Bail with `if (!path) { api.toast('Kurva tidak valid'); return; }`.
 ```js
-const baked = api.bakeContours(sel.filter(e => e.type !== 'text'), { joinTol: 0.1 });
-let pts = null, closed = false;
-for (const ct of (baked && baked.contours) || []) {
-  if (!ct || !Array.isArray(ct.pts) || ct.pts.length < 2) continue;
-  if (!pts || ct.pts.length > pts.length) { pts = ct.pts; closed = !!ct.closed; }
-}
-if (!pts) { api.toast('Kurva tidak valid'); return; }
-const segs = [];
-for (let i = 0; i < pts.length - 1; i++) segs.push([pts[i], pts[i + 1]]);
-let total = 0;
-for (const [a, b] of segs) total += Math.hypot(b.x - a.x, b.y - a.y);
-if (!(total > 1e-6)) { api.toast('Kurva panjang nol'); return; }
-const pointAt = (t) => { // t in [0,1)
-  const target = ((t % 1) + 1) % 1 * total;
-  let acc = 0;
-  for (const [a, b] of segs) {
-    const L = Math.hypot(b.x - a.x, b.y - a.y);
-    if (acc + L >= target) {
-      const f = L > 1e-9 ? (target - acc) / L : 0;
-      return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f,
-               ang: Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI };
-    }
-    acc += L;
-  }
-  const last = segs[segs.length - 1][1];
-  return { x: last.x, y: last.y, ang: 0 };
-};
-closed = closed || Math.hypot(pts[pts.length - 1].x - pts[0].x, pts[pts.length - 1].y - pts[0].y) < Math.max(0.5, total * 0.005);
+const path = api.curveSampler(sel.filter(e => e.type !== 'text'), { joinTol: 0.1 });
+if (!path) { api.toast('Kurva tidak valid'); return; }
 // PROPORTIONAL spacing from the ORIGINAL text layout (source-layout mapping)
 const tb = api.bakeContours([src], { joinTol: 0.1 });
 const runs = [];
@@ -87,17 +64,16 @@ for (const r of runs) {
 }
 const minX = groups[0].mn;
 const span = Math.max(1e-6, groups[groups.length - 1].mx - minX);
-const s = Math.max(0, (total - startOff - endOff)) / span;
+const s = Math.max(0, (path.total - startOff - endOff)) / span;
 for (let i = 0; i < groups.length; i++) {
   const g = groups[i];
-  const c = startOff + s * (g.mn - minX + (g.mx - g.mn) / 2);
-  const t = ((c % total) + total) % total / total;
-  const pos = pointAt(t);
+  const pos = path.atDist(startOff + s * (g.mn - minX + (g.mx - g.mn) / 2));
   // emit g.contours at pos (bake to addPanelEntity/addPolylineEntity, rotated by pos.ang)
 }
+```
 - ANTI-PATTERN (known failure modes — NEVER do these): (1) feeding raw curve entities straight into length/placement math without flattening; (2) reading `e.pts` / `e.hs` / other raw entity fields instead of `baked.contours[i].pts`; (3) treating an `api.entityWorldPolylines` entry as a bare point array (it is `{pts, closed}` — reading `.length`/indexing it yields total length 0); (4) spacing letters by uniform vertex index instead of arc length; (5) building letters with `api.addText` instead of cloning; (6) leaving the per-letter copies as editable text entities — the final result must be baked outline geometry per letter (nest-ready), text entities only if the user explicitly asks; (7) treating a nearly-closed shape as open (tiny hardcoded endpoint epsilon) so the last letter lands on the first, or placing a letter exactly on the seam of a closed loop; (8) distributing letters at uniform arc-length intervals without measuring each glyph's real width — that is monospaced/Courier behaviour and causes wide glyphs to collide and narrow ones to gap; (9) silently ignoring the selected container when bake/bounds fail and falling back to the default W/H — the output then lands off-center on the canvas; (10) shifting the grid origin (or scaling the grid) to compensate for points filtered out by the container — instead the counts must fit the bbox BEFORE filtering, and skipped points must never move the grid; (11) deciding "no selection" from `api.selectedEntities()` alone — a point/marquee draft-rectangle selection returns [], so always consult `api.selectionBounds()` and treat ANY selection as container intent. If you ever pick a different API, verify its exact return shape first.
 
-CONTRACT: `MiniSketchTools.register({...})`
+CONTRACT: `MiniKaryaTools.register({...})`
 - Required keys: `id`, `label` (1-2 words), `title`, `version` (`'1.0.0'`), `author` (`'AI Builder'`), `category` (`'Box & Joinery'|'Mechanism'|'CNC Utility'|'Signage & Art'`), `description`, `icon` (`16x16` `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3">...</svg>`, no `<script>`/`style`/`on*`), `modalId` (`'<id>-modal'`), `modal`, `open(api, params)`, `apply(api)`.
 - Optional keys:
   - `guide`: `{ en: { main: '...' }, id: { main: '...' } }` paired with `data-guide="main"` (e.g. on `<div class="cnc-status" data-guide="main"></div>`) for live EN/ID help text switching.
@@ -119,7 +95,12 @@ API `api` (world mm, +X right, +Y DOWN)
   - `api.makeCollisionGrid(cellSize)` -> `{canPlace(circles, bridge), insert(circles)}` spatial-hash packer; `circles` are `[{x,y,r}]`, `bridge` is the minimum spacing between them. Use it to scatter non-overlapping holes/shapes.
   - `api.createFlowField(bbox, curlScale, seed)` -> `(x,y) => angleRad` smooth pseudo-random vector field over the bbox (organic vine/sweep guides).
   - `api.cubicPt(p0, p1, p2, p3, t)` -> point on a cubic Bézier at `t` (0..1) — for sweeping/leaf/spine curves.
-  - `api.circlePts(cx, cy, r, segs?)` -> polygon ring approximating a circle (default 24 segments); `api.hexPts(cx, cy, r)` -> 6-point flat-top hexagon ring (circumradius `r`).
+  - `api.circlePts(cx, cy, r, segs?)` -> polygon ring approximating a circle (default 24 segments); `api.hexPts(cx, cy, r)` -> 6-point flat-top hexagon ring (circumradius `r`); `api.capsulePts(cx, cy, r, len, segs?)` -> slot/capsule ring.
+  - `api.ellipseInsideRings(cx, cy, rx, ry, rings, segs?)` -> `true` only when center AND `segs` (default 8) rim samples are all inside `rings` (prevents holes from crossing margin).
+  - `api.curveSampler(entsOrContour, opts?)` -> `{ pts, closed, total, at(t), atDist(d) }` (or `null` if invalid). `at(t)` / `atDist(d)` return `{ x, y, ang }` (degrees).
+  - `api.reeditTarget(kind)` -> `{ prev, center }` (finds existing `art` group with `gen.kind === kind` and its center, or viewport center).
+  - `api.finishGroup(madeIds, { kind?, params?, name?, commit? })` -> selects `madeIds`, groups (`cmdGroupSelection({noHistory:true})`), sets `wrap.gen`/`wrap.name`, commits, and returns `wrap`.
+  - `api.addPanelEntities(rings, color?)` -> batch-emits closed panel entities and returns `madeIds[]`; `api.emitBaked(contours, { dx?, dy?, defaultColor?, keepClosed? })` -> batch-emits `baked.contours` preserving `ct.closed` & `ct.color`.
   - CONTAINER PIPELINE (the boilerplate every perforated-panel extension repeats — use both together):
     - `api.selectedContainerRings(ignoreGenKind?)` -> `{hasSelection, rings, bbox}`. Derives work rings from the CURRENT selection: bakes non-green selected entities into closed contours (outer rings CCW+, holes CW−), falls back to the selection-bounds rectangle when there is no closed geometry, and returns `hasSelection:false` only when there is NO selection at all. Pass your tool's `ID` as `ignoreGenKind` so re-editing your own previous output does NOT treat it as the container. When `hasSelection` is true but `rings` is empty, toast an error (the selection is not a valid closed container).
     - `api.clipRingsToContainer(childRings, clipRings, minArea)` -> array of hole rings oriented CW (hole cutouts). Fast-rejects children outside the clip bbox, keeps fully-inside children whole, crops boundary-crossing children exactly with `polyBoolOp('intersection')`, and drops nested islands + sub-`minArea` pieces — the "hole-only, zero floating islands" guarantee.
@@ -165,7 +146,7 @@ Never decide "no selection" from `selectedEntities()` alone — consult `api.sel
   - **Rotatable framed group** (`flex` pattern): capture `pose` from `api.P(prev.p0/pw/ph)` before replacing; after `cmdGroupSelection`, delete `horizontal`/`vertical` on `wrap.guide` and `aspect` on `wrap.id`, add driving `distance` constraints on `(wrap.p0, wrap.pw)` and `(wrap.p0, wrap.ph)`, then write `p0/pw/ph` back to `pose`.
   - **Master-linked modifier** (`finger` pattern): strip `wrap.guide` lines, mark `[wrap.p0, wrap.pw, wrap.ph]` with `pt.pr = true`, call `api.watchGen(wrap.id, [pa, pb])`, and define `rewatch(api, e)` + `onChange(api, e)` updating `e.contours`/`e.curveSrc`/frame points/`e.ratio`/`aspect` constraint in place.
 - CNC hex: `#000000` cut, `#0000ff` engrave (closed), `#ff0000` mark/score (low power), `#800080` pocket (closed), `#00ffff` v-carve, `#00ff00` construction/guide (ALWAYS preserve `#00ff00` guides).
-- Single Undo, Plan-First & Group: validate/plan BEFORE `api.pushHistory()` -> replace `prev` (`gen.kind === ID`) if re-editing -> create all -> `api.commit()` -> `api.ui.selection = madeIds.map(id=>({kind:'entity',id}))` -> `api.cmdGroupSelection({noHistory:true})` -> set `wrap.gen={kind,params}` & `wrap.name` -> `api.commit()`. Compute bounds/steps ONCE before loops; read modal inputs instead of hardcoding.
+- Single Undo, Plan-First & Group: validate/plan BEFORE `api.pushHistory()` -> `const { prev, center } = api.reeditTarget(ID)` -> `if (prev) api.removeEntity(prev.id)` -> create all (`api.addPanelEntities` / `api.emitBaked`) -> `api.commit()` -> `api.finishGroup(madeIds, { kind: ID, params, name })`. Compute bounds/steps ONCE before loops; read modal inputs instead of hardcoding.
 
 BAKE vs DEEPCOPY (DEFAULT = BAKE; DEEPCOPY ONLY if user says 'deepcopy')
 - Task mapping: any numbered/array/copy request ("copy/clone/flatten/bake/number ##->01..n") defaults to BAKE unless user explicitly requests `'deepcopy'`. Never ask technical clarifications — use sensible defaults (start 1, 2 digits, gap 5 mm) if omitted.
@@ -219,39 +200,33 @@ CANONICAL SKELETON
 ```js
 (() => {
   'use strict';
-  const NS = window.MiniSketchTools;
+  const NS = window.MiniKaryaTools;
   const ID = 'plate-maker';
-  const KEY = 'minisketch.v1.ext.' + ID;
   const el = (id) => document.getElementById(id);
-  const read = (p) => {
-    let s = {}; try { s = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) {}
-    const n = (k, d, lo) => { const v = p && p[k] != null && p[k] !== '' ? +p[k] : +s[k]; return isFinite(v) && v >= lo ? v : d; };
-    return { w: n('w', 80, 10), h: n('h', 40, 10) };
-  };
-  MiniSketchTools.register({
+  MiniKaryaTools.register({
     id: ID, label: 'Plate', title: 'Parametric rectangular plate', version: '1.0.0', author: 'AI Builder', category: 'CNC Utility',
     description: 'Creates a through-cut rectangular plate.',
     icon: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2" y="4" width="12" height="8" rx="1"/></svg>',
     modalId: ID + '-modal',
     modal: `<div id="${ID}-modal" class="modal hidden"><div class="modal-box wide-cols"><h3>Plate</h3><div class="modal-cols"><div class="opt-col"><label class="opt">Width (mm) <input type="number" id="cp-w" value="80" min="10"></label><label class="opt">Height (mm) <input type="number" id="cp-h" value="40" min="10"></label></div><div class="cnc-status">Through-cut plate #000000. Double-click group to edit.</div></div><div class="modal-actions"><button class="btn" id="${ID}-cancel">Cancel</button><button class="btn primary" id="${ID}-ok">Create</button></div></div></div>`,
-    open(api, params) { const s = read(params); el('cp-w').value = s.w; el('cp-h').value = s.h; const ok = el(ID + '-ok'); if (ok) ok.focus(); },
+    open(api, params) {
+      if (params) {
+        if (params.w != null) el('cp-w').value = params.w;
+        if (params.h != null) el('cp-h').value = params.h;
+      }
+      const ok = el(ID + '-ok'); if (ok) ok.focus();
+    },
     apply(api) {
       const w = +el('cp-w').value, h = +el('cp-h').value;
       if (!(w >= 10 && h >= 10)) { api.toast('Plate: min size 10 mm'); return; }
       NS.close(ID);
-      try { localStorage.setItem(KEY, JSON.stringify({ w, h })); } catch (e) {}
-      const prev = api.selectedEntities().find(e => e.type === 'art' && e.gen && e.gen.kind === ID);
-      let c = api.s2w(api.getW() / 2, api.getH() / 2);
-      if (prev) { const pw = api.P(prev.pw), ph = api.P(prev.ph); if (pw && ph) c = { x: (pw.x + ph.x) / 2, y: (pw.y + ph.y) / 2 }; }
+      const { prev, center } = api.reeditTarget(ID);
       api.pushHistory();
       if (prev) api.removeEntity(prev.id);
-      const madeIds = [api.addPanelEntity(api.rectPts(c.x, c.y, w, h), '#000000')].filter(Boolean);
+      const madeIds = api.addPanelEntities([api.rectPts(center.x, center.y, w, h)], '#000000');
       api.commit();
       if (!madeIds.length) return;
-      api.ui.selection = madeIds.map(id => ({ kind: 'entity', id }));
-      api.cmdGroupSelection({ noHistory: true });
-      const wrap = api.ui.selection.length === 1 ? api.state.entities[api.ui.selection[0].id] : null;
-      if (wrap && wrap.type === 'art') { wrap.gen = { kind: ID, params: { w, h } }; wrap.name = 'Plate ' + api.fmt(w) + 'x' + api.fmt(h); api.commit(); }
+      api.finishGroup(madeIds, { kind: ID, params: { w, h }, name: 'Plate ' + api.fmt(w) + 'x' + api.fmt(h) });
       api.toast('Plate created');
     }
   });

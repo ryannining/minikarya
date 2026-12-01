@@ -1,42 +1,15 @@
-// saved by MiniSketch (server disk) — id: palmette-cut-panel
+// saved by MiniKarya (server disk) — id: palmette-cut-panel
 // label: Palmette Panel
 (() => {
   'use strict';
-  const NS = window.MiniSketchTools;
+  const NS = window.MiniKaryaTools;
   const ID = 'palmette-cut-panel';
   const el = (id) => document.getElementById(id);
 
-  const rectPts = (cx, cy, w, h) => {
-    const hw = w / 2, hh = h / 2;
-    return [
-      { x: cx - hw, y: cy - hh },
-      { x: cx + hw, y: cy - hh },
-      { x: cx + hw, y: cy + hh },
-      { x: cx - hw, y: cy + hh }
-    ];
-  };
-
-  const ensureCCW = (pts) => {
-    if (!pts || pts.length < 3) return [];
-    const copy = pts.map(p => ({ x: p.x, y: p.y }));
-    if (signedAreaPts(copy) < 0) copy.reverse();
-    return copy;
-  };
-
-  const cubicPt = (p0, p1, p2, p3, t) => {
-    const u = 1 - t;
-    const tt = t * t, uu = u * u;
-    const uuu = uu * u, ttt = tt * t;
-    return {
-      x: uuu * p0.x + 3 * uu * t * p1.x + 3 * u * tt * p2.x + ttt * p3.x,
-      y: uuu * p0.y + 3 * uu * t * p1.y + 3 * u * tt * p2.y + ttt * p3.y
-    };
-  };
-
-  function buildTeardropLobe(p0, p1, p2, p3, maxRadius, steps) {
+  function buildTeardropLobe(api, p0, p1, p2, p3, maxRadius, steps) {
     const spine = [];
     for (let i = 0; i <= steps; i++) {
-      spine.push(cubicPt(p0, p1, p2, p3, i / steps));
+      spine.push(api.cubicPt(p0, p1, p2, p3, i / steps));
     }
 
     const cum = [0];
@@ -91,7 +64,7 @@
       });
     }
 
-    return ensureCCW([
+    return api.ensureCCW([
       spine[0],
       ...leftPts,
       ...capPts,
@@ -99,18 +72,18 @@
     ]);
   }
 
-  function buildBottomBud(cx, topY, botY, maxR) {
+  function buildBottomBud(api, cx, topY, botY, maxR) {
     // Kuncup tengah bawah: puncak lancip, sisi atas melengkung masuk, perut membulat penuh, ujung bawah lancip
     const len = botY - topY;
     const bulgeY = topY + len * 0.62;
     const rightSide = [
       { x: cx, y: topY },
-      cubicPt({ x: cx, y: topY }, { x: cx + maxR * 0.14, y: topY + len * 0.24 }, { x: cx + maxR * 0.88, y: topY + len * 0.42 }, { x: cx + maxR, y: bulgeY }, 0.25),
-      cubicPt({ x: cx, y: topY }, { x: cx + maxR * 0.14, y: topY + len * 0.24 }, { x: cx + maxR * 0.88, y: topY + len * 0.42 }, { x: cx + maxR, y: bulgeY }, 0.50),
-      cubicPt({ x: cx, y: topY }, { x: cx + maxR * 0.14, y: topY + len * 0.24 }, { x: cx + maxR * 0.88, y: topY + len * 0.42 }, { x: cx + maxR, y: bulgeY }, 0.75),
+      api.cubicPt({ x: cx, y: topY }, { x: cx + maxR * 0.14, y: topY + len * 0.24 }, { x: cx + maxR * 0.88, y: topY + len * 0.42 }, { x: cx + maxR, y: bulgeY }, 0.25),
+      api.cubicPt({ x: cx, y: topY }, { x: cx + maxR * 0.14, y: topY + len * 0.24 }, { x: cx + maxR * 0.88, y: topY + len * 0.42 }, { x: cx + maxR, y: bulgeY }, 0.50),
+      api.cubicPt({ x: cx, y: topY }, { x: cx + maxR * 0.14, y: topY + len * 0.24 }, { x: cx + maxR * 0.88, y: topY + len * 0.42 }, { x: cx + maxR, y: bulgeY }, 0.75),
       { x: cx + maxR, y: bulgeY },
-      cubicPt({ x: cx + maxR, y: bulgeY }, { x: cx + maxR * 1.04, y: bulgeY + len * 0.18 }, { x: cx + maxR * 0.55, y: botY - len * 0.08 }, { x: cx, y: botY }, 0.33),
-      cubicPt({ x: cx + maxR, y: bulgeY }, { x: cx + maxR * 1.04, y: bulgeY + len * 0.18 }, { x: cx + maxR * 0.55, y: botY - len * 0.08 }, { x: cx, y: botY }, 0.67),
+      api.cubicPt({ x: cx + maxR, y: bulgeY }, { x: cx + maxR * 1.04, y: bulgeY + len * 0.18 }, { x: cx + maxR * 0.55, y: botY - len * 0.08 }, { x: cx, y: botY }, 0.33),
+      api.cubicPt({ x: cx + maxR, y: bulgeY }, { x: cx + maxR * 1.04, y: bulgeY + len * 0.18 }, { x: cx + maxR * 0.55, y: botY - len * 0.08 }, { x: cx, y: botY }, 0.67),
       { x: cx, y: botY }
     ];
 
@@ -119,10 +92,10 @@
       leftSide.push({ x: 2 * cx - rightSide[i].x, y: rightSide[i].y });
     }
 
-    return ensureCCW([...rightSide, ...leftSide]);
+    return api.ensureCCW([...rightSide, ...leftSide]);
   }
 
-  function buildMotifRings(cx, cy, w, h, webGap) {
+  function buildMotifRings(api, cx, cy, w, h, webGap) {
     const rings = [];
     const halfW = w * 0.5;
     const halfH = h * 0.5;
@@ -137,7 +110,7 @@
     const budTopY = topY + h * 0.61;
     const budBotY = botY;
     const budMaxR = Math.max(4, w * 0.105 * rScale);
-    rings.push(buildBottomBud(cx, budTopY, budBotY, budMaxR));
+    rings.push(buildBottomBud(api, cx, budTopY, budBotY, budMaxR));
 
     // 2. Empat pasang kelopak melengkung berjenjang (dari terluar atas ke terdalam bawah)
     // Susunan sesuai referensi: pangkal lancip bertumpuk vertikal di sumbu tengah,
@@ -183,7 +156,7 @@
         const p1 = { x: cx + side * b.p1.x, y: b.p1.y };
         const p2 = { x: cx + side * b.p2.x, y: b.p2.y };
         const p3 = { x: cx + side * b.p3.x, y: b.p3.y };
-        const lobePoly = buildTeardropLobe(p0, p1, p2, p3, Math.max(2.5, b.r), 24);
+        const lobePoly = buildTeardropLobe(api, p0, p1, p2, p3, Math.max(2.5, b.r), 24);
         if (lobePoly.length >= 4) rings.push(lobePoly);
       }
     }
@@ -191,7 +164,7 @@
     return rings;
   }
 
-  MiniSketchTools.register({
+  MiniKaryaTools.register({
     id: ID,
     label: 'Palmette Panel',
     title: 'Panel Ornamen Palmette Siap Cutting',
@@ -270,7 +243,7 @@
           for (const ct of (baked && baked.contours) || []) {
             if (ct && ct.pts && ct.pts.length >= 3) {
               const isClosed = ct.closed || Math.hypot(ct.pts[0].x - ct.pts[ct.pts.length - 1].x, ct.pts[0].y - ct.pts[ct.pts.length - 1].y) < 0.5;
-              if (isClosed) outerRings.push(ensureCCW(ct.pts));
+              if (isClosed) outerRings.push(api.ensureCCW(ct.pts));
             }
           }
         }
@@ -278,7 +251,7 @@
           if (sb) {
             const cx = (sb.minX + sb.maxX) / 2;
             const cy = (sb.minY + sb.maxY) / 2;
-            outerRings = [ensureCCW(rectPts(cx, cy, sb.maxX - sb.minX, sb.maxY - sb.minY))];
+            outerRings = [api.ensureCCW(api.rectPts(cx, cy, sb.maxX - sb.minX, sb.maxY - sb.minY))];
           } else {
             api.toast('Objek wadah tidak valid atau bukan kurva tertutup');
             return;
@@ -290,7 +263,7 @@
           const pw = api.P(prev.pw), ph = api.P(prev.ph);
           if (pw && ph) center = { x: (pw.x + ph.x) / 2, y: (pw.y + ph.y) / 2 };
         }
-        outerRings = [ensureCCW(rectPts(center.x, center.y, w, h))];
+        outerRings = [api.ensureCCW(api.rectPts(center.x, center.y, w, h))];
       }
 
       let clipRings = outerRings;
@@ -302,7 +275,7 @@
         );
         clipRings = (inset || [])
           .filter(c => c && c.pts && c.pts.length >= 3)
-          .map(c => ensureCCW(c.pts));
+          .map(c => api.ensureCCW(c.pts));
       }
 
       if (!clipRings.length) {
@@ -348,14 +321,14 @@
             continue;
           }
 
-          const lobes = buildMotifRings(px, py, mw, mh, gap);
+          const lobes = buildMotifRings(api, px, py, mw, mh, gap);
           for (const lobe of lobes) {
             if (lobe.length < 3) continue;
             const res = api.polyBoolOp('intersection', [lobe], clipRings);
             if (res && res.length) {
               for (const ring of res) {
                 if (ring && ring.length >= 3 && Math.abs(api.signedAreaPts(ring)) > 1.5) {
-                  clippedHoles.push(ensureCCW(ring));
+                  clippedHoles.push(api.ensureCCW(ring));
                 }
               }
             }
@@ -376,29 +349,17 @@
       if (prev) api.removeEntity(prev.id);
 
       const madeIds = [];
-      if (!useCustomContainer) {
-        for (const outRing of outerRings) {
-          const id = api.addPanelEntity(outRing, '#000000');
-          if (id) madeIds.push(id);
-        }
-      }
-
-      for (const holeRing of pureHoles) {
-        const id = api.addPanelEntity(holeRing, '#000000');
-        if (id) madeIds.push(id);
-      }
+      if (!useCustomContainer) madeIds.push(...api.addPanelEntities(outerRings, '#000000'));
+      madeIds.push(...api.addPanelEntities(pureHoles, '#000000'));
 
       api.commit();
       if (!madeIds.length) return;
 
-      api.ui.selection = madeIds.map(id => ({ kind: 'entity', id }));
-      api.cmdGroupSelection({ noHistory: true });
-      const wrap = api.ui.selection.length === 1 ? api.state.entities[api.ui.selection[0].id] : null;
-      if (wrap && wrap.type === 'art') {
-        wrap.gen = { kind: ID, params: { w, h, margin, mw, mh, gap } };
-        wrap.name = 'Palmette Panel ' + api.fmt(w) + 'x' + api.fmt(h);
-        api.commit();
-      }
+      api.finishGroup(madeIds, {
+        kind: ID,
+        params: { w, h, margin, mw, mh, gap },
+        name: 'Palmette Panel ' + api.fmt(w) + 'x' + api.fmt(h)
+      });
 
       api.toast('Panel cutting berhasil dibuat (' + pureHoles.length + ' lubang)');
     }

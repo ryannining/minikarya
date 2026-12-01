@@ -118,7 +118,7 @@ func handleExtensionSaveDisk(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	label := strings.ReplaceAll(payload.Label, "\n", " ")
-	header := "// saved by MiniSketch (server disk) — id: " + id + "\n" +
+	header := "// saved by MiniKarya (server disk) — id: " + id + "\n" +
 		"// label: " + label + "\n"
 	p := filepath.Join(dir, fileName)
 	if err := os.WriteFile(p, []byte(header+code+"\n"), 0o644); err != nil {

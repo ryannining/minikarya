@@ -1,8 +1,8 @@
-// saved by MiniSketch (server disk) — id: mashrabiya
+// saved by MiniKarya (server disk) — id: mashrabiya
 // label: Mashrabiya
 (() => {
   'use strict';
-  const NS = window.MiniSketchTools;
+  const NS = window.MiniKaryaTools;
   const ID = 'mashrabiya';
   const el = (id) => document.getElementById(id);
 
@@ -324,7 +324,7 @@
     return sid || api.addPanelEntity(pts, '#000000');
   }
 
-  MiniSketchTools.register({
+  MiniKaryaTools.register({
     id: ID,
     label: 'Mashrabiya',
     title: 'Parametric Islamic Mashrabiya (Star & Rosette Tessellation)',
@@ -586,12 +586,7 @@
       if (prev) api.removeEntity(prev.id);
 
       const madeIds = [];
-      if (emitOuterRect) {
-        for (const r of outerRings) {
-          const fid = api.addPanelEntity(r, '#000000');
-          if (fid) madeIds.push(fid);
-        }
-      }
+      if (emitOuterRect) madeIds.push(...api.addPanelEntities(outerRings, '#000000'));
       for (let i = 0; i < holesToEmit.length; i++) {
         const hid = emitFilletedHole(api, holesToEmit[i], fillet);
         if (hid) madeIds.push(hid);
@@ -600,29 +595,23 @@
       api.commit();
       if (!madeIds.length) return;
 
-      api.ui.selection = madeIds.map(id => ({ kind: 'entity', id }));
-      api.cmdGroupSelection({ noHistory: true });
-      const wrap = api.ui.selection.length === 1 ? api.state.entities[api.ui.selection[0].id] : null;
-      if (wrap && wrap.type === 'art') {
-        wrap.gen = {
-          kind: ID,
-          params: {
-            w: api.round2(outerBB.maxX - outerBB.minX),
-            h: api.round2(outerBB.maxY - outerBB.minY),
-            fold,
-            pitch,
-            ribMin,
-            ribMax,
-            grad,
-            fillet,
-            margin,
-            hasBoundary: useCustomBoundary,
-            boundary: savedBoundary
-          }
-        };
-        wrap.name = 'Mashrabiya ' + fold + '-fold';
-        api.commit();
-      }
+      api.finishGroup(madeIds, {
+        kind: ID,
+        params: {
+          w: api.round2(outerBB.maxX - outerBB.minX),
+          h: api.round2(outerBB.maxY - outerBB.minY),
+          fold,
+          pitch,
+          ribMin,
+          ribMax,
+          grad,
+          fillet,
+          margin,
+          hasBoundary: useCustomBoundary,
+          boundary: savedBoundary
+        },
+        name: 'Mashrabiya ' + fold + '-fold'
+      });
       api.toast('Mashrabiya ' + fold + '-fold dibuat (' + holesToEmit.length + ' lubang)');
     }
   });

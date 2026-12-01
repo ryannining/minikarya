@@ -27,7 +27,7 @@ const near = (a, b, tol) => Math.abs(a - b) <= (tol == null ? 1e-6 : tol);
 // Everything from the constants through pullTopPlan is pure geometry; the
 // dialog section is where the DOM starts, so that is where the block ends.
 const block = src.slice(src.indexOf('const NS ='), src.indexOf('// ---- dialog'));
-const stub = { MiniSketchTools: { register() {}, close() {} } };
+const stub = { MiniKaryaTools: { register() {}, close() {} } };
 const G = new Function('window', block +
   '\nreturn { pullTopPlan, REF, across, up, bbox };')(stub);
 

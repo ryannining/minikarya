@@ -1,29 +1,10 @@
-// saved by MiniSketch (server disk) — id: bake-nomor
+// saved by MiniKarya (server disk) — id: bake-nomor
 // label: Bake Nomor
 (() => {
   'use strict';
-  const NS = window.MiniSketchTools;
+  const NS = window.MiniKaryaTools;
   const ID = 'bake-nomor';
-  const KEY = 'minisketch.v1.ext.' + ID;
   const el = (id) => document.getElementById(id);
-  const read = (p) => {
-    let s = {}; try { s = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) {}
-    const n = (k, d, lo, hi) => {
-      const v = p && p[k] != null && p[k] !== '' ? +p[k] : +s[k];
-      return isFinite(v) && v >= lo && v <= hi ? Math.round(v) : d;
-    };
-    const f = (k, d, lo, hi) => {
-      const v = p && p[k] != null && p[k] !== '' ? +p[k] : +s[k];
-      return isFinite(v) && v >= lo && v <= hi ? v : d;
-    };
-    return {
-      from: n('from', 1, 1, 999),
-      to: n('to', 10, 1, 999),
-      gap: n('gap', 5, 0, 500),
-      matW: f('matW', 0, 0, 5000),
-      matH: f('matH', 0, 0, 5000)
-    };
-  };
   NS.register({
     id: ID,
     label: 'Bake Nomor',
@@ -36,12 +17,13 @@
     modalId: ID + '-modal',
     modal: `<div id="${ID}-modal" class="modal hidden"><div class="modal-box wide-cols"><h3>Bake &amp; Nomor</h3><div class="modal-cols"><div class="opt-col"><label class="opt">Dari nomor <input type="number" id="${ID}-from" value="1" min="1" max="999"></label><label class="opt">Sampai nomor <input type="number" id="${ID}-to" value="10" min="1" max="999"></label><label class="opt">Jarak antar (mm) <input type="number" id="${ID}-gap" value="5" min="0" max="500"></label><label class="opt">Bahan W (mm, 0=tanpa) <input type="number" id="${ID}-matW" value="0" min="0" max="5000"></label><label class="opt">Bahan H (mm, 0=tanpa) <input type="number" id="${ID}-matH" value="0" min="0" max="5000"></label></div><div class="cnc-status">Jika W/H bahan diisi, salinan ditata otomatis agar muat (mendatar dulu, lalu turun ke baris berikut). Kosongkan/0 untuk tetap memanjang ke kanan.</div></div><div class="modal-actions"><button class="btn" id="${ID}-cancel">Cancel</button><button class="btn primary" id="${ID}-ok">Create</button></div></div></div>`,
     open(api, params) {
-      const s = read(params);
-      el(`${ID}-from`).value = s.from;
-      el(`${ID}-to`).value = s.to;
-      el(`${ID}-gap`).value = s.gap;
-      el(`${ID}-matW`).value = s.matW;
-      el(`${ID}-matH`).value = s.matH;
+      if (params) {
+        if (params.from != null) el(`${ID}-from`).value = params.from;
+        if (params.to != null) el(`${ID}-to`).value = params.to;
+        if (params.gap != null) el(`${ID}-gap`).value = params.gap;
+        if (params.matW != null) el(`${ID}-matW`).value = params.matW;
+        if (params.matH != null) el(`${ID}-matH`).value = params.matH;
+      }
       const ok = el(`${ID}-ok`);
       if (ok) ok.focus();
     },
@@ -84,12 +66,7 @@
         const row = Math.floor(c / perRow);
         const dx = (col + 1) * step;
         const dy = row * rowH;
-        for (const ct of baked.contours || []) {
-          if (!ct.pts || !ct.pts.length) continue;
-          const pts = ct.pts.map(pt => ({ x: pt.x + dx, y: pt.y + dy }));
-          const color = ct.color || '#000000';
-          made.push(ct.closed ? api.addPanelEntity(pts, color) : api.addPolylineEntity(pts, color));
-        }
+        made.push(...api.emitBaked(baked.contours, { dx, dy }));
         for (const cv of baked.curves || []) {
           if (!cv.pts || !cv.pts.length) continue;
           const pts = cv.pts.map(pt => ({ x: pt.x + dx, y: pt.y + dy }));
@@ -104,10 +81,8 @@
         }
       }
       api.commit();
-      if (!made.length) { api.toast('Tidak ada yang dibuat'); return; }
-      api.ui.selection = made.filter(Boolean).map(id => ({ kind: 'entity', id }));
-      api.cmdGroupSelection({ noHistory: true });
-      try { localStorage.setItem(KEY, JSON.stringify({ from: a, to: b, gap, matW: useMat ? matW : 0, matH: useMat ? matH : 0 })); } catch (e) {}
+      if (!made.filter(Boolean).length) { api.toast('Tidak ada yang dibuat'); return; }
+      api.finishGroup(made, { name: `Bake Nomor ${a}-${b}` });
       api.toast('Bake selesai (' + n + ' salinan' + (useMat ? ', muat bahan' : '') + ')');
       NS.close(ID);
     }

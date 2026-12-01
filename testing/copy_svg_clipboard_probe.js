@@ -1,7 +1,7 @@
 // Probe for Ctrl+C / Ctrl+Shift+C — the multi-format copy: the selection goes
 // to the OS clipboard in three flavours at once:
 //   • text/plain — the SVG document (what Inkscape/Illustrator parse on paste)
-//   • text/html   — the MiniSketch JSON payload (CLIP_MARK), so another tab
+//   • text/html   — the MiniKarya JSON payload (CLIP_MARK), so another tab
 //                    pastes it back with full fidelity
 //   • image/png   — a screenshot of the visible frame cropped to the selection
 //                    plus a 20px margin (for sharing with a customer)
@@ -66,8 +66,8 @@ const slice = (name, src) => {
   return s.slice(m.index, braceEnd(s, bodyStart));
 };
 
-const CLIP_MARK = 'MINISKETCH-CLIP:1:';
-const JSON_MSG = 'MINISKETCH-CLIP:1:{"points":[],"entities":[{"id":1}],"t":999}';
+const CLIP_MARK = 'MINIKARYA-CLIP:1:';
+const JSON_MSG = 'MINIKARYA-CLIP:1:{"points":[],"entities":[{"id":1}],"t":999}';
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg"><path d="M 0 0 L 10 0"/></svg>';
 
 (async () => {
@@ -228,7 +228,7 @@ console.log('\n== onCopyEvent (Route B): SVG in text/plain, JSON in text/html ==
     preventDefault() { prevented = true; }
   });
   check('text/plain carries the SVG markup', flavours['text/plain'] === SVG);
-  check('text/html carries the MiniSketch JSON payload', flavours['text/html'] === JSON_MSG);
+  check('text/html carries the MiniKarya JSON payload', flavours['text/html'] === JSON_MSG);
   check('image/svg+xml carries the SVG (Inkscape target)', flavours['image/svg+xml'] === SVG);
   check('the default was prevented', prevented === true);
 

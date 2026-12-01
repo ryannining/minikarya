@@ -30,8 +30,8 @@
 (() => {
   'use strict';
 
-  const NS = window.MiniSketchTools;
-  const KEY = 'minisketch.v1.extrudeWall';
+  const NS = window.MiniKaryaTools;
+  const KEY = 'minikarya.v1.extrudeWall';
   const GAP = 30;              // mm between the parts in the layout
 
   // Tuning, all in material thicknesses unless noted.

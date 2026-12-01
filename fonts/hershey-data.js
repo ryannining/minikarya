@@ -6,11 +6,11 @@
 // polyline path in raw glyph coordinates (baseline y=22, cap top y=1).
 (() => {
   'use strict';
-  window.MiniSketchHershey = { data: {} };
+  window.MiniKaryaHershey = { data: {} };
 })();
 
 // Hershey Simplex (roman)
-MiniSketchHershey.data.simplex = {
+MiniKaryaHershey.data.simplex = {
   0:[5,"M5,1 L5,15 M5,20 L4,21 5,22 6,21 5,20"],
   1:[8,"M4,1 L4,8 M12,1 L12,8"],
   2:[11,"M11,-3 L4,29 M17,-3 L10,29 M4,10 L18,10 M3,16 L17,16"],
@@ -109,7 +109,7 @@ MiniSketchHershey.data.simplex = {
 };
 
 // Hershey Script (cursive)
-MiniSketchHershey.data.script = {
+MiniKaryaHershey.data.script = {
   0:[6,"M8,1 L7,2 5,14 M8,2 L5,14 M8,1 L9,2 5,14 M3,20 L2,21 3,22 4,21 3,20"],
   1:[9,"M7,1 L5,8 M8,1 L5,8 M16,1 L14,8 M17,1 L14,8"],
   2:[11,"M11,1 L4,29 M17,1 L10,29 M4,12 L18,12 M3,18 L17,18"],

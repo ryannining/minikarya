@@ -31,7 +31,7 @@ function _isBetterResult(cand, best) {
 }
 
 function _startIteration(run) {
-  var NW = self.MiniSketchNest;
+  var NW = self.MiniKaryaNest;
   var input = run.input;
   var ga = new NW.NFPGA();
   ga.setSpacing(input.spacing || 0);
@@ -137,7 +137,7 @@ self.onmessage = function (e) {
   }
 
   // 'start' (or legacy message with { jobId, input })
-  var NW = self.MiniSketchNest;
+  var NW = self.MiniKaryaNest;
   try {
     var input = msg.input || {};
     var entries = self.NestIO.deserializeEntries(input.entriesData);

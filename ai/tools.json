@@ -1,7 +1,7 @@
 {
-  "name": "minisketch-ai-tools",
+  "name": "minikarya-ai-tools",
   "version": 1,
-  "description": "MiniSketch CAD tool manifest. Single source of truth for the AI chat tab, the ai-bridge server, and future MCP wrappers. Names use snake_case; the chat executor maps each to the camelCase toolApi() function in app.js. Units are world millimetres, Y-DOWN (screen/SVG/CNC convention: +X right, +Y down, so 'above' is a smaller/negative Y). Coordinates are clamped to +/-10000.",
+  "description": "MiniKarya CAD tool manifest. Single source of truth for the AI chat tab, the ai-bridge server, and future MCP wrappers. Names use snake_case; the chat executor maps each to the camelCase toolApi() function in app.js. Units are world millimetres, Y-DOWN (screen/SVG/CNC convention: +X right, +Y down, so 'above' is a smaller/negative Y). Coordinates are clamped to +/-10000.",
   "colorLegend": {
     "#000000": "Cut through (black) — the ONLY color for shapes the part keeps as separate pieces; drilled holes are black circles too. Follows the path, so open paths are allowed",
     "#0000ff": "Engrave (blue) — AREA operation: the geometry MUST be a closed loop (an open blue path cannot be engraved)",

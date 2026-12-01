@@ -35,7 +35,7 @@ function loadNestEngine() {
   delete sandbox.module;
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'tools/nest.js'), 'utf8'), sandbox, { filename: 'nest.js' });
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'tools/nest_io.js'), 'utf8'), sandbox, { filename: 'nest_io.js' });
-  return { Nest: sandbox.window.MiniSketchNest, NestIO: sandbox.self.NestIO || sandbox.NestIO, ClipperLib: sandbox.ClipperLib };
+  return { Nest: sandbox.window.MiniKaryaNest, NestIO: sandbox.self.NestIO || sandbox.NestIO, ClipperLib: sandbox.ClipperLib };
 }
 
 const { Nest, NestIO } = loadNestEngine();
@@ -525,7 +525,7 @@ console.log('\n== 8. Explicit Multi-Sheet Inventory & Leftovers Outside ==');
     ${sliceAppFn('nestApplyResult')}
     return { nestBuildEntries, nestApplyResult };
   `;
-  const appHelpers = new Function('MiniSketchNest', 'pointInPoly', 'state', 'ui', fnSrc)(
+  const appHelpers = new Function('MiniKaryaNest', 'pointInPoly', 'state', 'ui', fnSrc)(
     Nest, Core.pointInPoly, st, uiStub
   );
   const shRec1 = {

@@ -19,8 +19,8 @@ const TOOLS = fs.readdirSync(path.join(__dirname, '..', 'tools'))
   .filter(f => f.endsWith('.js'))
   .map(f => f.slice(0, -3))
   .filter(n => n !== 'registry' && n !== 'clipper' && n !== 'imagetracer' && n !== 'trace')
-  // the tool files call NS.register(...) where NS = window.MiniSketchTools
-  .filter(n => /\bNS\.register\s*\(|MiniSketchTools\.register\s*\(/.test(
+  // the tool files call NS.register(...) where NS = window.MiniKaryaTools
+  .filter(n => /\bNS\.register\s*\(|MiniKaryaTools\.register\s*\(/.test(
     fs.readFileSync(path.join(__dirname, '..', 'tools', n + '.js'), 'utf8')))
   .sort();
 const toolSrc = {};
@@ -135,7 +135,7 @@ check('registry wires Create to apply', /btn\.primary[\s\S]{0,80}addEventListene
 check('registry wires Cancel to close', /-cancel[\s\S]{0,80}addEventListener\('click'/.test(registrySrc));
 check('registry reopens by gen.kind', /NS\.reopen\s*=\s*\(gen\)[\s\S]{0,200}t\.id === gen\.kind/.test(registrySrc));
 check('app.js hands double clicks to the registry',
-  /function openGeneratorDialog\(gen\)[\s\S]{0,200}MiniSketchTools\.reopen\(gen\)/.test(appSrc));
+  /function openGeneratorDialog\(gen\)[\s\S]{0,200}MiniKaryaTools\.reopen\(gen\)/.test(appSrc));
 check('app.js still calls it on a double clicked art object',
   /ent\.gen && ent\.type === 'art'[\s\S]{0,200}openGeneratorDialog\(ent\.gen\)/.test(appSrc));
 check('index.html loads the registry before the tools and app.js', (() => {

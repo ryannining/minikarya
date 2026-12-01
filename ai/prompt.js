@@ -1,6 +1,6 @@
 // ai/prompt.js — Frontend home of the AI chat POLICY.
 //
-// This module owns everything the LLM needs to drive MiniSketch EXCEPT the
+// This module owns everything the LLM needs to drive MiniKarya EXCEPT the
 // transport: the system prompt, the tool manifest and the domain skills. It
 // fetches them as plain static files (no build step) so tuning the prompt or
 // tools never needs a rebuild — push the file, refresh, done.
@@ -10,7 +10,7 @@
 // SAME chat.js talk to EITHER backend (the tiny Node proxy or the KaryaCNC Go
 // proxy) — both are now policy-free streams that just forward {messages, tools}.
 //
-// Contract (registered on window.MiniSketchAIPrompt):
+// Contract (registered on window.MiniKaryaAIPrompt):
 //   ready()            -> Promise<null>; prefetch + cache tools/system/skills
 //   systemMessage(messages, stateSummary, requestedSkills)
 //                      -> {role:'system', content} for THIS turn, or null when
@@ -23,7 +23,7 @@
 (() => {
   'use strict';
 
-  const NS = window.MiniSketchAIPrompt = window.MiniSketchAIPrompt || {};
+  const NS = window.MiniKaryaAIPrompt = window.MiniKaryaAIPrompt || {};
 
   // Resolve ai/ asset URLs relative to THIS script, so it works from any page
   // path (/, /sketcher/, file://). prompt.js lives in ai/, next to the assets.
@@ -98,10 +98,10 @@
     return extLoadPromise;
   }
 
-  // Skills live in ai/skills.js as window.MiniSketchAISkills (a plain array).
+  // Skills live in ai/skills.js as window.MiniKaryaAISkills (a plain array).
   // A separate file (not inline) so new recipes ship without touching chat.js.
   function readSkills() {
-    const raw = window.MiniSketchAISkills;
+    const raw = window.MiniKaryaAISkills;
     if (!Array.isArray(raw)) return [];
     return raw.map(s => ({
       name: String(s.name || '').trim(),
@@ -144,7 +144,7 @@
   // available font families (only needed in CAD agent mode; extMode uses
   // api.listFonts() dynamically and SVG import defaults to Liberation Sans).
   function fontFamilies() {
-    const F = window.MiniSketchFonts;
+    const F = window.MiniKaryaFonts;
     if (!F || typeof F.index !== 'function') return [];
     try {
       const idx = F.index() || [];

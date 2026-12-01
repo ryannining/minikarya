@@ -1,10 +1,10 @@
 (() => {
   'use strict';
-  const NS = window.MiniSketchTools;
+  const NS = window.MiniKaryaTools;
   const ID = 'trace-test-circle';
   const el = (id) => document.getElementById(id);
 
-  MiniSketchTools.register({
+  MiniKaryaTools.register({
     id: ID,
     label: 'Trace Test',
     title: 'Circle → trace → x4',

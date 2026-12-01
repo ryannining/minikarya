@@ -12,8 +12,8 @@
 (() => {
   'use strict';
 
-  const NS = window.MiniSketchTools;
-  const KEY = 'minisketch.v1.slotMaker';
+  const NS = window.MiniKaryaTools;
+  const KEY = 'minikarya.v1.slotMaker';
   const DEFAULT_DETAIL = 0.05;      // mm: max deviation of the fitted outline
   const SHARP_ANGLE = 25;           // corners sharper than this stay corners
   // two source vertices closer than this are one joint (the Settings chain

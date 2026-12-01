@@ -10,8 +10,8 @@
 (() => {
   'use strict';
 
-  const NS = window.MiniSketchTools;
-  const KEY = 'minisketch.v1.paintRack';
+  const NS = window.MiniKaryaTools;
+  const KEY = 'minikarya.v1.paintRack';
 
   // ---- pure plan helpers (probed by testing/paintrack_probe.js) ----------
 

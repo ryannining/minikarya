@@ -1,20 +1,10 @@
-// saved by MiniSketch (server disk) — id: artdeco-palmette-panel
+// saved by MiniKarya (server disk) — id: artdeco-palmette-panel
 // label: Palmette Panel
 (() => {
   'use strict';
-  const NS = window.MiniSketchTools;
+  const NS = window.MiniKaryaTools;
   const ID = 'artdeco-palmette-panel';
   const el = (id) => document.getElementById(id);
-
-  const rectPts = (cx, cy, w, h) => {
-    const hw = w / 2, hh = h / 2;
-    return [
-      { x: cx - hw, y: cy - hh },
-      { x: cx + hw, y: cy - hh },
-      { x: cx + hw, y: cy + hh },
-      { x: cx - hw, y: cy + hh }
-    ];
-  };
 
   function ringBBox(pts) {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -236,7 +226,7 @@
     return keep;
   }
 
-  MiniSketchTools.register({
+  MiniKaryaTools.register({
     id: ID,
     label: 'Palmette Panel',
     title: 'Panel Art Deco Palmette siap cutting',
@@ -374,7 +364,7 @@
             api.toast('Area seleksi wadah terlalu kecil');
             return;
           }
-          const r = normalizeRing(api, rectPts(cx, cy, sw, sh));
+          const r = normalizeRing(api, api.rectPts(cx, cy, sw, sh));
           containerRings = [r];
           workBox = { minX: sb.minX, minY: sb.minY, maxX: sb.maxX, maxY: sb.maxY };
         }
@@ -391,7 +381,7 @@
             if (pb) center = { x: (pb.minX + pb.maxX) / 2, y: (pb.minY + pb.maxY) / 2 };
           }
         }
-        const outerRect = normalizeRing(api, rectPts(center.x, center.y, w, h));
+        const outerRect = normalizeRing(api, api.rectPts(center.x, center.y, w, h));
         containerRings = [outerRect];
         workBox = ringBBox(outerRect);
       }
@@ -503,31 +493,17 @@
       if (prev) api.removeEntity(prev.id);
 
       const madeIds = [];
-      if (createOuterFrame) {
-        const frameId = api.addPanelEntity(containerRings[0], '#000000');
-        if (frameId) madeIds.push(frameId);
-      }
-
-      for (const hole of finalHoles) {
-        const id = api.addPanelEntity(hole, '#000000');
-        if (id) madeIds.push(id);
-      }
+      if (createOuterFrame) madeIds.push(...api.addPanelEntities([containerRings[0]], '#000000'));
+      madeIds.push(...api.addPanelEntities(finalHoles, '#000000'));
 
       api.commit();
       if (!madeIds.length) return;
 
-      api.ui.selection = madeIds.map(id => ({ kind: 'entity', id }));
-      api.cmdGroupSelection({ noHistory: true });
-
-      const wrap = api.ui.selection.length === 1 ? api.state.entities[api.ui.selection[0].id] : null;
-      if (wrap && wrap.type === 'art') {
-        wrap.gen = {
-          kind: ID,
-          params: { w, h, margin, tileW, tileH, pairs, wingW, ribGap, curve, dropH }
-        };
-        wrap.name = 'Palmette Panel ' + api.fmt(w) + 'x' + api.fmt(h);
-        api.commit();
-      }
+      api.finishGroup(madeIds, {
+        kind: ID,
+        params: { w, h, margin, tileW, tileH, pairs, wingW, ribGap, curve, dropH },
+        name: 'Palmette Panel ' + api.fmt(w) + 'x' + api.fmt(h)
+      });
 
       api.toast('Panel Palmette berhasil dibuat (' + finalHoles.length + ' lubang)');
     }

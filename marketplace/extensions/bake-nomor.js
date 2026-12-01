@@ -1,8 +1,8 @@
 (() => {
   'use strict';
-  const NS = window.MiniSketchTools;
+  const NS = window.MiniKaryaTools;
   const ID = 'bake-nomor';
-  const KEY = 'minisketch.v1.ext.' + ID;
+  const KEY = 'minikarya.v1.ext.' + ID;
   const el = (id) => document.getElementById(id);
   const read = (p) => {
     let s = {}; try { s = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) {}

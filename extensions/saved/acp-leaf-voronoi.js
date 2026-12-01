@@ -1,20 +1,10 @@
-// saved by MiniSketch (server disk) — id: acp-leaf-voronoi
+// saved by MiniKarya (server disk) — id: acp-leaf-voronoi
 // label: Daun Voronoi
 (() => {
   'use strict';
-  const NS = window.MiniSketchTools;
+  const NS = window.MiniKaryaTools;
   const ID = 'acp-leaf-voronoi';
   const el = (id) => document.getElementById(id);
-
-  function rectPts(cx, cy, w, h) {
-    const x = w / 2, y = h / 2;
-    return [
-      { x: cx - x, y: cy - y },
-      { x: cx + x, y: cy - y },
-      { x: cx + x, y: cy + y },
-      { x: cx - x, y: cy + y }
-    ];
-  }
 
   function polyCentroid(pts) {
     let a = 0, cx = 0, cy = 0;
@@ -287,7 +277,7 @@
         usedExistingContainer = true;
       } else if (sb && !prev) {
         const cx = (sb.minX + sb.maxX) / 2, cy = (sb.minY + sb.maxY) / 2;
-        outerRings = [rectPts(cx, cy, sb.maxX - sb.minX, sb.maxY - sb.minY)];
+        outerRings = [api.rectPts(cx, cy, sb.maxX - sb.minX, sb.maxY - sb.minY)];
         usedExistingContainer = true;
       } else {
         let c = api.s2w(api.getW() / 2, api.getH() / 2);
@@ -296,7 +286,7 @@
           if (pw && ph) c = { x: (pw.x + ph.x) / 2, y: (pw.y + ph.y) / 2 };
           else if (p0) c = { x: p0.x, y: p0.y };
         }
-        outerRings = [rectPts(c.x, c.y, w, h)];
+        outerRings = [api.rectPts(c.x, c.y, w, h)];
       }
 
       // Area potong akhir (wadah - outer margin)
@@ -471,28 +461,16 @@
         if (hid) madeIds.push(hid);
       }
 
-      if (showCells) {
-        for (const cr of debugCellRings) {
-          const cid = api.addPanelEntity(cr, '#00ff00');
-          if (cid) madeIds.push(cid);
-        }
-      }
+      if (showCells) madeIds.push(...api.addPanelEntities(debugCellRings, '#00ff00'));
 
       api.commit();
       if (!madeIds.length) return;
 
-      api.ui.selection = madeIds.map(id => ({ kind: 'entity', id }));
-      api.cmdGroupSelection({ noHistory: true });
-
-      const wrap = api.ui.selection.length === 1 ? api.state.entities[api.ui.selection[0].id] : null;
-      if (wrap && wrap.type === 'art') {
-        wrap.gen = {
-          kind: ID,
-          params: { w, h, margin, count: targetCount, grad, gradStr, gap, vanes, seed, showCells }
-        };
-        wrap.name = `Panel Daun Voronoi (${activeLeafCount} daun)`;
-        api.commit();
-      }
+      api.finishGroup(madeIds, {
+        kind: ID,
+        params: { w, h, margin, count: targetCount, grad, gradStr, gap, vanes, seed, showCells },
+        name: `Panel Daun Voronoi (${activeLeafCount} daun)`
+      });
 
       api.toast(`Selesai: ${activeLeafCount} daun Voronoi penuh hingga tepi`);
     }

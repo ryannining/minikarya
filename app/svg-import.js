@@ -1,6 +1,6 @@
-// MiniSketch lazy feature module: svg-import
-window.MiniSketchModules = window.MiniSketchModules || Object.create(null);
-window.MiniSketchModules["svg-import"] = function init_svg_import(_H) {
+// MiniKarya lazy feature module: svg-import
+window.MiniKaryaModules = window.MiniKaryaModules || Object.create(null);
+window.MiniKaryaModules["svg-import"] = function init_svg_import(_H) {
   'use strict';
   const {
     svgArcToCubics, svgPathSegments, parseTransformList, matMul, matIsSimilarity, matApply, svgSegmentsToSubpaths, pathBoolLib, pasteTrace, s2w, importClearanceOffset, privatePoint, importColorNormalized, newId, ui, addImportedTextObject, addFramedObject, settings, joinImportedSegments, toast, fmt, nearestCncColor, COLORS, TEXT_DEFAULT_FONT, pushHistory, history, updateHistoryButtons, invalidateLoops, commit, fitView
@@ -887,8 +887,8 @@ window.MiniSketchModules["svg-import"] = function init_svg_import(_H) {
 
   function openSvgImport(file) {
     file.text().then(async (text) => {
-      if (/clipPath|clip-path/i.test(text) && window.MiniSketchLoader && !window.PathBool) {
-        try { await window.MiniSketchLoader.bundle('pathbool'); } catch (err) { /* fallback without clip */ }
+      if (/clipPath|clip-path/i.test(text) && window.MiniKaryaLoader && !window.PathBool) {
+        try { await window.MiniKaryaLoader.bundle('pathbool'); } catch (err) { /* fallback without clip */ }
       }
       let ir = null;
       try {
@@ -993,8 +993,8 @@ window.MiniSketchModules["svg-import"] = function init_svg_import(_H) {
     const textMode = textEl ? textEl.value : 'comment';
     // text objects need the real face before the first render, or the glyphs
     // only show up on the next repaint
-    if (textMode === 'text' && window.MiniSketchFonts) {
-      await window.MiniSketchFonts.load(TEXT_DEFAULT_FONT, 400, 'normal');
+    if (textMode === 'text' && window.MiniKaryaFonts) {
+      await window.MiniKaryaFonts.load(TEXT_DEFAULT_FONT, 400, 'normal');
     }
     const colorMap = {};
     for (const sel of document.querySelectorAll('#imp-colors select[data-src]')) {
@@ -1038,8 +1038,8 @@ window.MiniSketchModules["svg-import"] = function init_svg_import(_H) {
     const impRun = document.getElementById('imp-run');
     if (impRun) impRun.addEventListener('click', () => { runSvgImport(); });
   }
-  if (window.MiniSketchModals) {
-    window.MiniSketchModals.onMount('svg-import-modal', wireSvgImportModal);
+  if (window.MiniKaryaModals) {
+    window.MiniKaryaModals.onMount('svg-import-modal', wireSvgImportModal);
   }
 
   return {

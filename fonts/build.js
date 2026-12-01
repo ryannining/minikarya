@@ -5,7 +5,7 @@
 // The app runs from file://, so a classic <script> holding the bytes inline is
 // the one dependable way to register a FontFace: fetch() is blocked, and a CSS
 // @font-face url() is CORS-checked. Every face therefore ships as its own
-// generated JS file that calls MiniSketchFonts.define({...b64}).
+// generated JS file that calls MiniKaryaFonts.define({...b64}).
 //
 // The manifest is fonts/catalog.json — one entry per FACE (family + weight +
 // style). prepare_fonts.py reads the same file to rebuild fonts/src/*.ttf from
@@ -105,7 +105,7 @@ function main() {
       ' — do not edit by hand.\n' +
       '// Font: ' + f.family + ' ' + f.weight + ' ' + f.style + ' · licence: ' + f.license + '\n' +
       '// Catalogue entry: fonts/catalog.json\n' +
-      'MiniSketchFonts.define({\n' +
+      'MiniKaryaFonts.define({\n' +
       '  family: ' + JSON.stringify(f.family) + ',\n' +
       '  category: ' + JSON.stringify(f.category) + ',\n' +
       '  weight: ' + f.weight + ',\n' +

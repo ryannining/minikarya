@@ -1,9 +1,10 @@
-// MiniSketch lazy feature module: boolean
-window.MiniSketchModules = window.MiniSketchModules || Object.create(null);
-window.MiniSketchModules["boolean"] = function init_boolean(_H) {
+// MiniKarya lazy feature module: boolean
+window.MiniKaryaModules = window.MiniKaryaModules || Object.create(null);
+window.MiniKaryaModules["boolean"] = function init_boolean(_H) {
   'use strict';
   const {
-    P, arcData, norm2pi, ensureSplineHandles, entityPointIds, autoHandles, circleData, pointAtWorld, privatePoint, wrapPi, newId, ui, addPanelEntity, arcCubicNodes, interiorProbe, pointInPoly, invalidateLoops, render, toast, colorOf, loopEntities, pushHistory, commit, removeEntities, entityWorldPolylines, signedAreaPts, clipperLib, OFFSET_SCALE, OFFSET_PRECISION, settings, addFittedSpline, ownedGuideIds, entityEditable, orderLoopsBySelection, loopsByRecency, pickedLoops, dedupeLoops, loopsSameRegion, clamp, fmt
+    P, arcData, norm2pi, ensureSplineHandles, entityPointIds, autoHandles, circleData, pointAtWorld, privatePoint, wrapPi, newId, ui, addPanelEntity, arcCubicNodes, interiorProbe, pointInPoly, invalidateLoops, render, toast, colorOf, loopEntities, pushHistory, commit, removeEntities, entityWorldPolylines, signedAreaPts, clipperLib, OFFSET_SCALE, OFFSET_PRECISION, settings, addFittedSpline, ownedGuideIds, entityEditable, orderLoopsBySelection, loopsByRecency, pickedLoops, dedupeLoops, loopsSameRegion, clamp, fmt,
+    textExactLoopsWorld, artCurveSource, artContoursWorld, arrayInstanceOffsets, arrayXformPoint, explodeArrayToCurves
   } = _H;
 
   // --- Exact bezier boolean (PathBool) ---------------------------------------
@@ -331,7 +332,7 @@ window.MiniSketchModules["boolean"] = function init_boolean(_H) {
       }
       for (const m of merged) {
         if (Math.abs(m.da) < 1e-9) continue;
-        // minisketch arcs always read counter-clockwise (arcData uses
+        // minikarya arcs always read counter-clockwise (arcData uses
         // norm2pi), so a clockwise result arc is stored start-for-end — the
         // shape stays exactly the same swept arc
         const ccw = m.da > 0;
@@ -778,6 +779,7 @@ window.MiniSketchModules["boolean"] = function init_boolean(_H) {
     // so the next getLoops() describes the result, not the inputs
     invalidateLoops();
     commit();
+    console.info('[boolean] loops mode=' + mode + ' engine=PathBool (exact)', { out: madeIds.length });
     return true;
   }
 
@@ -966,6 +968,335 @@ window.MiniSketchModules["boolean"] = function init_boolean(_H) {
   // and unions ALL of its contours into ONE region (so a multi-contour text or
   // group cuts as a single unit), then runs Clipper (union / cut / intersect).
   // Every consumed entity is replaced by the result, exactly like the loop path.
+  function runContainerBooleanExact(PB, mode, ents, targets, toolEnts, keep, keepTool) {
+    const sampleNodes = (nodes) => {
+      const pts = [];
+      const n = nodes.length;
+      for (let i = 0; i < n; i++) {
+        const a = nodes[i], b = nodes[(i + 1) % n];
+        if (a.o || b.i) {
+          const c1 = a.o || a, c2 = b.i || b;
+          for (let s = 0; s < 4; s++) {
+            const t = s / 4, u = 1 - t;
+            pts.push({
+              x: u * u * u * a.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * b.x,
+              y: u * u * u * a.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * b.y
+            });
+          }
+        } else {
+          pts.push({ x: a.x, y: a.y });
+        }
+      }
+      return pts;
+    };
+    const reverseNodes = (nodes) => nodes.slice().reverse().map(nd => ({
+      x: nd.x, y: nd.y, o: nd.i ? { x: nd.i.x, y: nd.i.y } : null, i: nd.o ? { x: nd.o.x, y: nd.o.y } : null
+    }));
+    const nodesToCommands = (nodes) => {
+      const cmds = [['M', [nodes[0].x, nodes[0].y]]];
+      const n = nodes.length;
+      for (let s = 0; s < n; s++) {
+        const a = nodes[s], b = nodes[(s + 1) % n];
+        if (Math.hypot(a.x - b.x, a.y - b.y) < 1e-7 && !a.o && !b.i) continue;
+        if (a.o || b.i) {
+          const c1 = a.o || a, c2 = b.i || b;
+          cmds.push(['C', [c1.x, c1.y], [c2.x, c2.y], [b.x, b.y]]);
+        } else {
+          cmds.push(['L', [b.x, b.y]]);
+        }
+      }
+      cmds.push(['Z']);
+      return cmds;
+    };
+    const loopsToPBInput = (nodeLoops) => {
+      if (!nodeLoops || !nodeLoops.length) return null;
+      const polys = nodeLoops.map(l => sampleNodes(l.nodes));
+      const n = nodeLoops.length;
+      const levels = new Array(n).fill(0);
+      for (let i = 0; i < n; i++) {
+        if (polys[i].length < 3) continue;
+        const probe = (typeof interiorProbe === 'function') ? interiorProbe(polys[i]) : polys[i][0];
+        if (!probe) continue;
+        for (let j = 0; j < n; j++) {
+          if (i !== j && polys[j].length >= 3 && pointInPoly(probe, polys[j])) {
+            levels[i] = Math.max(levels[i], levels[j] + 1);
+          }
+        }
+      }
+      const path = [];
+      for (let i = 0; i < n; i++) {
+        if (polys[i].length < 3) continue;
+        const wantCCW = (levels[i] % 2 === 0);
+        const area = signedAreaPts(polys[i]);
+        if (Math.abs(area) < 1e-9) continue;
+        const nodes = ((area > 0) === wantCCW) ? nodeLoops[i].nodes : reverseNodes(nodeLoops[i].nodes);
+        const cmds = nodesToCommands(nodes);
+        for (const seg of PB.pathFromCommands(cmds)) path.push(seg);
+      }
+      if (!path.length) {
+        console.info('[boolean] loopsToPBInput: empty path from', n, 'loops', {
+          polyLens: polys.map(p => p.length),
+          areas: polys.map(p => p.length >= 3 ? Math.round(signedAreaPts(p) * 100) / 100 : 0)
+        });
+      }
+      return path.length ? { path, fillRule: PB.FillRule.NonZero } : null;
+    };
+    const chainOpenEntsToLoops = (openEnts) => {
+      if (!openEnts || !openEnts.length) return [];
+      const keyPt = (p) => String(Math.round(p.x * 1e4)) + ',' + String(Math.round(p.y * 1e4));
+      const spans = [];
+      for (const te of openEnts) {
+        if (te.type === 'line') {
+          const a = P(te.a), b = P(te.b);
+          if (a && b) spans.push({ a: { x: a.x, y: a.y }, b: { x: b.x, y: b.y }, o: null, i: null });
+        } else if (te.type === 'arc') {
+          const ad = arcData(te);
+          if (!ad || !(ad.r > 1e-9)) return null;
+          const arc = arcCubicNodes(ad.c, ad.r, ad.a0, ad.sweep, false);
+          for (let k = 0; k + 1 < arc.nodes.length; k++) {
+            const n0 = arc.nodes[k], n1 = arc.nodes[k + 1];
+            spans.push({ a: { x: n0.x, y: n0.y }, b: { x: n1.x, y: n1.y }, o: n0.o, i: n1.i });
+          }
+        } else if (te.type === 'spline') {
+          ensureSplineHandles(te);
+          const cps = entityPointIds(te).map(id => P(id)).filter(Boolean);
+          if (cps.length < 2) continue;
+          const hs = te.hs || autoHandles(cps, false);
+          for (let k = 0; k + 1 < cps.length; k++) {
+            spans.push({ a: { x: cps[k].x, y: cps[k].y }, b: { x: cps[k + 1].x, y: cps[k + 1].y }, o: hs.o[k], i: hs.i[k + 1] });
+          }
+        }
+      }
+      const byPt = new Map();
+      const addPt = (k, idx) => { if (!byPt.has(k)) byPt.set(k, []); byPt.get(k).push(idx); };
+      for (let i = 0; i < spans.length; i++) { addPt(keyPt(spans[i].a), i); addPt(keyPt(spans[i].b), i); }
+      const used = new Uint8Array(spans.length);
+      const chainedLoops = [];
+      for (let i = 0; i < spans.length; i++) {
+        if (used[i]) continue;
+        used[i] = 1;
+        const nodes = [{ x: spans[i].a.x, y: spans[i].a.y, o: spans[i].o, i: null }];
+        let curEnd = spans[i].b, prevIn = spans[i].i;
+        let guard = spans.length + 8;
+        while (guard-- > 0) {
+          const k = keyPt(curEnd);
+          if (k === keyPt(nodes[0])) { nodes[0].i = prevIn; break; }
+          const cand = byPt.get(k);
+          let ni = -1;
+          if (cand) for (const ci of cand) if (!used[ci]) { ni = ci; break; }
+          if (ni < 0) break;
+          used[ni] = 1;
+          const sp = spans[ni];
+          const fwd = keyPt(sp.a) === k;
+          nodes.push({ x: curEnd.x, y: curEnd.y, o: fwd ? sp.o : sp.i, i: prevIn });
+          curEnd = fwd ? sp.b : sp.a;
+          prevIn = fwd ? sp.i : sp.o;
+        }
+        const hasCurves = nodes.some(nd => nd.o || nd.i);
+        if ((nodes.length >= 3 || (hasCurves && nodes.length >= 2)) && keyPt(curEnd) === keyPt(nodes[0])) {
+          chainedLoops.push({ closed: true, nodes });
+        } else {
+          return null;
+        }
+      }
+      return chainedLoops;
+    };
+    const exactLoopsOfEnt = (e) => {
+      if (!e) return null;
+      if (e.type === 'text') {
+        const ex = textExactLoopsWorld ? textExactLoopsWorld(e) : null;
+        if (!ex || !ex.length) {
+          console.info('[boolean] text exact loops missing:', {
+            hasFn: !!textExactLoopsWorld,
+            font: e.font,
+            registered: !!(window.MiniKaryaFonts && window.MiniKaryaFonts.registered && window.MiniKaryaFonts.registered(e.font, e.weight || 400, e.italic ? 'italic' : 'normal')),
+            hasOutlines: !!(window.MiniKaryaFonts && window.MiniKaryaFonts.outlines && window.MiniKaryaFonts.outlines(e.font, e.weight || 400, e.italic ? 'italic' : 'normal'))
+          });
+        }
+        return (ex && ex.length) ? ex : null;
+      }
+      if (e.type === 'art') {
+        const src = artCurveSource ? artCurveSource(e) : null;
+        if (src && src.length && src.every(s => s.closed && s.nodes && s.nodes.length >= 2)) {
+          return src;
+        }
+        const cts = artContoursWorld ? artContoursWorld(e) : null;
+        if (cts && cts.length && cts.every(c => c.closed && c.pts && c.pts.length >= 3)) {
+          return cts.map(c => ({ closed: true, nodes: c.pts.map(p => ({ x: p.x, y: p.y, o: null, i: null })) }));
+        }
+        return null;
+      }
+      if (e.type === 'array') {
+        const insts = arrayInstanceOffsets ? arrayInstanceOffsets(e) : [];
+        if (!insts || !insts.length) return null;
+        let srcLoops = null;
+        if (Array.isArray(e.curveSrc) && e.curveSrc.length &&
+          e.curveSrc.every(s => s && s.closed && Array.isArray(s.nodes) && s.nodes.length >= 2)) {
+          srcLoops = e.curveSrc;
+        } else if (Array.isArray(e.masters) && e.masters.length) {
+          const collected = [];
+          const openMasters = [];
+          for (const mid of e.masters) {
+            const me = _H.state.entities[mid];
+            if (!me) continue;
+            const ml = exactLoopsOfEnt(me);
+            if (ml) collected.push(...ml);
+            else if (me.type === 'line' || me.type === 'arc' || (me.type === 'spline' && !me.closed)) {
+              openMasters.push(me);
+            } else {
+              return null;
+            }
+          }
+          if (openMasters.length) {
+            const chained = chainOpenEntsToLoops(openMasters);
+            if (!chained || !chained.length) return null;
+            collected.push(...chained);
+          }
+          if (collected.length) srcLoops = collected;
+        } else if (Array.isArray(e.shapes) && e.shapes.length &&
+          e.shapes.every(s => s && s.closed && Array.isArray(s.pts) && s.pts.length >= 3)) {
+          srcLoops = e.shapes.map(s => ({
+            closed: true,
+            nodes: s.pts.map(p => ({ x: Array.isArray(p) ? p[0] : p.x, y: Array.isArray(p) ? p[1] : p.y, o: null, i: null }))
+          }));
+        }
+        if (!srcLoops || !srcLoops.length) return null;
+        const out = [];
+        for (const t of insts) {
+          for (const sub of srcLoops) {
+            out.push({
+              closed: true,
+              nodes: sub.nodes.map(nd => {
+                const p = arrayXformPoint(t, nd.x, nd.y);
+                return {
+                  x: p.x, y: p.y,
+                  o: nd.o ? arrayXformPoint(t, nd.o.x, nd.o.y) : null,
+                  i: nd.i ? arrayXformPoint(t, nd.i.x, nd.i.y) : null
+                };
+              })
+            });
+          }
+        }
+        return out.length ? out : null;
+      }
+      if (e.type === 'circle') {
+        const cd = circleData(e);
+        if (!cd || !(cd.r > 1e-9)) return null;
+        return [arcCubicNodes(cd.c, cd.r, 0, Math.PI * 2, true)];
+      }
+      if (e.type === 'spline' && e.closed) {
+        ensureSplineHandles(e);
+        let cps = entityPointIds(e).map(id => P(id)).filter(Boolean);
+        if (cps.length < 2) return null;
+        if (cps.length > 2 && Math.hypot(cps[0].x - cps[cps.length - 1].x, cps[0].y - cps[cps.length - 1].y) < 1e-7) {
+          cps = cps.slice(0, -1);
+        }
+        const hs = e.hs || autoHandles(cps, true);
+        return [{
+          closed: true,
+          nodes: cps.map((p, idx) => ({
+            x: p.x, y: p.y,
+            o: hs.o[idx] ? { x: hs.o[idx].x, y: hs.o[idx].y } : null,
+            i: hs.i[idx] ? { x: hs.i[idx].x, y: hs.i[idx].y } : null
+          }))
+        }];
+      }
+      return null;
+    };
+    const exactInputsForEnts = (entList) => {
+      const inputs = [];
+      const openEnts = [];
+      for (const e of entList) {
+        const loops = exactLoopsOfEnt(e);
+        if (loops) {
+          const inp = loopsToPBInput(loops);
+          if (!inp) return null;
+          inputs.push(inp);
+        } else if (e && (e.type === 'line' || e.type === 'arc' || (e.type === 'spline' && !e.closed))) {
+          openEnts.push(e);
+        } else {
+          return null;
+        }
+      }
+      if (openEnts.length) {
+        const chainedLoops = chainOpenEntsToLoops(openEnts);
+        if (!chainedLoops || !chainedLoops.length) return null;
+        const inp = loopsToPBInput(chainedLoops);
+        if (!inp) return null;
+        inputs.push(inp);
+      }
+      return inputs.length ? inputs : null;
+    };
+
+    const subjectEnts = (mode === 'union') ? ents : targets;
+    const subjInputs = exactInputsForEnts(subjectEnts);
+    if (!subjInputs) {
+      console.info('[boolean] container PathBool skipped: no exact curve source for subject', subjectEnts.map(e => e && e.type));
+      return false;
+    }
+    let resultPaths;
+    try {
+      if (mode === 'union') {
+        resultPaths = new PB.PathBoolean(subjInputs).get(PB.PathBooleanOperation.Union);
+      } else {
+        const clipInputs = exactInputsForEnts(toolEnts);
+        if (!clipInputs) {
+          console.info('[boolean] container PathBool skipped: no exact curve source for tool', toolEnts.map(e => e && e.type));
+          return false;
+        }
+        const subjFused = subjInputs.length === 1
+          ? subjInputs[0].path
+          : new PB.PathBoolean(subjInputs).get(PB.PathBooleanOperation.Union).flat();
+        const clipFused = clipInputs.length === 1
+          ? clipInputs[0].path
+          : new PB.PathBoolean(clipInputs).get(PB.PathBooleanOperation.Union).flat();
+        if (!subjFused.length || !clipFused.length) {
+          console.info('[boolean] container PathBool skipped: empty fused path', { subj: subjFused.length, clip: clipFused.length });
+          return false;
+        }
+        resultPaths = new PB.PathBoolean([
+          { path: subjFused, fillRule: PB.FillRule.NonZero },
+          { path: clipFused, fillRule: PB.FillRule.NonZero }
+        ]).get(mode === 'cut' ? PB.PathBooleanOperation.Difference : PB.PathBooleanOperation.Intersection);
+      }
+    } catch (err) {
+      console.warn('[boolean] container PathBool failed, falling back to Clipper:', err);
+      return false;
+    }
+    if (!resultPaths || !resultPaths.length) {
+      console.info('[boolean] container PathBool returned 0 paths, falling back to Clipper');
+      return false;
+    }
+    const refEnt = targets[0];
+    const color = (refEnt && colorOf(refEnt)) || ui.color;
+    pushHistory();
+    const madeIds = boolPathsToEntities(PB, resultPaths, color, new Set());
+    if (!madeIds.length) {
+      console.info('[boolean] container PathBool produced 0 entities, falling back to Clipper');
+      commit();
+      return false;
+    }
+    console.info('[boolean] container mode=' + mode + ' engine=PathBool (exact)', {
+      targets: targets.map(e => e && e.type),
+      tools: toolEnts.map(e => e && e.type),
+      out: madeIds.length
+    });
+    const removed = new Set();
+    if (!keep) {
+      for (const t of targets) removed.add(+t.id);
+      if (!keepTool) for (const te of toolEnts) removed.add(+te.id);
+    } else if (mode === 'cut') {
+      for (const t of targets) removed.add(+t.id);
+    }
+    removeEntities([...removed]);
+    ui.selection = madeIds.map(id => ({ kind: 'entity', id }));
+    invalidateLoops();
+    commit();
+    const what = mode === 'union' ? 'Union' : mode === 'cut' ? 'Cut' : 'Intersection';
+    toast(what + ' (exact) · ' + madeIds.length + ' result loop' + (madeIds.length === 1 ? '' : 's'));
+    return true;
+  }
+
   function runContainerBoolean(mode, ents, keep, keepTool) {
     const Lib = clipperLib();
     if (!Lib) {
@@ -987,13 +1318,23 @@ window.MiniSketchModules["boolean"] = function init_boolean(_H) {
     const curves = ents.filter(e => !isContainerType(e));
     let toolEnts;
     let targets;
-    if (containers.length && curves.length) {
+    if (containers.length && curves.length && !isContainerType(ents[ents.length - 1])) {
       targets = containers;
       toolEnts = curves;
     } else {
       toolEnts = [ents[ents.length - 1]];
       targets = ents.slice(0, -1);
     }
+    const PB = pathBoolLib();
+    if (PB && settings.booleanFit !== 'clipper') {
+      if (runContainerBooleanExact(PB, mode, ents, targets, toolEnts, keep, keepTool)) return;
+    } else {
+      console.info('[boolean] container PathBool bypassed:', { hasPB: !!PB, booleanFit: settings.booleanFit });
+    }
+    console.info('[boolean] container mode=' + mode + ' engine=Clipper (fallback)', {
+      targets: targets.map(e => e && e.type),
+      tools: toolEnts.map(e => e && e.type)
+    });
     const toPath = (pts) => pts.map(p => ({
       X: Math.round(p.x * OFFSET_SCALE), Y: Math.round(p.y * OFFSET_SCALE)
     }));
@@ -1221,10 +1562,53 @@ window.MiniSketchModules["boolean"] = function init_boolean(_H) {
       for (const s of ui.selection) {
         if (!s || s.kind !== 'entity') continue;
         const e = _H.state.entities[s.id];
-        if (!e || !entityEditable(e) || guides.has(+e.id) || e.type === 'note') continue;
+        if (!e || !entityEditable(e) || guides.has(+e.id) || e.type === 'note' || e.type === 'image') continue;
         selEnts.push(e);
       }
-      const hasContainer = selEnts.some(e => e.type === 'art' || e.type === 'array' || e.type === 'text' || e.type === 'image');
+    // If a live clone (`array` / `kind: 'clone'`) is used as a target (or in
+    // union / non-keep operations), explode it into independent curves first so
+    // its link to the master is severed and it participates cleanly in PathBool.
+    if (typeof explodeArrayToCurves === 'function') {
+      const hasClone = selEnts.some(e => e.type === 'array' && e.kind === 'clone');
+      if (hasClone) {
+        const lastEnt = selEnts[selEnts.length - 1];
+        const explodedAny = [];
+        for (let i = 0; i < selEnts.length; i++) {
+          const e = selEnts[i];
+          if (!(e.type === 'array' && e.kind === 'clone')) continue;
+          const isTool = !isUnion && e === lastEnt;
+          if (keepTool && isTool) continue; // cut-keep keeps the tool clone intact
+          if (keep && !isTool) continue;    // union-keep / intersect-keep keeps originals
+          if (!explodedAny.length) pushHistory();
+          const ids = explodeArrayToCurves(e);
+          if (ids && ids.length) {
+            explodedAny.push({ oldId: +e.id, newIds: ids });
+          }
+        }
+        if (explodedAny.length) {
+          const repMap = new Map(explodedAny.map(x => [x.oldId, x.newIds]));
+          removeEntities(explodedAny.map(x => x.oldId));
+          const nextSel = [];
+          for (const s of ui.selection) {
+            if (s && s.kind === 'entity' && repMap.has(+s.id)) {
+              for (const nid of repMap.get(+s.id)) nextSel.push({ kind: 'entity', id: nid });
+            } else {
+              nextSel.push(s);
+            }
+          }
+          ui.selection = nextSel;
+          invalidateLoops();
+          selEnts.length = 0;
+          for (const s of ui.selection) {
+            if (!s || s.kind !== 'entity') continue;
+            const e = _H.state.entities[s.id];
+            if (!e || !entityEditable(e) || guides.has(+e.id) || e.type === 'note' || e.type === 'image') continue;
+            selEnts.push(e);
+          }
+        }
+      }
+    }
+    const hasContainer = selEnts.some(e => e.type === 'art' || e.type === 'array' || e.type === 'text');
       if (hasContainer) {
         runContainerBoolean(effMode, selEnts, keep, keepTool);
         return;
@@ -1288,6 +1672,7 @@ window.MiniSketchModules["boolean"] = function init_boolean(_H) {
     } else if (cmdBooleanExact(PB, effMode, picked, removedLoops, keepTool, keptLoops, toolLoops, targets)) {
       return;
     }
+    console.info('[boolean] loops mode=' + effMode + ' engine=Clipper (fallback)');
     const Lib = clipperLib();
     if (!Lib) {
       toast('Boolean operations need tools/path-bool.js or tools/clipper.js');

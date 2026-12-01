@@ -66,8 +66,8 @@
 (() => {
   'use strict';
 
-  const NS = window.MiniSketchTools;
-  const KEY = 'minisketch.v1.finger';
+  const NS = window.MiniKaryaTools;
+  const KEY = 'minikarya.v1.finger';
   const MIN_CELL = 0.2;   // mm: narrower than this and the machine cannot make the joint
   const REFIT_TOL = 0.01; // mm: solver jitter is not a length change worth rebuilding for
   const REFIT_ANG = 0.002; // rad (~0.1°): the same tolerance, applied to the line's angle

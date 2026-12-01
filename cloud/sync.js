@@ -1,10 +1,10 @@
-// MiniSketch Local-First Google Auth + Cloud Sync + Cloud Marketplace
+// MiniKarya Local-First Google Auth + Cloud Sync + Cloud Marketplace
 // Classic script (never blocks offline/local/file:// usage).
-// Exposes window.MiniSketchCloud.
+// Exposes window.MiniKaryaCloud.
 (() => {
   'use strict';
 
-  const NS = window.MiniSketchCloud = window.MiniSketchCloud || {};
+  const NS = window.MiniKaryaCloud = window.MiniKaryaCloud || {};
 
   const OperationType = {
     CREATE: 'create',
@@ -18,10 +18,10 @@
 
   const PREF_DOC_ID = 'preferences';
   const ACTIVE_SKETCH_ID = 'active';
-  const AUTO_SYNC_KEY = 'minisketch.cloud.autoSync';
-  const PENDING_SYNC_KEY = 'minisketch.cloud.pending';
-  const PENDING_DEL_KEY = 'minisketch.cloud.pendingDeletes';
-  const PROFILE_UID_KEY = 'minisketch.cloud.profileUid';
+  const AUTO_SYNC_KEY = 'minikarya.cloud.autoSync';
+  const PENDING_SYNC_KEY = 'minikarya.cloud.pending';
+  const PENDING_DEL_KEY = 'minikarya.cloud.pendingDeletes';
+  const PROFILE_UID_KEY = 'minikarya.cloud.profileUid';
   const MAX_DOC_BYTES = 900 * 1024;
   const MAX_CHAT_BYTES = 780 * 1024;
   const FIREBASE_SDK_VER = '13.4.0';
@@ -137,8 +137,8 @@
     const msg = String(errInfo.error || '');
     if (/Quota exceeded/i.test(msg)) {
       console.error('Firestore Quota Exceeded:', errInfo);
-      if (window.MiniSketchSyncBridge && window.MiniSketchSyncBridge.toast) {
-        window.MiniSketchSyncBridge.toast('Cloud storage quota exceeded for today. Local work remains safely saved.', { type: 'warn', sticky: true });
+      if (window.MiniKaryaSyncBridge && window.MiniKaryaSyncBridge.toast) {
+        window.MiniKaryaSyncBridge.toast('Cloud storage quota exceeded for today. Local work remains safely saved.', { type: 'warn', sticky: true });
       }
       throw new Error(JSON.stringify(errInfo));
     }
@@ -477,8 +477,8 @@
     try {
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
-        if (k && k.startsWith('minisketch.tool.')) {
-          const id = k.slice('minisketch.tool.'.length);
+        if (k && k.startsWith('minikarya.tool.')) {
+          const id = k.slice('minikarya.tool.'.length);
           if (id) {
             try {
               const parsed = JSON.parse(localStorage.getItem(k) || 'null');
@@ -495,13 +495,13 @@
     if (!map || typeof map !== 'object') return;
     for (const id of Object.keys(map)) {
       try {
-        localStorage.setItem('minisketch.tool.' + id, JSON.stringify(map[id]));
+        localStorage.setItem('minikarya.tool.' + id, JSON.stringify(map[id]));
       } catch (err) { /* ignore */ }
     }
   }
 
   function collectPreferencesPayload() {
-    const bridge = window.MiniSketchSyncBridge;
+    const bridge = window.MiniKaryaSyncBridge;
     const b = bridge && bridge.exportPrefsBundle ? bridge.exportPrefsBundle() : {};
     const lsGetJson = (k, def) => {
       try {
@@ -516,38 +516,38 @@
       } catch (err) { return def; }
     };
     const payload = {
-      theme: b.theme || (lsGetStr('minisketch.theme', 'dark') === 'light' ? 'light' : 'dark'),
-      lang: b.lang || (lsGetStr('minisketch.help.lang', 'en') === 'id' ? 'id' : 'en'),
-      solveMode: b.solveMode || lsGetStr('minisketch.solvemode', 'release'),
-      builderMode: (window.MiniSketchAI && window.MiniSketchAI.builderMode === 'ext') ? 'ext' : (lsGetStr('minisketch.chat.builderMode', 'svg') === 'ext' ? 'ext' : 'svg'),
-      chatCurrentId: lsGetStr('minisketch.chat.currentId', ''),
-      docName: lsGetStr('minisketch.v1.docname', ''),
-      fileName: lsGetStr('minisketch.v1.filename', ''),
+      theme: b.theme || (lsGetStr('minikarya.theme', 'dark') === 'light' ? 'light' : 'dark'),
+      lang: b.lang || (lsGetStr('minikarya.help.lang', 'en') === 'id' ? 'id' : 'en'),
+      solveMode: b.solveMode || lsGetStr('minikarya.solvemode', 'release'),
+      builderMode: (window.MiniKaryaAI && window.MiniKaryaAI.builderMode === 'ext') ? 'ext' : (lsGetStr('minikarya.chat.builderMode', 'svg') === 'ext' ? 'ext' : 'svg'),
+      chatCurrentId: lsGetStr('minikarya.chat.currentId', ''),
+      docName: lsGetStr('minikarya.v1.docname', ''),
+      fileName: lsGetStr('minikarya.v1.filename', ''),
       layoutSideWidth: (() => {
-        const l = lsGetJson('minisketch.v1.layout', null);
+        const l = lsGetJson('minikarya.v1.layout', null);
         return l && isFinite(+l.side) ? Math.round(+l.side) : 0;
       })(),
-      marketplaceUrl: lsGetStr('minisketch.v1.ext.marketplaceUrl', ''),
-      serverUrl: lsGetStr('minisketch.v1.ext.serverUrl', ''),
-      extAutoUpdate: lsGetStr('minisketch.v1.ext.autoUpdate', '0') === '1',
-      githubCfg: lsGetJson('minisketch.v1.ext.githubCfg', {}),
-      settings: b.settings || lsGetJson('minisketch.settings.v1', {}),
-      aiProviders: Array.isArray(b.aiProviders) ? b.aiProviders : lsGetJson('minisketch.ai.providers.v1', []),
-      pickFilter: b.pickFilter || lsGetJson('minisketch.pickfilter.v1', {}),
-      view: b.view || lsGetJson('minisketch.v1.view', {}),
-      cncConfig: b.cncConfig || lsGetJson('minisketch.cnc.v2', {}),
-      costPresets: typeof b.costPresets === 'string' ? b.costPresets : lsGetStr('minisketch.costPresets.v1', ''),
-      nestPrefs: lsGetJson('minisketch.v1.nestPrefs', {}),
-      imgOpts: lsGetJson('minisketch.v1.imgOpts', {}),
-      fontFavorites: Array.isArray(b.fontFavorites) ? b.fontFavorites : lsGetJson('minisketch.fontFavorites.v1', []),
+      marketplaceUrl: lsGetStr('minikarya.v1.ext.marketplaceUrl', ''),
+      serverUrl: lsGetStr('minikarya.v1.ext.serverUrl', ''),
+      extAutoUpdate: lsGetStr('minikarya.v1.ext.autoUpdate', '0') === '1',
+      githubCfg: lsGetJson('minikarya.v1.ext.githubCfg', {}),
+      settings: b.settings || lsGetJson('minikarya.settings.v1', {}),
+      aiProviders: Array.isArray(b.aiProviders) ? b.aiProviders : lsGetJson('minikarya.ai.providers.v1', []),
+      pickFilter: b.pickFilter || lsGetJson('minikarya.pickfilter.v1', {}),
+      view: b.view || lsGetJson('minikarya.v1.view', {}),
+      cncConfig: b.cncConfig || lsGetJson('minikarya.cnc.v2', {}),
+      costPresets: typeof b.costPresets === 'string' ? b.costPresets : lsGetStr('minikarya.costPresets.v1', ''),
+      nestPrefs: lsGetJson('minikarya.v1.nestPrefs', {}),
+      imgOpts: lsGetJson('minikarya.v1.imgOpts', {}),
+      fontFavorites: Array.isArray(b.fontFavorites) ? b.fontFavorites : lsGetJson('minikarya.fontFavorites.v1', []),
       textPrefs: {
-        fitCurve: lsGetStr('minisketch.textFitCurve.v1', '1') !== '0',
-        height: parseFloat(lsGetStr('minisketch.textHeight.v1', '20')) || 20,
-        style: lsGetJson('minisketch.textStyle.v1', {}),
-        otCurLayer: lsGetStr('minisketch.otCurrentLayer.v1', '')
+        fitCurve: lsGetStr('minikarya.textFitCurve.v1', '1') !== '0',
+        height: parseFloat(lsGetStr('minikarya.textHeight.v1', '20')) || 20,
+        style: lsGetJson('minikarya.textStyle.v1', {}),
+        otCurLayer: lsGetStr('minikarya.otCurrentLayer.v1', '')
       },
       toolParams: collectLocalToolParams(),
-      disabledExtensions: lsGetJson('minisketch.v1.ext.disabled', []),
+      disabledExtensions: lsGetJson('minikarya.v1.ext.disabled', []),
       updatedAtMs: Date.now()
     };
     return toFs(payload, false);
@@ -561,54 +561,54 @@
       const safeSet = (k, v) => { try { localStorage.setItem(k, String(v)); } catch (err) { /* ignore */ } };
       const safeJson = (k, v) => { if (v !== undefined) safeSet(k, JSON.stringify(v)); };
 
-      if (data.theme === 'dark' || data.theme === 'light') safeSet('minisketch.theme', data.theme);
-      if (data.lang === 'en' || data.lang === 'id') safeSet('minisketch.help.lang', data.lang);
-      if (data.solveMode === 'release' || data.solveMode === 'manual' || data.solveMode === 'live') safeSet('minisketch.solvemode', data.solveMode);
+      if (data.theme === 'dark' || data.theme === 'light') safeSet('minikarya.theme', data.theme);
+      if (data.lang === 'en' || data.lang === 'id') safeSet('minikarya.help.lang', data.lang);
+      if (data.solveMode === 'release' || data.solveMode === 'manual' || data.solveMode === 'live') safeSet('minikarya.solvemode', data.solveMode);
       if (data.builderMode === 'svg' || data.builderMode === 'ext') {
-        safeSet('minisketch.chat.builderMode', data.builderMode);
-        if (window.MiniSketchAI && window.MiniSketchAI.setBuilderMode) window.MiniSketchAI.setBuilderMode(data.builderMode);
+        safeSet('minikarya.chat.builderMode', data.builderMode);
+        if (window.MiniKaryaAI && window.MiniKaryaAI.setBuilderMode) window.MiniKaryaAI.setBuilderMode(data.builderMode);
       }
-      if (typeof data.chatCurrentId === 'string' && data.chatCurrentId) safeSet('minisketch.chat.currentId', data.chatCurrentId);
+      if (typeof data.chatCurrentId === 'string' && data.chatCurrentId) safeSet('minikarya.chat.currentId', data.chatCurrentId);
       if (typeof data.docName === 'string') {
-        if (data.docName) safeSet('minisketch.v1.docname', data.docName);
-        else { try { localStorage.removeItem('minisketch.v1.docname'); } catch (err) {} }
+        if (data.docName) safeSet('minikarya.v1.docname', data.docName);
+        else { try { localStorage.removeItem('minikarya.v1.docname'); } catch (err) {} }
       }
-      if (typeof data.fileName === 'string' && data.fileName) safeSet('minisketch.v1.filename', data.fileName);
+      if (typeof data.fileName === 'string' && data.fileName) safeSet('minikarya.v1.filename', data.fileName);
       if (data.layoutSideWidth && isFinite(+data.layoutSideWidth) && +data.layoutSideWidth > 180) {
-        safeJson('minisketch.v1.layout', { side: +data.layoutSideWidth });
+        safeJson('minikarya.v1.layout', { side: +data.layoutSideWidth });
       }
-      if (typeof data.marketplaceUrl === 'string' && data.marketplaceUrl) safeSet('minisketch.v1.ext.marketplaceUrl', data.marketplaceUrl);
-      if (typeof data.serverUrl === 'string' && data.serverUrl) safeSet('minisketch.v1.ext.serverUrl', data.serverUrl);
+      if (typeof data.marketplaceUrl === 'string' && data.marketplaceUrl) safeSet('minikarya.v1.ext.marketplaceUrl', data.marketplaceUrl);
+      if (typeof data.serverUrl === 'string' && data.serverUrl) safeSet('minikarya.v1.ext.serverUrl', data.serverUrl);
       if (typeof data.extAutoUpdate === 'boolean') {
-        safeSet('minisketch.v1.ext.autoUpdate', data.extAutoUpdate ? '1' : '0');
+        safeSet('minikarya.v1.ext.autoUpdate', data.extAutoUpdate ? '1' : '0');
         const chk = document.getElementById('ext-auto-update');
         if (chk) chk.checked = data.extAutoUpdate;
       }
-      if (data.githubCfg && typeof data.githubCfg === 'object') safeJson('minisketch.v1.ext.githubCfg', data.githubCfg);
-      if (data.settings && typeof data.settings === 'object') safeJson('minisketch.settings.v1', data.settings);
-      if (Array.isArray(data.aiProviders)) safeJson('minisketch.ai.providers.v1', data.aiProviders);
-      if (data.pickFilter && typeof data.pickFilter === 'object') safeJson('minisketch.pickfilter.v1', data.pickFilter);
-      if (data.view && typeof data.view === 'object') safeJson('minisketch.v1.view', data.view);
-      if (data.cncConfig && typeof data.cncConfig === 'object') safeJson('minisketch.cnc.v2', data.cncConfig);
-      if (typeof data.costPresets === 'string' && data.costPresets) safeSet('minisketch.costPresets.v1', data.costPresets);
-      if (data.nestPrefs && typeof data.nestPrefs === 'object') safeJson('minisketch.v1.nestPrefs', data.nestPrefs);
-      if (data.imgOpts && typeof data.imgOpts === 'object') safeJson('minisketch.v1.imgOpts', data.imgOpts);
-      if (Array.isArray(data.fontFavorites)) safeJson('minisketch.fontFavorites.v1', data.fontFavorites);
+      if (data.githubCfg && typeof data.githubCfg === 'object') safeJson('minikarya.v1.ext.githubCfg', data.githubCfg);
+      if (data.settings && typeof data.settings === 'object') safeJson('minikarya.settings.v1', data.settings);
+      if (Array.isArray(data.aiProviders)) safeJson('minikarya.ai.providers.v1', data.aiProviders);
+      if (data.pickFilter && typeof data.pickFilter === 'object') safeJson('minikarya.pickfilter.v1', data.pickFilter);
+      if (data.view && typeof data.view === 'object') safeJson('minikarya.v1.view', data.view);
+      if (data.cncConfig && typeof data.cncConfig === 'object') safeJson('minikarya.cnc.v2', data.cncConfig);
+      if (typeof data.costPresets === 'string' && data.costPresets) safeSet('minikarya.costPresets.v1', data.costPresets);
+      if (data.nestPrefs && typeof data.nestPrefs === 'object') safeJson('minikarya.v1.nestPrefs', data.nestPrefs);
+      if (data.imgOpts && typeof data.imgOpts === 'object') safeJson('minikarya.v1.imgOpts', data.imgOpts);
+      if (Array.isArray(data.fontFavorites)) safeJson('minikarya.fontFavorites.v1', data.fontFavorites);
       if (data.textPrefs && typeof data.textPrefs === 'object') {
-        if (typeof data.textPrefs.fitCurve === 'boolean') safeSet('minisketch.textFitCurve.v1', data.textPrefs.fitCurve ? '1' : '0');
-        if (isFinite(+data.textPrefs.height)) safeSet('minisketch.textHeight.v1', String(data.textPrefs.height));
-        if (data.textPrefs.style && typeof data.textPrefs.style === 'object') safeJson('minisketch.textStyle.v1', data.textPrefs.style);
-        if (typeof data.textPrefs.otCurLayer === 'string' && data.textPrefs.otCurLayer) safeSet('minisketch.otCurrentLayer.v1', data.textPrefs.otCurLayer);
+        if (typeof data.textPrefs.fitCurve === 'boolean') safeSet('minikarya.textFitCurve.v1', data.textPrefs.fitCurve ? '1' : '0');
+        if (isFinite(+data.textPrefs.height)) safeSet('minikarya.textHeight.v1', String(data.textPrefs.height));
+        if (data.textPrefs.style && typeof data.textPrefs.style === 'object') safeJson('minikarya.textStyle.v1', data.textPrefs.style);
+        if (typeof data.textPrefs.otCurLayer === 'string' && data.textPrefs.otCurLayer) safeSet('minikarya.otCurrentLayer.v1', data.textPrefs.otCurLayer);
       }
       if (data.toolParams && typeof data.toolParams === 'object') applyLocalToolParams(data.toolParams);
       if (Array.isArray(data.disabledExtensions)) {
-        safeJson('minisketch.v1.ext.disabled', data.disabledExtensions);
-        if (window.MiniSketchTools && window.MiniSketchTools.setDisabledList) {
-          window.MiniSketchTools.setDisabledList(data.disabledExtensions);
+        safeJson('minikarya.v1.ext.disabled', data.disabledExtensions);
+        if (window.MiniKaryaTools && window.MiniKaryaTools.setDisabledList) {
+          window.MiniKaryaTools.setDisabledList(data.disabledExtensions);
         }
       }
-      if (window.MiniSketchSyncBridge && window.MiniSketchSyncBridge.applyPrefsBundle) {
-        window.MiniSketchSyncBridge.applyPrefsBundle(data);
+      if (window.MiniKaryaSyncBridge && window.MiniKaryaSyncBridge.applyPrefsBundle) {
+        window.MiniKaryaSyncBridge.applyPrefsBundle(data);
       }
     } finally {
       applyingRemote = false;
@@ -675,7 +675,7 @@
 
   // ---- Active & Saved Sketches Sync ----------------------------------------
   async function collectSketchPayload(sketchId, overrideName) {
-    const bridge = window.MiniSketchSyncBridge;
+    const bridge = window.MiniKaryaSyncBridge;
     if (!bridge || !bridge.exportActiveDoc) return null;
     const exp = bridge.exportActiveDoc();
     if (!exp || !exp.doc || !exp.doc.state) return null;
@@ -685,7 +685,7 @@
     const payload = {
       id: String(sketchId || ACTIVE_SKETCH_ID),
       name: String(overrideName || exp.name || 'Untitled').slice(0, 200),
-      format: String(exp.doc.format || 'minisketch').slice(0, 40),
+      format: String(exp.doc.format || 'minikarya').slice(0, 40),
       version: Number(exp.doc.version) || 3,
       isActive: sketchId === ACTIVE_SKETCH_ID,
       entityCount,
@@ -740,7 +740,7 @@
   }
 
   async function applyCloudSketchToCanvas(remoteDoc, predecodedState) {
-    const bridge = window.MiniSketchSyncBridge;
+    const bridge = window.MiniKaryaSyncBridge;
     if (!bridge || !bridge.applyRemoteSketch || !remoteDoc || !remoteDoc.state) return;
     applyingRemote = true;
     try {
@@ -748,13 +748,13 @@
       const stateObj = predecodedState || await decompressSketchState(dec.state);
       if (!stateObj || typeof stateObj !== 'object') return;
       bridge.applyRemoteSketch({
-        format: dec.format || 'minisketch',
+        format: dec.format || 'minikarya',
         version: dec.version || 3,
         state: stateObj,
         view: dec.view || null
       }, dec.name || 'Untitled');
     } catch (err) {
-      console.warn('[minisketch-cloud] Failed to decompress/apply cloud sketch:', err);
+      console.warn('[minikarya-cloud] Failed to decompress/apply cloud sketch:', err);
       if (bridge.toast) {
         bridge.toast('Failed to decompress cloud sketch.', { type: 'error' });
       }
@@ -893,8 +893,8 @@
         }
       });
     }
-    const localExts = (window.MiniSketchTools && window.MiniSketchTools.exportExtensions)
-      ? window.MiniSketchTools.exportExtensions()
+    const localExts = (window.MiniKaryaTools && window.MiniKaryaTools.exportExtensions)
+      ? window.MiniKaryaTools.exportExtensions()
       : [];
     const mergedExts = new Map();
     for (const [id, c] of cloudExtMap) mergedExts.set(id, c);
@@ -907,10 +907,10 @@
         if (o.pushIfMissing) await pushExtensionRecord(l);
       }
     }
-    if (mergedExts.size && window.MiniSketchTools && window.MiniSketchTools.replaceSyncedExtensions) {
+    if (mergedExts.size && window.MiniKaryaTools && window.MiniKaryaTools.replaceSyncedExtensions) {
       applyingRemote = true;
       try {
-        window.MiniSketchTools.replaceSyncedExtensions([...mergedExts.values()]);
+        window.MiniKaryaTools.replaceSyncedExtensions([...mergedExts.values()]);
       } finally {
         applyingRemote = false;
       }
@@ -925,7 +925,7 @@
     } catch (err) {
       handleFirestoreError(err, OperationType.GET, activePath);
     }
-    const bridge = window.MiniSketchSyncBridge;
+    const bridge = window.MiniKaryaSyncBridge;
     const localDirty = bridge && bridge.hasUserLocalWork ? bridge.hasUserLocalWork() : userEditedLocalDoc;
     if (activeSnap && activeSnap.exists()) {
       const remoteSketch = activeSnap.data();
@@ -960,7 +960,7 @@
     } catch (err) {
       handleFirestoreError(err, OperationType.LIST, chatColPath);
     }
-    const chatNS = window.MiniSketchAI;
+    const chatNS = window.MiniKaryaAI;
     if (chatNS && chatNS.exportAllSessions) {
       const localSessions = await chatNS.exportAllSessions();
       const localMap = new Map(localSessions.map(s => [s.id, s]));
@@ -1016,10 +1016,10 @@
         clearSubscriptions();
         // Manual mode (default): zero automatic uploads while editing or reloading.
         // Only hydrate on a completely fresh/empty browser, otherwise just load the Saved Cloud Sketches list.
-        const bridge = window.MiniSketchSyncBridge;
+        const bridge = window.MiniKaryaSyncBridge;
         const localDirty = bridge && bridge.hasUserLocalWork ? bridge.hasUserLocalWork() : userEditedLocalDoc;
-        const localExts = (window.MiniSketchTools && window.MiniSketchTools.exportExtensions)
-          ? window.MiniSketchTools.exportExtensions() : [];
+        const localExts = (window.MiniKaryaTools && window.MiniKaryaTools.exportExtensions)
+          ? window.MiniKaryaTools.exportExtensions() : [];
         if (!localDirty && localExts.length === 0) {
           await pullFromCloudForUser(user, { pushIfMissing: false });
         } else {
@@ -1036,7 +1036,7 @@
       setSyncState('synced', 'All synced');
     } catch (err) {
       setSyncState('error', 'Sync error');
-      console.warn('[minisketch-cloud] initial sync error:', err);
+      console.warn('[minikarya-cloud] initial sync error:', err);
     }
   }
 
@@ -1073,9 +1073,9 @@
             list.push(v);
           }
         });
-        if (window.MiniSketchTools && window.MiniSketchTools.replaceSyncedExtensions) {
+        if (window.MiniKaryaTools && window.MiniKaryaTools.replaceSyncedExtensions) {
           applyingRemote = true;
-          try { window.MiniSketchTools.replaceSyncedExtensions(list, { pruneMissing: true }); }
+          try { window.MiniKaryaTools.replaceSyncedExtensions(list, { pruneMissing: true }); }
           finally { applyingRemote = false; }
         }
       },
@@ -1099,8 +1099,8 @@
         if (bootSnapFlags.sketches) { bootSnapFlags.sketches = false; return; }
         if (snap.metadata.hasPendingWrites) return;
         const active = list.find(x => x.id === ACTIVE_SKETCH_ID);
-        if (active && (!window.MiniSketchSyncBridge || !window.MiniSketchSyncBridge.isDragging || !window.MiniSketchSyncBridge.isDragging())) {
-          const curBridge = window.MiniSketchSyncBridge;
+        if (active && (!window.MiniKaryaSyncBridge || !window.MiniKaryaSyncBridge.isDragging || !window.MiniKaryaSyncBridge.isDragging())) {
+          const curBridge = window.MiniKaryaSyncBridge;
           const localStr = curBridge && curBridge.exportActiveDoc ? JSON.stringify(curBridge.exportActiveDoc().doc.state) : '';
           try {
             const remoteState = await decompressSketchState(active.state);
@@ -1109,7 +1109,7 @@
               await applyCloudSketchToCanvas(active, remoteState);
             }
           } catch (err) {
-            console.warn('[minisketch-cloud] Active sketch snapshot decode failed:', err);
+            console.warn('[minikarya-cloud] Active sketch snapshot decode failed:', err);
           }
         }
       },
@@ -1122,7 +1122,7 @@
       async (snap) => {
         if (bootSnapFlags.chats) { bootSnapFlags.chats = false; return; }
         if (snap.metadata.hasPendingWrites) return;
-        const chatNS = window.MiniSketchAI;
+        const chatNS = window.MiniKaryaAI;
         if (!chatNS || !chatNS.importSyncedSessions) return;
         const items = [];
         snap.forEach(d => {
@@ -1157,7 +1157,7 @@
       cachedMarketplace = out;
       return out;
     } catch (err) {
-      console.warn('[minisketch-cloud] Marketplace list failed (offline/unavailable):', err);
+      console.warn('[minikarya-cloud] Marketplace list failed (offline/unavailable):', err);
       return cachedMarketplace || [];
     }
   };
@@ -1228,8 +1228,8 @@
   // ---- Auth Actions & Public Sync Notifications ----------------------------
   NS.signIn = async () => {
     if (!available || !auth || !fbAuthMod) {
-      if (window.MiniSketchSyncBridge && window.MiniSketchSyncBridge.toast) {
-        window.MiniSketchSyncBridge.toast('Cloud login is unavailable offline or on file:// — MiniSketch works 100% locally.');
+      if (window.MiniKaryaSyncBridge && window.MiniKaryaSyncBridge.toast) {
+        window.MiniKaryaSyncBridge.toast('Cloud login is unavailable offline or on file:// — MiniKarya works 100% locally.');
       }
       return null;
     }
@@ -1241,9 +1241,9 @@
     } catch (err) {
       const code = err && err.code;
       if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return null;
-      console.warn('[minisketch-cloud] signIn failed:', err);
-      if (window.MiniSketchSyncBridge && window.MiniSketchSyncBridge.toast) {
-        window.MiniSketchSyncBridge.toast('Google Sign-In failed: ' + String(err && err.message || err), { type: 'error' });
+      console.warn('[minikarya-cloud] signIn failed:', err);
+      if (window.MiniKaryaSyncBridge && window.MiniKaryaSyncBridge.toast) {
+        window.MiniKaryaSyncBridge.toast('Google Sign-In failed: ' + String(err && err.message || err), { type: 'error' });
       }
       return null;
     }
@@ -1257,8 +1257,8 @@
     currentUser = null;
     cloudSketches = [];
     setSyncState('guest', 'Signed out (local mode)');
-    if (window.MiniSketchSyncBridge && window.MiniSketchSyncBridge.toast) {
-      window.MiniSketchSyncBridge.toast('Signed out — local workspace stays intact');
+    if (window.MiniKaryaSyncBridge && window.MiniKaryaSyncBridge.toast) {
+      window.MiniKaryaSyncBridge.toast('Signed out — local workspace stays intact');
     }
   };
 
@@ -1309,25 +1309,25 @@
 
       await pushPreferences();
       const r = await pushSketch(ACTIVE_SKETCH_ID);
-      if (r && r.reason === 'too-large' && window.MiniSketchSyncBridge && window.MiniSketchSyncBridge.toast) {
+      if (r && r.reason === 'too-large' && window.MiniKaryaSyncBridge && window.MiniKaryaSyncBridge.toast) {
         const kb = r.bytes ? (' (' + Math.round(r.bytes / 1024) + ' KB)') : '';
-        window.MiniSketchSyncBridge.toast('Sketch exceeds 900KB limit even after compression' + kb + ' — saved locally.', { type: 'warn' });
+        window.MiniKaryaSyncBridge.toast('Sketch exceeds 900KB limit even after compression' + kb + ' — saved locally.', { type: 'warn' });
       }
-      if (window.MiniSketchTools && window.MiniSketchTools.exportExtensions) {
-        for (const ext of window.MiniSketchTools.exportExtensions()) {
+      if (window.MiniKaryaTools && window.MiniKaryaTools.exportExtensions) {
+        for (const ext of window.MiniKaryaTools.exportExtensions()) {
           await pushExtensionRecord(ext);
         }
       }
-      if (window.MiniSketchAI && window.MiniSketchAI.exportAllSessions) {
-        for (const sess of await window.MiniSketchAI.exportAllSessions()) {
+      if (window.MiniKaryaAI && window.MiniKaryaAI.exportAllSessions) {
+        for (const sess of await window.MiniKaryaAI.exportAllSessions()) {
           if (Array.isArray(sess.messages) && sess.messages.length > 0) await pushChatSession(sess);
         }
       }
       await refreshCloudSketches(currentUser);
       setPendingSync(false);
       setSyncState('synced', 'Synced just now');
-      if (window.MiniSketchSyncBridge && window.MiniSketchSyncBridge.toast) {
-        window.MiniSketchSyncBridge.toast('Cloud sync complete');
+      if (window.MiniKaryaSyncBridge && window.MiniKaryaSyncBridge.toast) {
+        window.MiniKaryaSyncBridge.toast('Cloud sync complete');
       }
     } catch (err) {
       setSyncState('error', 'Sync error');
@@ -1341,8 +1341,8 @@
       await pullFromCloudForUser(currentUser, { pushIfMissing: false, forcePromptCanvas: true });
       setPendingSync(false);
       setSyncState('synced', 'Pulled from Cloud');
-      if (window.MiniSketchSyncBridge && window.MiniSketchSyncBridge.toast) {
-        window.MiniSketchSyncBridge.toast('Downloaded latest data from Cloud');
+      if (window.MiniKaryaSyncBridge && window.MiniKaryaSyncBridge.toast) {
+        window.MiniKaryaSyncBridge.toast('Downloaded latest data from Cloud');
       }
     } catch (err) {
       setSyncState('error', 'Pull error');
@@ -1510,14 +1510,14 @@
           loadBtn.className = 'btn small primary';
           loadBtn.textContent = 'Load';
           loadBtn.addEventListener('click', async () => {
-            if (window.MiniSketchSyncBridge && window.MiniSketchSyncBridge.confirmLoadCloudSketch) {
-              const ok = await window.MiniSketchSyncBridge.confirmLoadCloudSketch(sk.name);
+            if (window.MiniKaryaSyncBridge && window.MiniKaryaSyncBridge.confirmLoadCloudSketch) {
+              const ok = await window.MiniKaryaSyncBridge.confirmLoadCloudSketch(sk.name);
               if (!ok) return;
             }
             await applyCloudSketchToCanvas(sk);
             NS.closeModal();
-            if (window.MiniSketchSyncBridge && window.MiniSketchSyncBridge.toast) {
-              window.MiniSketchSyncBridge.toast('Loaded "' + sk.name + '" from Cloud');
+            if (window.MiniKaryaSyncBridge && window.MiniKaryaSyncBridge.toast) {
+              window.MiniKaryaSyncBridge.toast('Loaded "' + sk.name + '" from Cloud');
             }
           });
           acts.appendChild(loadBtn);
@@ -1568,7 +1568,7 @@
       saveSnapBtn.addEventListener('click', async () => {
         if (!currentUser) return;
         const nameInp = document.getElementById('cloud-save-name');
-        const bridge = window.MiniSketchSyncBridge;
+        const bridge = window.MiniKaryaSyncBridge;
         const defName = (bridge && bridge.exportActiveDoc && bridge.exportActiveDoc().name) || 'Sketch';
         const name = String((nameInp && nameInp.value) || defName).trim() || 'Sketch';
         const slug = name.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'sketch';
@@ -1603,8 +1603,8 @@
         refreshCloudSketches(currentUser).catch(() => {});
       }
     };
-    if (!document.getElementById('cloud-modal') && window.MiniSketchModals && window.MiniSketchModals.ensure) {
-      window.MiniSketchModals.ensure('cloud-modal').then(openNow);
+    if (!document.getElementById('cloud-modal') && window.MiniKaryaModals && window.MiniKaryaModals.ensure) {
+      window.MiniKaryaModals.ensure('cloud-modal').then(openNow);
       return;
     }
     openNow();
@@ -1698,7 +1698,7 @@
       available = false;
       ready = true;
       initError = 'Offline or Firebase SDK unreachable — running locally';
-      console.warn('[minisketch-cloud] Cloud login unavailable:', err);
+      console.warn('[minikarya-cloud] Cloud login unavailable:', err);
       setSyncState('offline', initError);
     }
   };

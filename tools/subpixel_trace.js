@@ -1,5 +1,5 @@
 /*
- * MiniSketch Sub-Pixel Grayscale Anti-Aliased Vector Tracer (tools/subpixel_trace.js).
+ * MiniKarya Sub-Pixel Grayscale Anti-Aliased Vector Tracer (tools/subpixel_trace.js).
  *
  * Unlike binary pixel tracers (ImageTracerJS / Potrace) that threshold the image
  * into pure 0/255 pixels before tracing — throwing away anti-aliasing shades and
@@ -582,7 +582,7 @@
     return Object.is(r, -0) ? '0' : String(r);
   }
 
-  // Main entry point: RGBA ImageData + MiniSketch trace options -> { svg, paths, width, height }
+  // Main entry point: RGBA ImageData + MiniKarya trace options -> { svg, paths, width, height }
   function traceImageData(imgd, opts) {
     const o = opts || {};
     const w = imgd.width, h = imgd.height;
@@ -594,7 +594,7 @@
     const corners = o.corners !== false;
     const smooth = o.smooth !== false;
 
-    // Map MiniSketch dialog knobs onto sub-pixel fitting tolerances:
+    // Map MiniKarya dialog knobs onto sub-pixel fitting tolerances:
     //   detail=2 -> lineTol ~0.44 px;  curve=1 -> curveTol ~0.40 px
     const fitOpts = {
       lineTol: clamp(detail * 0.22, 0.12, 5.0),

@@ -109,7 +109,7 @@ console.log('\n== cycling the mode ==');
 app.loadSolveMode();                                  // release
 app.cycleSolveMode();
 check('release -> manual', ui.solveMode === 'manual', ui.solveMode);
-check('the choice is remembered', store['minisketch.solvemode'] === 'manual', store['minisketch.solvemode']);
+check('the choice is remembered', store['minikarya.solvemode'] === 'manual', store['minikarya.solvemode']);
 check('the user is told', calls.toast.some(t => /manual/.test(t)), JSON.stringify(calls.toast));
 app.cycleSolveMode();
 check('manual -> live', ui.solveMode === 'live', ui.solveMode);
@@ -128,11 +128,11 @@ check('switching to live solves the backlog', calls.solve === 1, calls.solve);
 check('and the backlog is no longer flagged', ui.solveDirty === false);
 
 console.log('\n== a stored mode is restored ==');
-store['minisketch.solvemode'] = 'manual';
+store['minikarya.solvemode'] = 'manual';
 ({ app, ui } = make());
 app.loadSolveMode();
 check('manual is restored from storage', ui.solveMode === 'manual', ui.solveMode);
-store['minisketch.solvemode'] = 'garbage';
+store['minikarya.solvemode'] = 'garbage';
 ({ app, ui } = make());
 app.loadSolveMode();
 check('an unknown value falls back to release', ui.solveMode === 'release', ui.solveMode);

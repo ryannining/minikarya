@@ -1,4 +1,4 @@
-# MiniSketch — architecture guide
+# MiniKarya — architecture guide
 
 Read this before changing code. It exists so the next developer (human or AI)
 knows the data model, the invariants that have already caused real bugs, and
@@ -29,7 +29,7 @@ Plain static files, no build step, opened straight from disk
 | `app.js` | The whole application in one IIFE: document state, rendering, hit-testing, tools/commands, solver wiring, import/export, CNC, UI. |
 | `index.html` | Layout, menus, modals, the bilingual Help text. |
 | `styles.css` | All styling. |
-| `tools/` | `registry.js` + one file per generator (`box.js`, `slot.js`, `gear.js`, `wall.js`, `hinge.js`, `slidetop.js`, `pulltop.js`, `paintrack.js`, `paneliklan.js`, `flex.js`, `finger.js`, `spiral.js`), the tracer (`trace.js`, our wrapper), the local nesting engine (`nest.js`, a trimmed port of KaryaCNC nestjs2's GA + NFP2 — pure, DOM-free, exports `window.MiniSketchNest`), `nest_io.js` (worker serialization), and the vendored libraries (`imagetracer.js`, `clipper.js`, `path-bool.js`). Do not edit the vendored ones. `path-bool.esm.js` was an ESM duplicate used only by Node probes; it has been unified away — probes load the classic build (global.PathBool). |
+| `tools/` | `registry.js` + one file per generator (`box.js`, `slot.js`, `gear.js`, `wall.js`, `hinge.js`, `slidetop.js`, `pulltop.js`, `paintrack.js`, `paneliklan.js`, `flex.js`, `finger.js`, `spiral.js`), the tracer (`trace.js`, our wrapper), the local nesting engine (`nest.js`, a trimmed port of KaryaCNC nestjs2's GA + NFP2 — pure, DOM-free, exports `window.MiniKaryaNest`), `nest_io.js` (worker serialization), and the vendored libraries (`imagetracer.js`, `clipper.js`, `path-bool.js`). Do not edit the vendored ones. `path-bool.esm.js` was an ESM duplicate used only by Node probes; it has been unified away — probes load the classic build (global.PathBool). |
 | `fonts/` | The Text dialog's font catalogue. `catalog.json` is the manifest — **one entry per face** (family + weight + style), naming the zip and member it came from; `prepare_fonts.py` rebuilds `fonts/src/*.ttf` from it (rewriting `OS/2`/`head`/`name` so a face whose real style is spelled out only in its filename still matches the descriptor the registry asks for) and `build.js` turns each face into a generated `fonts/<slug>.js` holding its base64 bytes, registered through `FontFace` — the only route that works from `file://`. `fonts.js` is the registry (lazy loader, IndexedDB for imported fonts, `FONT_EPOCH`); `hershey-data.js` + `hershey.js` are the public-domain single-line (stroke) fonts. Do not hand-edit the generated files, `fonts.js`'s `FONT_INDEX` (build.js rewrites it) or `hershey-data.js`. |
 | `createtools.md` | The working handbook for writing a tool/plugin: the registration contract, the whole `api` surface, conventions, and testing. (`TOOLS.md` is referenced by earlier docs but does not exist yet — treat `createtools.md` as the canonical reference.) |
 | `testing/` | Standalone probes (`node testing/<name>_probe.js`). They slice functions out of the sources and run them without a DOM. `tools_probe.js` checks every registered tool against the contract. |
@@ -44,7 +44,7 @@ with the source, so the bridge starts with none and takes one from the user.
 
 The key travels this way:
 
-1. **MiniSketch Settings › AI chat** holds `AI API base URL`, `AI API key`
+1. **MiniKarya Settings › AI chat** holds `AI API base URL`, `AI API key`
    (a masked field) and `AI model`. The app sends all three with every
    `/api/chat` request, in a `settings` block.
 2. The bridge uses them **for that request only** and keeps no copy.
@@ -285,7 +285,7 @@ so exact nesting is intended for Release/Manual solve.
 - `drawPoints` batches every marker into three `Path2D`s. Per-marker
   `beginPath` is what made thousand-point files crawl.
 - Autosave must never run for camera moves: pan/zoom write only the tiny
-  `view` record (`minisketch.v1.view`); the document saves on real edits.
+  `view` record (`minikarya.v1.view`); the document saves on real edits.
 
 ## Where to make changes
 
@@ -310,7 +310,7 @@ Each generator is its own file in `tools/` and registers itself with
 `tools/registry.js`:
 
 ```js
-window.MiniSketchTools.register({
+window.MiniKaryaTools.register({
   id: 'wall',            // also the gen.kind stored on the generated group
   label: 'Extrude wall', title: '…', modalId: 'wall-modal',
   modal: '<div id="wall-modal" …>…</div>',   // injected into <body> at mount
@@ -405,7 +405,7 @@ remembered value into both.
 **The settings are saved as they change**, not only when OK is pressed
 (`saveTracePrefs()`), so a tuning that was abandoned is still there the next
 time the panel opens. The saved object is merged into the existing
-`minisketch.v1.imgOpts` record, so the DPI and the mode survive alongside.
+`minikarya.v1.imgOpts` record, so the DPI and the mode survive alongside.
 
 **The preview shows what the import will produce.** `simplifyTracedPaths()`
 is shared by `insertArt()` and by the preview, and the preview's tolerance and

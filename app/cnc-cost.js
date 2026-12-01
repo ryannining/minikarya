@@ -1,9 +1,9 @@
-// MiniSketch lazy feature module: cnc-cost
-window.MiniSketchModules = window.MiniSketchModules || Object.create(null);
-window.MiniSketchModules["cnc-cost"] = function init_cnc_cost(_H) {
+// MiniKarya lazy feature module: cnc-cost
+window.MiniKaryaModules = window.MiniKaryaModules || Object.create(null);
+window.MiniKaryaModules["cnc-cost"] = function init_cnc_cost(_H) {
   'use strict';
   const {
-    cnc, settings, clampSetting, settingSpec, saveSettings, CNC_KEY, selectedEntitiesForExport, toast, fmt, clamp, P, circleData, arcCubicNodes, TAU, flattenSpline, arcData, ensureSplineHandles, entityPointIds, artContoursWorld, colorOf, textOutlineWorld, artCurveSource, ownedGuideIds, svgEntityAllowed, cncColorStroke, arrayInstanceOffsets, arrayXformPoint, textGeom, cncFillCode, COLORS, ui, cncLoadSettings, CNC_CHUNK
+    cnc, settings, clampSetting, settingSpec, saveSettings, CNC_KEY, selectedEntitiesForExport, toast, fmt, clamp, P, circleData, arcCubicNodes, TAU, flattenSpline, arcData, ensureSplineHandles, entityPointIds, artContoursWorld, colorOf, textOutlineWorld, textExactLoopsWorld, artCurveSource, ownedGuideIds, svgEntityAllowed, cncColorStroke, arrayInstanceOffsets, arrayXformPoint, textGeom, cncFillCode, COLORS, ui, cncLoadSettings, CNC_CHUNK
   } = _H;
 
   function updateCncTolField() {
@@ -24,7 +24,7 @@ window.MiniSketchModules["cnc-cost"] = function init_cnc_cost(_H) {
       localStorage.setItem(CNC_KEY, JSON.stringify({
         host: cnc.host, port: cnc.port, scope: cnc.scope, chain: cnc.chain, route: cnc.route
       }));
-      if (window.MiniSketchCloud && window.MiniSketchCloud.scheduleSync) window.MiniSketchCloud.scheduleSync('prefs');
+      if (window.MiniKaryaCloud && window.MiniKaryaCloud.scheduleSync) window.MiniKaryaCloud.scheduleSync('prefs');
     } catch (err) { /* ignore */ }
   }
 
@@ -204,6 +204,15 @@ window.MiniSketchModules["cnc-cost"] = function init_cnc_cost(_H) {
       return out;
     }
     if (e.type === 'text') {
+      const exact = textExactLoopsWorld ? textExactLoopsWorld(e) : null;
+      if (exact && exact.length) {
+        const col = colorOf(e);
+        for (const sub of exact) {
+          const shape = cncFlattenCurveSub(sub, cnc.tol, col, ownFill);
+          if (shape) out.push(shape);
+        }
+        if (out.length) return out;
+      }
       const out2 = textOutlineWorld(e);
       const tFill = out2.closed ? ownFill : 'none';
       for (const loop of out2.loops) {
@@ -324,24 +333,41 @@ window.MiniSketchModules["cnc-cost"] = function init_cnc_cost(_H) {
         if (!any) cnc.skippedText++;
         continue;
       }
-      // Text is traced on the fly, so it can go straight to the machine while
-      // staying editable in the sketch. A single-line font arrives as open
-      // paths: the machine engraves along each stem instead of cutting loops.
+      // Prefer exact vector glyph outlines (textExactLoopsWorld) flattened at
+      // cnc.tol so sharp corners stay crisp; fall back to textOutlineWorld only
+      // for single-line fonts or fonts without outline tables.
       if (e.type === 'text') {
-        const outline = textOutlineWorld(e);
         const color = cncColorStroke(colorOf(e));
-        const fill = outline.closed && (e.fill === 'gray' || e.fill === 'yellow') ? e.fill : 'none';
         let any = false;
-        for (const loop of outline.loops) {
-          const pts = cncCleanPts(loop.map(p => [p.x, p.y]));
-          if (outline.closed) {
+        const exact = textExactLoopsWorld ? textExactLoopsWorld(e) : null;
+        if (exact && exact.length) {
+          const fill = (e.fill === 'gray' || e.fill === 'yellow') ? e.fill : 'none';
+          for (const sub of exact) {
+            const shape = cncFlattenCurveSub(sub, cnc.tol, color, fill);
+            if (!shape) continue;
+            const pts = cncCleanPts(shape.pts);
             if (pts.length < 3) continue;
-            pts.push([pts[0][0], pts[0][1]]);
-          } else if (pts.length < 2) {
-            continue;
+            if (pts[0][0] !== pts[pts.length - 1][0] || pts[0][1] !== pts[pts.length - 1][1]) {
+              pts.push([pts[0][0], pts[0][1]]);
+            }
+            list.push({ color, fill, group: color + '|' + fill, pts, closed: true, sortWeight: e.sortWeight || 0, depth: e.depth || 0 });
+            any = true;
           }
-          list.push({ color, fill, group: color + '|' + fill, pts, closed: outline.closed, sortWeight: e.sortWeight || 0, depth: e.depth || 0 });
-          any = true;
+        }
+        if (!any) {
+          const outline = textOutlineWorld(e);
+          const fill = outline.closed && (e.fill === 'gray' || e.fill === 'yellow') ? e.fill : 'none';
+          for (const loop of outline.loops) {
+            const pts = cncCleanPts(loop.map(p => [p.x, p.y]));
+            if (outline.closed) {
+              if (pts.length < 3) continue;
+              pts.push([pts[0][0], pts[0][1]]);
+            } else if (pts.length < 2) {
+              continue;
+            }
+            list.push({ color, fill, group: color + '|' + fill, pts, closed: outline.closed, sortWeight: e.sortWeight || 0, depth: e.depth || 0 });
+            any = true;
+          }
         }
         if (!any) cnc.skippedText++;
         continue;
@@ -487,7 +513,7 @@ window.MiniSketchModules["cnc-cost"] = function init_cnc_cost(_H) {
 
   // Build the wire-contract JSON job frame (v1). One frame per job; mm,
   // Y-up, origin free (KaryaCNC normalises to the bbox). skipJoin=true
-  // because MiniSketch data is already cleaned/joined — that is what makes
+  // because MiniKarya data is already cleaned/joined — that is what makes
   // this route fast. Sends the SAME item shapes as cncBuildPayload, so the
   // legacy path stays untouched.
   function cncBuildJsonPayload(items) {
@@ -520,16 +546,30 @@ window.MiniSketchModules["cnc-cost"] = function init_cnc_cost(_H) {
     for (const im of images) {
       const g = im.gg;
       if (!g) continue;
-      imgs.push({ src: String(im.e.src || ''), x: g.p0.x, y: g.p0.y, w: g.w, h: g.h });
-      const x2 = g.p0.x + g.w, y2 = g.p0.y + g.h;
-      if (g.p0.x < minX) minX = g.p0.x;
-      if (x2 > maxX) maxX = x2;
-      if (g.p0.y < minY) minY = g.p0.y;
-      if (y2 > maxY) maxY = y2;
+      imgs.push({
+        src: String(im.e.src || ''),
+        x: g.p0.x, y: g.p0.y,
+        w: g.w, h: g.h,
+        ax: g.A.x, ay: g.A.y,
+        bx: g.B.x, by: g.B.y,
+        iw: im.e.iw || 0, ih: im.e.ih || 0
+      });
+      const corners = [
+        g.p0,
+        { x: g.p0.x + g.A.x, y: g.p0.y + g.A.y },
+        { x: g.p0.x + g.B.x, y: g.p0.y + g.B.y },
+        { x: g.p0.x + g.A.x + g.B.x, y: g.p0.y + g.A.y + g.B.y }
+      ];
+      for (const c of corners) {
+        if (c.x < minX) minX = c.x;
+        if (c.x > maxX) maxX = c.x;
+        if (c.y < minY) minY = c.y;
+        if (c.y > maxY) maxY = c.y;
+      }
     }
     if (!paths.length && !imgs.length) return null;
     return {
-      type: 'job', version: 1, units: 'mm', source: 'minisketch',
+      type: 'job', version: 1, units: 'mm', source: 'minikarya',
       paths, images: imgs, points,
       width: isFinite(minX) ? maxX - minX : 0,
       height: isFinite(minY) ? maxY - minY : 0
@@ -719,7 +759,7 @@ window.MiniSketchModules["cnc-cost"] = function init_cnc_cost(_H) {
     if (useBuiltInApi) {
       const { width, height, points, ...frame } = payload;
       window.__cncLastFrame = frame;
-      if (!window.MiniSketchCNC || typeof window.MiniSketchCNC.sendJobToCam !== 'function') {
+      if (!window.MiniKaryaCNC || typeof window.MiniKaryaCNC.sendJobToCam !== 'function') {
         say('Built-in KaryaCNC CAM module unavailable', 'error');
         return;
       }
@@ -730,7 +770,7 @@ window.MiniSketchModules["cnc-cost"] = function init_cnc_cost(_H) {
         const rawName = fnameEl ? String(fnameEl.textContent || '').trim() : '';
         const jobName = (rawName && rawName !== 'Untitled') ? rawName : undefined;
         closeCncModal();
-        await window.MiniSketchCNC.sendJobToCam(frame, { jobName, width, height, points });
+        await window.MiniKaryaCNC.sendJobToCam(frame, { jobName, width, height, points });
         const skipped = cnc.skippedText
           ? ' \u00b7 ' + cnc.skippedText + ' text object(s) could not be traced'
           : '';
@@ -820,8 +860,8 @@ window.MiniSketchModules["cnc-cost"] = function init_cnc_cost(_H) {
     const portEl = document.getElementById('cnc-port');
     if (portEl) portEl.addEventListener('change', syncCncModalAddressMode);
   }
-  if (window.MiniSketchModals) {
-    window.MiniSketchModals.onMount('cnc-modal', wireCncModal);
+  if (window.MiniKaryaModals) {
+    window.MiniKaryaModals.onMount('cnc-modal', wireCncModal);
   }
 
   return {

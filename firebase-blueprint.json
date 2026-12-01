@@ -2,7 +2,7 @@
   "entities": {
     "UserProfile": {
       "title": "User Profile",
-      "description": "Private Google-authenticated user profile for MiniSketch cloud sync.",
+      "description": "Private Google-authenticated user profile for MiniKarya cloud sync.",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "description": "Firebase Auth UID" },
@@ -16,7 +16,7 @@
     },
     "UserPreferences": {
       "title": "User Preferences",
-      "description": "All MiniSketch workspace settings, tool parameters, UI/theme/language preferences, AI providers, CNC & cost configs, and disabled extension IDs.",
+      "description": "All MiniKarya workspace settings, tool parameters, UI/theme/language preferences, AI providers, CNC & cost configs, and disabled extension IDs.",
       "type": "object",
       "properties": {
         "theme": { "type": "string", "enum": ["dark", "light"] },
@@ -76,7 +76,7 @@
     },
     "UserSketch": {
       "title": "User Cloud Sketch",
-      "description": "Synced MiniSketch active document or named cloud sketch snapshot.",
+      "description": "Synced MiniKarya active document or named cloud sketch snapshot.",
       "type": "object",
       "properties": {
         "id": { "type": "string" },
@@ -113,7 +113,7 @@
     },
     "MarketplaceExtension": {
       "title": "Marketplace Extension",
-      "description": "Public community-shared MiniSketch extension bound to its authenticated publisher UID.",
+      "description": "Public community-shared MiniKarya extension bound to its authenticated publisher UID.",
       "type": "object",
       "properties": {
         "id": { "type": "string" },

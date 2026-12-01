@@ -26,8 +26,8 @@
 (() => {
   'use strict';
 
-  const NS = window.MiniSketchTools;
-  const KEY = 'minisketch.v1.slideTop';
+  const NS = window.MiniKaryaTools;
+  const KEY = 'minikarya.v1.slideTop';
 
   // KaryaCNC: stroke #ff....00 is a marking pass, not a cut.
   const MARK = '#ff0000';

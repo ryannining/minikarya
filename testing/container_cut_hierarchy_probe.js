@@ -96,9 +96,9 @@ const world = {
   wrapPi: (a) => a, arcCubicNodes: () => [], render: () => {}, loopEntities: (l) => l && l.entities || []
 };
 
-const fakeWindow = { MiniSketchModules: {} };
+const fakeWindow = { MiniKaryaModules: {} };
 vm.runInNewContext(src, { window: fakeWindow, console });
-const initBoolean = fakeWindow.MiniSketchModules['boolean'];
+const initBoolean = fakeWindow.MiniKaryaModules['boolean'];
 const api = initBoolean(world);
 
 // --- shapes ---------------------------------------------------------------

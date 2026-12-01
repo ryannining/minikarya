@@ -1,5 +1,5 @@
 'use strict';
-// MiniSketch AI bridge — a POLICY-FREE streaming proxy.
+// MiniKarya AI bridge — a POLICY-FREE streaming proxy.
 //
 // All the POLICY (system prompt, tool manifest, domain skills) lives on the
 // FRONTEND (ai/prompt.js + ai/system-prompt.txt + ai/tools.json + ai/skills.js).
@@ -620,7 +620,7 @@ function readMarketplaceCatalog() {
   } catch (err) { /* fall back to empty catalog */ }
   return {
     marketplaceVersion: 1,
-    name: 'MiniSketch Extension Marketplace',
+    name: 'MiniKarya Extension Marketplace',
     updatedAt: new Date().toISOString(),
     extensions: []
   };
@@ -659,10 +659,10 @@ function validateExtensionPayload(meta, code) {
     return { ok: false, error: 'JavaScript syntax error: ' + String(err && err.message || err) };
   }
   const hasRegister =
-    /(?:MiniSketchTools|NS)\s*\.\s*register\s*\(/.test(src) ||
-    (/\bMiniSketchTools\b/.test(src) && /\.register\s*\(/.test(src));
+    /(?:MiniKaryaTools|NS)\s*\.\s*register\s*\(/.test(src) ||
+    (/\bMiniKaryaTools\b/.test(src) && /\.register\s*\(/.test(src));
   if (!hasRegister) {
-    return { ok: false, error: 'Extension must call MiniSketchTools.register({...}).' };
+    return { ok: false, error: 'Extension must call MiniKaryaTools.register({...}).' };
   }
   let registeredId = '';
   try {
@@ -675,7 +675,7 @@ function validateExtensionPayload(meta, code) {
       createElement: () => ({ classList: { add: noop, remove: noop, toggle: noop }, style: {}, appendChild: noop, addEventListener: noop })
     };
     const sandbox = {
-      MiniSketchTools: { register(t) { captured = t; } },
+      MiniKaryaTools: { register(t) { captured = t; } },
       document: stubDoc,
       localStorage: { getItem: () => null, setItem: noop, removeItem: noop },
       Math, Date, JSON, Array, Object, String, Number, Boolean, RegExp, Map, Set, parseInt, parseFloat, isFinite, isNaN
@@ -913,7 +913,7 @@ function bridgeHandler(req, res) {
       const dir = path.resolve(__dirname, '..', 'extensions', 'saved');
       try {
         fs.mkdirSync(dir, { recursive: true });
-        const header = '// saved by MiniSketch (server disk) — id: ' + id + '\n' +
+        const header = '// saved by MiniKarya (server disk) — id: ' + id + '\n' +
           '// label: ' + String(input.label || '').replace(/\n/g, ' ') + '\n';
         fs.writeFileSync(path.join(dir, fileName), header + code, 'utf8');
         writeSavedManifest();
@@ -1297,7 +1297,7 @@ server.on('error', (err) => {
   throw err;
 });
 server.listen(PORT, '0.0.0.0', () => {
-  console.log('minisketch ai-bridge (policy-free proxy) on http://localhost:' + PORT +
+  console.log('minikarya ai-bridge (policy-free proxy) on http://localhost:' + PORT +
     ' · build=' + BRIDGE_BUILD);
   console.log('  policy (prompt/tools/skills) lives in ai/ on the frontend.');
 });

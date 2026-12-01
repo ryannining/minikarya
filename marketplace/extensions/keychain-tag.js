@@ -2,8 +2,8 @@
 (() => {
   'use strict';
 
-  const NS = window.MiniSketchTools;
-  const KEY = 'minisketch.v1.ext.keychain-tag';
+  const NS = window.MiniKaryaTools;
+  const KEY = 'minikarya.v1.ext.keychain-tag';
 
   function plan(p) {
     if (!(p.w >= 20 && p.h >= 12)) return { ok: false, why: 'width >= 20 mm and height >= 12 mm required' };
@@ -73,7 +73,7 @@
     icon: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.8" y="4.5" width="12.4" height="7" rx="2.5"/><circle cx="4.5" cy="8" r="1.2"/></svg>',
     title: 'Rounded keychain or luggage tag with keyring hole',
     version: '1.0.0',
-    author: 'MiniSketch Official',
+    author: 'MiniKarya Official',
     category: 'Signage & Art',
     modalId: 'keychain-tag-modal',
     modal: `

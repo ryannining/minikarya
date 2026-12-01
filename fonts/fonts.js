@@ -1,4 +1,4 @@
-// MiniSketchFonts — the font catalogue for the Text dialog.
+// MiniKaryaFonts — the font catalogue for the Text dialog.
 //
 // The app runs from file://, where fetch() is blocked and @font-face URLs are
 // CORS-checked. The one route that always works is the FontFace API fed an
@@ -807,7 +807,7 @@
   }
 
   // ---- Imported fonts (IndexedDB) -----------------------------------------
-  const DB_NAME = 'minisketch';
+  const DB_NAME = 'minikarya';
   const STORE = 'fonts';
   let dbPromise = null;
 
@@ -959,7 +959,7 @@
   // dropdown lists them, and a family's bytes are read the moment it is
   // chosen — silently while the permission is still granted, never from a
   // background load (the picker needs a user gesture).
-  const SYSTEM_KEY = 'minisketch.systemFonts.v1';
+  const SYSTEM_KEY = 'minikarya.systemFonts.v1';
   let system = [];   // faces actually registered this session
 
   function systemStored() {
@@ -1072,7 +1072,7 @@
     return tracked;
   }
 
-  window.MiniSketchFonts = {
+  window.MiniKaryaFonts = {
     define,
     load,
     loadImported,

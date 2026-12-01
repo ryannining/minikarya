@@ -65,7 +65,7 @@ check('bindCanvas intercepts direct non-mouse touch in Touch Mode for pan/zoom o
 check('relocateSwatches moves #stage-colors into #stage-left-panels in Touch Mode',
   /const relocateSwatches = \(toLeftPanel\) =>[\s\S]{0,250}leftPanelsEl\.appendChild\(colorsEl\)/.test(app));
 check('initTouchMode persists preference and auto-detects pointer:coarse',
-  /const TOUCH_MODE_KEY = 'minisketch\.touchMode'/.test(app) &&
+  /const TOUCH_MODE_KEY = 'minikarya\.touchMode'/.test(app) &&
   /matchMedia\('\(pointer: coarse\)'\)/.test(app));
 check('init() calls initTouchMode()',
   /bindUI\(\);\s*initTouchMode\(\);/.test(app));

@@ -184,8 +184,8 @@
 backup/
 
 # Go server artifacts
-server-go/minisketch-go
-server-go/minisketch-go.exe
+server-go/minikarya-go
+server-go/minikarya-go.exe
 server-go/bin/
 
 # Distribusi (zip siap kirim)

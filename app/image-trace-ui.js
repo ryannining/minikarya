@@ -1,12 +1,12 @@
-// MiniSketch lazy feature module: image-trace
-window.MiniSketchModules = window.MiniSketchModules || Object.create(null);
-window.MiniSketchModules["image-trace"] = function init_image_trace(_H) {
+// MiniKarya lazy feature module: image-trace
+window.MiniKaryaModules = window.MiniKaryaModules || Object.create(null);
+window.MiniKaryaModules["image-trace"] = function init_image_trace(_H) {
   'use strict';
   const {
     imagePixelDensity, traceBlobToSvg, svgTextToPaths, simplifyTracedPaths, ui, IMAGE_DEFAULT_DPI, toast, clamp, addImageEntity, artFromSvgText, insertArt
   } = _H;
 
-  const IMG_OPTS_KEY = 'minisketch.v1.imgOpts';
+  const IMG_OPTS_KEY = 'minikarya.v1.imgOpts';
   // Pixel density of a pasted raster, read from the file itself (PNG pHYs,
   // JPEG JFIF/EXIF, BMP ppm). A screenshot from a CAD app usually carries the
   // screen density; when the file states nothing, 96 dpi is the fallback.
@@ -150,7 +150,7 @@ window.MiniSketchModules["image-trace"] = function init_image_trace(_H) {
     const info = document.getElementById('img-preview-info');
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
-    const T = window.MiniSketchTrace;
+    const T = window.MiniKaryaTrace;
     if (!T || typeof T.processedImageData !== 'function') {
       if (info) info.textContent = 'tracer not loaded';
       return;
@@ -744,8 +744,8 @@ window.MiniSketchModules["image-trace"] = function init_image_trace(_H) {
     const imgAlgo = document.getElementById('img-algo');
     if (imgAlgo) imgAlgo.addEventListener('change', onTraceSetting);
   }
-  if (window.MiniSketchModals) {
-    window.MiniSketchModals.onMount('image-modal', wireImageModal);
+  if (window.MiniKaryaModals) {
+    window.MiniKaryaModals.onMount('image-modal', wireImageModal);
   }
 
   return {

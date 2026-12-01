@@ -1,9 +1,9 @@
-# Panduan Lengkap Menggunakan MiniSketch
+# Panduan Lengkap Menggunakan MiniKarya
 
-Versi: MiniSketch 2D constraint sketcher (browser app)
+Versi: MiniKarya 2D constraint sketcher (browser app)
 Bahasa: Indonesia
 
-MiniSketch adalah aplikasi sketsa 2D berbasis batasan (constraint sketcher) yang berjalan di browser. Cocok untuk menggambar potongan CNC, memberi dimensi penggerak, dan mengirim hasil ke KaryaCNC.
+MiniKarya adalah aplikasi sketsa 2D berbasis batasan (constraint sketcher) yang berjalan di browser. Cocok untuk menggambar potongan CNC, memberi dimensi penggerak, dan mengirim hasil ke KaryaCNC.
 
 Semua screenshot diambil langsung dari aplikasi dan disimpan di folder `screenshots/`.
 
@@ -15,7 +15,7 @@ Buka `index.html` di browser (disarankan melalui HTTP, bukan `file://`, misalnya
 
 Aplikasi langsung membuka lembar gambar kosong dengan tema gelap.
 
-![Tampilan awal MiniSketch: ribbon atas, kanvas besar, dan panel kanan.](screenshots/01-tampilan-awal.png)
+![Tampilan awal MiniKarya: ribbon atas, kanvas besar, dan panel kanan.](screenshots/01-tampilan-awal.png)
 
 ### Langkah cepat pertama
 1. Tekan **L** untuk alat Garis, atau klik tombol Garis di ribbon Draw.
@@ -280,4 +280,4 @@ Catatan: teks dan objek hasil paste di-trace saat dikirim, atau tekan **→ Curv
 
 ---
 
-Selamat menggunakan MiniSketch. Jika ada hasil yang tidak sesuai, periksa console browser dan pastikan solver sudah dijalankan (F9) setelah menggambar.
+Selamat menggunakan MiniKarya. Jika ada hasil yang tidak sesuai, periksa console browser dan pastikan solver sudah dijalankan (F9) setelah menggambar.

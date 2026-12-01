@@ -1,4 +1,4 @@
-# Inkscape Mode — rencana konversi navigasi & shortcut MiniSketch
+# Inkscape Mode — rencana konversi navigasi & shortcut MiniKarya
 
 Status: **RENCANA** (belum ada kode). Dokumen ini acuan eksekusi; jangan
 diterapkan sekaligus, ikuti urutan di bagian bawah. Tujuannya menirukan cara

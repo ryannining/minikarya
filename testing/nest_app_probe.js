@@ -51,9 +51,9 @@ function loadEngine() {
   sandbox.ClipperLib = sandbox.module.exports;
   delete sandbox.module;
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'tools/nest.js'), 'utf8'), sandbox, { filename: 'nest.js' });
-  return sandbox.window.MiniSketchNest;
+  return sandbox.window.MiniKaryaNest;
 }
-const MiniSketchNest = loadEngine();
+const MiniKaryaNest = loadEngine();
 
 // ---- slice list ------------------------------------------------------------
 // constants the sliced functions read
@@ -61,7 +61,7 @@ const consts = `
 const NEST_OUT_GAP = 50;
 const NEST_SIMPLIFY_MM = 0.02;
 const NEST_MAX_COPIES = 500;
-const MiniSketchNest = globalThis.__nest;
+const MiniKaryaNest = globalThis.__nest;
 const matMul = globalThis.__matMul;
 const state = globalThis.__state;
 const ui = globalThis.__ui;
@@ -137,7 +137,7 @@ function makeWorld() {
     layers: [{ id: 1, visible: true }],
   };
   w.ui = { activeLayer: 1, selection: [] };
-  w.__nest = MiniSketchNest;
+  w.__nest = MiniKaryaNest;
   w.__matMul = C.matMul;
   w.__state = w.state;
   w.__ui = w.ui;
@@ -323,7 +323,7 @@ console.log('\n== nest text part ==');
   check('text gets one engine entry', !!textEntry && textEntry.variants.length === 1);
   check('text entry carries a single ring (the hull)',
     !!textEntry && textEntry.variants[0].paths.length === 1);
-  const GEOM = MiniSketchNest.GEOM_SCALE;
+  const GEOM = MiniKaryaNest.GEOM_SCALE;
   const tb = textEntry ? textEntry.variants[0].getBounds() : null;
   check('text entry is 10x20 mm plus spacing (2mm -> 12x22)',
     !!tb && Math.round(tb.width / GEOM) === 12 && Math.round(tb.height / GEOM) === 22,
@@ -368,7 +368,7 @@ console.log('\n== nestBuildEntries ==');
   check('compound entry has 2 paths (outer+hole)', !!ring && ring.variants[0].paths.length === 2);
   check('4 rotation variants per part', entries[0].variants.length === 4);
   // engine works in integer mm * 1000
-  const GEOM = MiniSketchNest.GEOM_SCALE;
+  const GEOM = MiniKaryaNest.GEOM_SCALE;
   const b = sheetEntry.variants[0].getBounds();
   check('sheet bbox in engine units', Math.round(b.width / GEOM) === 100 && Math.round(b.height / GEOM) === 100);
   // flip doubles the variants
@@ -395,7 +395,7 @@ console.log('\n== end-to-end engine run through nestBuildEntries ==');
   const objects = h.nestGroupParts(sel.partLoops);
   const spacing = 2;
   const entries = h.nestBuildEntries(sel.sheetLoops, objects, spacing, '0,90,180,270', false);
-  const ga = new MiniSketchNest.NFPGA();
+  const ga = new MiniKaryaNest.NFPGA();
   ga.setSpacing(spacing);
   ga.setGAParams(4, 2, 0.1);
   const placements = ga.findBestPosition(entries, { width: 100, height: 100 }, null, ga.gridSize);
@@ -407,7 +407,7 @@ console.log('\n== end-to-end engine run through nestBuildEntries ==');
   const entry0 = entries.find(e => e.originIndex === p0.originIndex); // SAME part
   const rec = entry0._rec;
   const pb = p0.getBounds();
-  const GEOM = MiniSketchNest.GEOM_SCALE;
+  const GEOM = MiniKaryaNest.GEOM_SCALE;
   const px = 120, py = 10; // arbitrary world target for the bbox min corner
   const jobStub = { variantAngles: h.nestRotationAngles('0,90,180,270') };
   const M = h.nestPlacementMatrixAt(jobStub, rec, p0._variantIdx != null ? p0._variantIdx : 0, px, py);
@@ -462,7 +462,7 @@ console.log('\n== nestApplyResult creates clones ==');
   };
   const objects = h.nestGroupParts(sel.partLoops);
   const entries = h.nestBuildEntries(sel.sheetLoops, objects, 2, '0,90,180,270', false);
-  const ga = new MiniSketchNest.NFPGA();
+  const ga = new MiniKaryaNest.NFPGA();
   ga.setSpacing(2);
   ga.setGAParams(4, 2, 0.1);
   const placements = ga.findBestPosition(entries, { width: 100, height: 100 }, null, ga.gridSize);

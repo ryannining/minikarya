@@ -3,7 +3,7 @@ package main
 // aibridge.go — AI bridge (parity with server/ai-bridge.js and the working
 // Go bridge in the KaryaCNC repo: /mnt/smbshare/wails/karyacnc/ai_bridge.go).
 //
-// Pure streaming proxy between the MiniSketch AI chat tab and an
+// Pure streaming proxy between the MiniKarya AI chat tab and an
 // OpenAI-compatible LLM provider (or Google Gemini). Owns no policy: system
 // prompt, tools and skills live on the frontend (ai/prompt.js etc.).
 //

@@ -1,23 +1,12 @@
-// saved by MiniSketch (server disk) — id: penrose-panel
+// saved by MiniKarya (server disk) — id: penrose-panel
 // label: Penrose
 (() => {
   'use strict';
-  const NS = window.MiniSketchTools;
+  const NS = window.MiniKaryaTools;
   const ID = 'penrose-panel';
   const el = (id) => document.getElementById(id);
 
   const PHI = (1 + Math.sqrt(5)) / 2;
-
-  function mulberry32(seed) {
-    let a = (seed | 0) || 1;
-    return () => {
-      a |= 0;
-      a = (a + 0x6d2b79f5) | 0;
-      let t = Math.imul(a ^ (a >>> 15), 1 | a);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
 
   function polyArea(pts) {
     let a = 0;
@@ -26,13 +15,6 @@
       a += p.x * q.y - q.x * p.y;
     }
     return Math.abs(a) * 0.5;
-  }
-
-  function polyCentroid(pts) {
-    let x = 0, y = 0;
-    for (const p of pts) { x += p.x; y += p.y; }
-    const n = pts.length || 1;
-    return { x: x / n, y: y / n };
   }
 
   function insetConvexPoly(pts, d) {
@@ -68,7 +50,7 @@
     return polyArea(out) > 1e-3 ? out : null;
   }
 
-  function generatePenroseRhombi(cx, cy, maxR, moduleSize, rotDeg) {
+  function generatePenroseRhombi(api, cx, cy, maxR, moduleSize, rotDeg) {
     let k = Math.ceil(Math.log(Math.max(1.5, (maxR * 1.15) / moduleSize)) / Math.log(PHI));
     k = Math.max(1, Math.min(8, k));
     const r0 = moduleSize * Math.pow(PHI, k);
@@ -120,7 +102,7 @@
       if (prev) {
         pairs.delete(key);
         const pts = [xf(prev.A), xf(prev.B), xf(tr.A), xf(prev.C)];
-        const c = polyCentroid(pts);
+        const c = api.polyCentroid(pts);
         if (Math.hypot(c.x - cx, c.y - cy) <= maxR + moduleSize) {
           rhombi.push(pts);
         }
@@ -131,7 +113,7 @@
     return rhombi;
   }
 
-  MiniSketchTools.register({
+  MiniKaryaTools.register({
     id: ID,
     label: 'Penrose',
     title: 'Parametric Penrose Tiling (Quasicrystal) Panel',
@@ -306,14 +288,14 @@
         }
       }
 
-      const rhombi = generatePenroseRhombi(tx, ty, tR, mod, finalRot);
-      const rng = mulberry32(seed);
+      const rhombi = generatePenroseRhombi(api, tx, ty, tR, mod, finalRot);
+      const rng = api.mulberry32(seed);
       const minSafeArea = Math.max(16, wall * wall * 0.6);
       const halfWall = wall * 0.5;
       const holes = [];
 
       for (const rh of rhombi) {
-        const cent = polyCentroid(rh);
+        const cent = api.polyCentroid(rh);
 
         let inCircle = false;
         for (const gc of greenCircles) {
@@ -347,16 +329,8 @@
       if (prev) api.removeEntity(prev.id);
 
       const madeIds = [];
-      if (useDefaultFrame) {
-        for (const ring of outerRings) {
-          const id = api.addPanelEntity(ring, '#000000');
-          if (id) madeIds.push(id);
-        }
-      }
-      for (const poly of holes) {
-        const id = api.addPanelEntity(poly, '#000000');
-        if (id) madeIds.push(id);
-      }
+      if (useDefaultFrame) madeIds.push(...api.addPanelEntities(outerRings, '#000000'));
+      madeIds.push(...api.addPanelEntities(holes, '#000000'));
 
       api.commit();
       if (!madeIds.length) {
@@ -364,14 +338,11 @@
         return;
       }
 
-      api.ui.selection = madeIds.map(id => ({ kind: 'entity', id }));
-      api.cmdGroupSelection({ noHistory: true });
-      const wrap = api.ui.selection.length === 1 ? api.state.entities[api.ui.selection[0].id] : null;
-      if (wrap && wrap.type === 'art') {
-        wrap.gen = { kind: ID, params: { w, h, mod, wall, ratio, margin, rot, seed } };
-        wrap.name = 'Penrose ' + api.fmt(mod) + 'mm';
-        api.commit();
-      }
+      api.finishGroup(madeIds, {
+        kind: ID,
+        params: { w, h, mod, wall, ratio, margin, rot, seed },
+        name: 'Penrose ' + api.fmt(mod) + 'mm'
+      });
       api.toast('Penrose panel created (' + holes.length + ' tiles)');
     }
   });

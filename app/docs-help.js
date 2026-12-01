@@ -1,6 +1,6 @@
-// MiniSketch lazy feature module: docs-help
-window.MiniSketchModules = window.MiniSketchModules || Object.create(null);
-window.MiniSketchModules["docs-help"] = function init_docs_help(_H) {
+// MiniKarya lazy feature module: docs-help
+window.MiniKaryaModules = window.MiniKaryaModules || Object.create(null);
+window.MiniKaryaModules["docs-help"] = function init_docs_help(_H) {
   'use strict';
   const {
     setHelpLang, helpLang, KEYMAP
@@ -9,8 +9,8 @@ window.MiniSketchModules["docs-help"] = function init_docs_help(_H) {
   async function openHelpModal() {
     const modal = await _H.ensureModal('help-modal');
     if (!modal) return;
-    if (window.MiniSketchLoader && !window.HELP_DATA) {
-      try { await window.MiniSketchLoader.bundle('help'); } catch (err) { console.warn('[help] load failed:', err); }
+    if (window.MiniKaryaLoader && !window.HELP_DATA) {
+      try { await window.MiniKaryaLoader.bundle('help'); } catch (err) { console.warn('[help] load failed:', err); }
     }
     if (typeof window.renderHelp === 'function') window.renderHelp();
     setHelpLang(helpLang());
@@ -110,9 +110,9 @@ window.MiniSketchModules["docs-help"] = function init_docs_help(_H) {
     const docsOpenTab = document.getElementById('docs-open-tab');
     if (docsOpenTab) docsOpenTab.addEventListener('click', () => window.open('docs/index.html', '_blank'));
   }
-  if (window.MiniSketchModals) {
-    window.MiniSketchModals.onMount('help-modal', wireHelpModal);
-    window.MiniSketchModals.onMount('docs-modal', wireDocsModal);
+  if (window.MiniKaryaModals) {
+    window.MiniKaryaModals.onMount('help-modal', wireHelpModal);
+    window.MiniKaryaModals.onMount('docs-modal', wireDocsModal);
   }
 
   return {

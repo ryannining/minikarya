@@ -1,13 +1,13 @@
-// MiniSketch lazy feature module: nesting
-window.MiniSketchModules = window.MiniSketchModules || Object.create(null);
-window.MiniSketchModules["nesting"] = function init_nesting(_H) {
+// MiniKarya lazy feature module: nesting
+window.MiniKaryaModules = window.MiniKaryaModules || Object.create(null);
+window.MiniKaryaModules["nesting"] = function init_nesting(_H) {
   'use strict';
   const {
     getLoops, ownedGuideIds, loopShapeSelected, loopEntities, isConstructionColor, colorOf, entityEditable, selected, entityFullySelectedByPoints, textOutlineWorld, signedAreaPts, pointInPoly, P, xfBlock, toast, pushHistory, removeEntities, ui, newId, invalidateLoops, commit, NestIO, SCRIPT_BASE, entityPointIds
   } = _H;
 
   const NEST_OUT_GAP = 50; // mm between the sheet and the result block
-  const NEST_PREFS_KEY = 'minisketch.v1.nestPrefs';
+  const NEST_PREFS_KEY = 'minikarya.v1.nestPrefs';
   // Debug logging gate: set false (or strip the nestLog calls) once nesting is
   // verified end to end — the logs exist to diagnose layout bugs fast.
   const NEST_DEBUG = true;
@@ -188,15 +188,15 @@ window.MiniSketchModules["nesting"] = function init_nesting(_H) {
   const NEST_SIMPLIFY_MM = 0.02;
   function nestEnginePoly(poly, GEOM) {
     const buf = poly.map(p => ({ x: p.x * GEOM, y: p.y * GEOM }));
-    const simp = MiniSketchNest.GeometryUtil.rdpClosed(buf, NEST_SIMPLIFY_MM * GEOM);
-    if (simp.length < 3) return buf.map(p => new MiniSketchNest.Point(p.x, p.y));
-    const a0 = Math.abs(MiniSketchNest.Path.getSignedArea(buf));
-    const a1 = Math.abs(MiniSketchNest.Path.getSignedArea(simp));
+    const simp = MiniKaryaNest.GeometryUtil.rdpClosed(buf, NEST_SIMPLIFY_MM * GEOM);
+    if (simp.length < 3) return buf.map(p => new MiniKaryaNest.Point(p.x, p.y));
+    const a0 = Math.abs(MiniKaryaNest.Path.getSignedArea(buf));
+    const a1 = Math.abs(MiniKaryaNest.Path.getSignedArea(simp));
     // A shape small enough to collapse under the tolerance keeps its points.
     if (a0 > 0 && Math.abs(a1 - a0) / a0 > 0.01) {
-      return buf.map(p => new MiniSketchNest.Point(p.x, p.y));
+      return buf.map(p => new MiniKaryaNest.Point(p.x, p.y));
     }
-    return simp.map(p => new MiniSketchNest.Point(p.x, p.y));
+    return simp.map(p => new MiniKaryaNest.Point(p.x, p.y));
   }
 
   // Read a "how many pieces" comment placed inside an object: any note entity
@@ -224,7 +224,7 @@ window.MiniSketchModules["nesting"] = function init_nesting(_H) {
   }
 
   function nestBuildEntries(sheetLoops, objects, spacingMm, rotation, flip) {
-    const GEOM = MiniSketchNest.GEOM_SCALE;
+    const GEOM = MiniKaryaNest.GEOM_SCALE;
     const angles = nestRotationAngles(rotation);
     // variant list: for each angle one base variant, plus a flipped twin when
     // flip is on (so rotList order is angle0, angle0-flip, angle1, ...)
@@ -250,17 +250,17 @@ window.MiniSketchModules["nesting"] = function init_nesting(_H) {
       // engine Path.
       const mkPath = (rec, holes) => {
         const paths = [nestEnginePoly(rec.loop.poly, GEOM)];
-        const outerArea = MiniSketchNest.Path.getSignedArea(paths[0]);
+        const outerArea = MiniKaryaNest.Path.getSignedArea(paths[0]);
         for (const h of holes) {
           // A text carried by a part is ENGRAVING, not a void: it stays out of
           // the packed ring (the clone draws it from the text master anyway),
           // so the plate is still offset/packed as a solid plate.
           if (h.isText) continue;
           const hp = nestEnginePoly(h.loop.poly, GEOM);
-          if (Math.sign(MiniSketchNest.Path.getSignedArea(hp)) === Math.sign(outerArea)) hp.reverse();
+          if (Math.sign(MiniKaryaNest.Path.getSignedArea(hp)) === Math.sign(outerArea)) hp.reverse();
           paths.push(hp);
         }
-        return new MiniSketchNest.Path(paths, oi + 1, null, null);
+        return new MiniKaryaNest.Path(paths, oi + 1, null, null);
       };
       const base = mkPath(obj.outer, obj.holeRecs);
       base.align();
@@ -368,7 +368,7 @@ window.MiniSketchModules["nesting"] = function init_nesting(_H) {
         for (let c = 0; c < copies && totalEmitted < maxSheetCopies; c++) {
           const sOrigin = nextSheetOrigin--;
           const ringCopy = baseRing.map(pt => pt.clone());
-          const sheetPath = new MiniSketchNest.Path([ringCopy], sOrigin, null, '#00ff00');
+          const sheetPath = new MiniKaryaNest.Path([ringCopy], sOrigin, null, '#00ff00');
           sheetPath.align();
           entries.push({
             originIndex: sOrigin,
@@ -436,7 +436,7 @@ window.MiniSketchModules["nesting"] = function init_nesting(_H) {
   // null (with a toast) when the selection is not usable.
   function nestPrepare() {
     if (xfBlock()) return null;
-    if (typeof MiniSketchNest === 'undefined') {
+    if (typeof MiniKaryaNest === 'undefined') {
       toast('Engine nesting belum dimuat (tools/nest.js)');
       return null;
     }
@@ -642,7 +642,7 @@ window.MiniSketchModules["nesting"] = function init_nesting(_H) {
         sxMax = Math.max(sxMax, p.x); syMax = Math.max(syMax, p.y);
       }
     }
-    const ga = new MiniSketchNest.NFPGA();
+    const ga = new MiniKaryaNest.NFPGA();
     ga.setSpacing(spec.spacing);
     ga.setAllowFlip(spec.flip);
     ga.setGAParams(spec.popSize, spec.generations, spec.mutation);
@@ -671,7 +671,7 @@ window.MiniSketchModules["nesting"] = function init_nesting(_H) {
       iteration: 1, best: null, seed: null,
       popSize: spec.popSize, generations: spec.generations, mutation: spec.mutation,
       localSearch: spec.localSearch != null ? spec.localSearch : 8,
-      ga, gridSize: spec.gridMm * MiniSketchNest.GEOM_SCALE,
+      ga, gridSize: spec.gridMm * MiniKaryaNest.GEOM_SCALE,
       t0: performance.now(), steps: 0, stepMsTotal: 0, stepMsMax: 0,
       id: ++nestJobSeq
     };
@@ -797,7 +797,7 @@ window.MiniSketchModules["nesting"] = function init_nesting(_H) {
 
     let entry = null;
     if (hasPlacements) {
-      const G = MiniSketchNest.GEOM_SCALE;
+      const G = MiniKaryaNest.GEOM_SCALE;
       const totalParts = job.entries.filter(e => e.lcolor !== '#00ff00').length;
       const unplacedCount = Math.max(0, totalParts - totalPlaced);
       const bb = job.ga.calculateTotalBounds(res.placements);
@@ -923,7 +923,7 @@ window.MiniSketchModules["nesting"] = function init_nesting(_H) {
   }
 
   function nestApplyResult(job, placements, placedCount, unplacedCount, wasCancelled, isIntermediate = false, sheets = null) {
-    const GEOM = MiniSketchNest.GEOM_SCALE;
+    const GEOM = MiniKaryaNest.GEOM_SCALE;
     const baseOutX = job.sheetBounds.maxX + NEST_OUT_GAP;
     const outY = job.sheetBounds.minY;
 
@@ -1286,7 +1286,7 @@ window.MiniSketchModules["nesting"] = function init_nesting(_H) {
   // TRANSFORMED shape's bbox min corner exactly on the target. The engine's
   // own transformMatrix is NOT trustworthy (translate() mutates cached state).
   function nestPlacementMatrixAt(job, rec, variantIdx, px, py) {
-    const GEOM = MiniSketchNest.GEOM_SCALE;
+    const GEOM = MiniKaryaNest.GEOM_SCALE;
     // job.flip, not the live checkbox: toggling Flip during a run (or on a
     // Re-nest that kept the old setting) must not reinterpret the variant
     // indices the engine actually placed.
@@ -1296,9 +1296,9 @@ window.MiniSketchModules["nesting"] = function init_nesting(_H) {
     const angle = job.variantAngles[vIdx % job.variantAngles.length] || 0;
     const useFlip = flip && (vIdx % nPerAngle === 1);
 
-    const srcPts = rec.outer.loop.poly.map(p => new MiniSketchNest.Point(p.x * GEOM, p.y * GEOM));
+    const srcPts = rec.outer.loop.poly.map(p => new MiniKaryaNest.Point(p.x * GEOM, p.y * GEOM));
     // fresh Point objects: Path ops mutate points; srcPts stays world mm
-    const chain = new MiniSketchNest.Path([srcPts.map(p => p.clone())], 0, null, null);
+    const chain = new MiniKaryaNest.Path([srcPts.map(p => p.clone())], 0, null, null);
     chain.align();
     if (useFlip) chain.flip();
     if (angle) chain.rotate(angle);

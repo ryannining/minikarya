@@ -1,6 +1,6 @@
-# Building a MiniSketch tool addon — the working handbook
+# Building a MiniKarya tool addon — the working handbook
 
-This is the fast lane for writing a generator tool for MiniSketch when you have
+This is the fast lane for writing a generator tool for MiniKarya when you have
 never seen the repository. It is written for an agent that needs to produce
 working code, not for a human who wants a reference manual: every section is
 something you either copy, or get wrong.
@@ -34,7 +34,7 @@ Four files, always the same four:
 
 | File | Change |
 | --- | --- |
-| `tools/mytool.js` | new. One IIFE that calls `MiniSketchTools.register({...})` |
+| `tools/mytool.js` | new. One IIFE that calls `MiniKaryaTools.register({...})` |
 | `index.html` | one `<script src="tools/mytool.js"></script>` — after `tools/registry.js` (near the end of `<body>`, before `src="app.js"`) |
 | `help.js` | one bullet in the `en` list (`help.js:206`) and the matching one in the `id` list (`help.js:208`) |
 | `testing/mytool_probe.js` | new. Pure geometry, no DOM (§9) |
@@ -74,8 +74,8 @@ examples: `tools/hinge.js:317-331`, `tools/wall.js:453-468`, `tools/slot.js:172-
 (() => {
   'use strict';
 
-  const NS = window.MiniSketchTools;
-  const KEY = 'minisketch.v1.mytool';
+  const NS = window.MiniKaryaTools;
+  const KEY = 'minikarya.v1.mytool';
 
   // ---- the plan (pure, DOM-free: this is what the probe slices) ----------
   // Return { ok:false, why:'...' } for anything you cannot build honestly.
@@ -834,8 +834,8 @@ minimum:
 
 ```js
 const NS = { register(def) { NS.def = def; }, close() {} };
-const sandbox = { window: { MiniSketchTools: NS }, localStorage: { getItem: () => null, setItem: () => {} } };
-const def = new Function('window', 'localStorage', src + '\nreturn window.MiniSketchTools.def;')(sandbox.window, sandbox.localStorage);
+const sandbox = { window: { MiniKaryaTools: NS }, localStorage: { getItem: () => null, setItem: () => {} } };
+const def = new Function('window', 'localStorage', src + '\nreturn window.MiniKaryaTools.def;')(sandbox.window, sandbox.localStorage);
 globalThis.document = { getElementById: (id) => (id in fields ? { value: String(fields[id]) } : { value: '', focus(){}, checked: false }) };
 const api = { clamp, fmt, toast, s2w, getW, getH, ui: { selection: [], color: '#000000' },
   state: { entities: {}, constraints: {}, points: {} },

@@ -23,7 +23,7 @@ const fakeHead = {
   appendChild(el) {
     const m = /fonts\/([^/?#]+\.js)/.exec(el.src || '');
     if (m) injectedFiles.push(m[1]);
-    // Simulate the injected script doing its one job: MiniSketchFonts.define.
+    // Simulate the injected script doing its one job: MiniKaryaFonts.define.
     if (m && regRef) {
       const entry = regRef.index().find(f => f.file === m[1]);
       if (entry) regRef.define(Object.assign({}, entry, { b64: 'AAAAAAAAAAAAAAAAAAAAAAAAAAA' }));
@@ -53,7 +53,7 @@ let queryLocalFontsCalls = 0;
 const fakeNavigator = { permissions: { query: () => Promise.resolve({ state: 'granted' }) } };
 
 // Pretend an older build already remembered Carlito as a "system" font.
-store['minisketch.systemFonts.v1'] = JSON.stringify([
+store['minikarya.systemFonts.v1'] = JSON.stringify([
   { family: 'Carlito', weight: 400, style: 'normal' },
   { family: 'Arial', weight: 400, style: 'normal' },
 ]);
@@ -61,7 +61,7 @@ store['minisketch.systemFonts.v1'] = JSON.stringify([
 const src = fs.readFileSync(path.join(__dirname, '..', 'fonts', 'fonts.js'), 'utf8');
 const run = new Function('document', 'location', 'localStorage', 'navigator', 'FontFace',
   'Blob', 'console', 'setTimeout', 'atob', 'indexedDB', 'window', 'queryLocalFonts',
-  src + '\nreturn window.MiniSketchFonts;');
+  src + '\nreturn window.MiniKaryaFonts;');
 const windowObj = {};
 windowObj.queryLocalFonts = () => { queryLocalFontsCalls++; return Promise.resolve(systemInstalled); };
 const reg = run(fakeDocument, { href: 'file:///app/index.html' }, fakeLocalStorage, fakeNavigator,
@@ -104,9 +104,9 @@ const withTimeout = (p, ms) => Promise.race([
   check('load(Carlito,300) settles (no endless re-schedule)', light.settled);
 
   // ---- importSystemFonts skips bundled families --------------------------
-  store['minisketch.systemFonts.v1'] = '[]';
+  store['minikarya.systemFonts.v1'] = '[]';
   const n = await withTimeout(reg.importSystemFonts(), 800);
-  const remembered = JSON.parse(store['minisketch.systemFonts.v1'] || '[]');
+  const remembered = JSON.parse(store['minikarya.systemFonts.v1'] || '[]');
   check('importSystemFonts counted only non-bundled (Arial=1)', n.v === 1, 'n=' + n.v);
   check('importSystemFonts did NOT remember bundled Carlito',
     !remembered.some(f => f.family === 'Carlito'), JSON.stringify(remembered));

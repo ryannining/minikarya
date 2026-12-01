@@ -2,8 +2,8 @@
 (() => {
   'use strict';
 
-  const NS = window.MiniSketchTools;
-  const KEY = 'minisketch.v1.ext.coaster-maker';
+  const NS = window.MiniKaryaTools;
+  const KEY = 'minikarya.v1.ext.coaster-maker';
 
   function plan(p) {
     if (!(p.d >= 30 && p.d <= 500)) return { ok: false, why: 'diameter must be between 30 and 500 mm' };
@@ -51,7 +51,7 @@
     icon: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="8" r="5.5"/><circle cx="8" cy="8" r="3.4" stroke-dasharray="1.6 1.4"/></svg>',
     title: 'Parametric coaster with optional engrave ring and hanging hole',
     version: '1.0.0',
-    author: 'MiniSketch Official',
+    author: 'MiniKarya Official',
     category: 'Signage & Art',
     modalId: 'coaster-maker-modal',
     modal: `

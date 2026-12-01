@@ -1,16 +1,16 @@
-// MiniSketch lazy feature module: karyacnc-cam
+// MiniKarya lazy feature module: karyacnc-cam
 // Provides the built-in KaryaCNC CAM Workspace (Tab 2):
 //   • Left parameter panel (Router CNC & Laser, presets, custom profiles, JSON params)
 //   • Center high-DPI interactive overlay canvas (JSON vectors + G-code toolpaths)
 //   • Animated toolhead simulator (Play/Pause/Scrub/Speed synced with G-code lines)
 //   • Collapsible G-code / Job JSON / Params JSON inspector
 //   • Pure HTTP upload (POST /upload with KaryaCNC GX binary or plain G-code + Start Job)
-window.MiniSketchModules = window.MiniSketchModules || Object.create(null);
-window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
+window.MiniKaryaModules = window.MiniKaryaModules || Object.create(null);
+window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
   'use strict';
 
-  const PARAMS_KEY = 'minisketch.karyacnc.params.v1';
-  const PROFILES_KEY = 'minisketch.karyacnc.profiles.v1';
+  const PARAMS_KEY = 'minikarya.karyacnc.params.v1';
+  const PROFILES_KEY = 'minikarya.karyacnc.profiles.v1';
   const GCODE_ROW_H = 20;
   const GCODE_OVERSCAN = 15;
 
@@ -22,7 +22,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     result: null,
     autoUpdate: true,
     regenTimer: null,
-    // Viewport camera (screen = offset + world * zoom; Y+ down matching MiniSketch & KaryaCNC)
+    // Viewport camera (screen = offset + world * zoom; Y+ down matching MiniKarya & KaryaCNC)
     zoom: 3,
     panX: 80,
     panY: 60,
@@ -125,8 +125,8 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
   function saveStoredParams() {
     try {
       localStorage.setItem(PARAMS_KEY, JSON.stringify(cam.params));
-      if (window.MiniSketchCloud && window.MiniSketchCloud.scheduleSync) {
-        window.MiniSketchCloud.scheduleSync('prefs');
+      if (window.MiniKaryaCloud && window.MiniKaryaCloud.scheduleSync) {
+        window.MiniKaryaCloud.scheduleSync('prefs');
       }
     } catch (e) { /* storage unavailable */ }
   }
@@ -134,8 +134,8 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
   function saveStoredProfiles() {
     try {
       localStorage.setItem(PROFILES_KEY, JSON.stringify(cam.profiles));
-      if (window.MiniSketchCloud && window.MiniSketchCloud.scheduleSync) {
-        window.MiniSketchCloud.scheduleSync('prefs');
+      if (window.MiniKaryaCloud && window.MiniKaryaCloud.scheduleSync) {
+        window.MiniKaryaCloud.scheduleSync('prefs');
       }
     } catch (e) { /* ignore */ }
   }
@@ -299,7 +299,10 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
                 <label class="cam-field cam-only-cnc"><span>Engrave Z (mm)</span><input type="text" inputmode="decimal" spellcheck="false" data-num="1" data-step="0.1" data-min="0" data-max="50" data-param="engrave.depth"></label>
                 <label class="cam-field"><span>Outline Feed</span><input type="text" inputmode="decimal" spellcheck="false" data-num="1" data-step="1" data-min="1" data-max="1000" data-param="engrave.outlineFeed"></label>
                 <label class="cam-field"><span>Outline Pw (%)</span><input type="text" inputmode="decimal" spellcheck="false" data-num="1" data-step="1" data-min="0" data-max="100" data-param="engrave.outlinePowerPct"></label>
+                <label class="cam-field" title="Lead-in/out distance (mm) outside burn area to prevent edge charring"><span>Overshoot (mm)</span><input type="text" inputmode="decimal" spellcheck="false" data-num="1" data-step="0.2" data-min="0" data-max="20" data-param="engrave.overshotMm"></label>
+                <label class="cam-field" title="Bidirectional backlash offset (mm) applied to both blue vector and bitmap engrave"><span>Laser Offset (mm)</span><input type="text" inputmode="decimal" spellcheck="false" data-num="1" data-step="0.05" data-min="-5" data-max="5" data-param="engrave.laserOffsetMm"></label>
               </div>
+              <button type="button" class="btn small" id="cam-btn-bitmap" style="margin-top:6px;width:100%;" title="Bitmap / raster engraving settings (Floyd-Steinberg, Sierra, Gamma, Brightness, Sharpness, #ffff00 clip)">Bitmap Engrave</button>
 
               <div class="cam-subhead">Mark / Score (Red #ff0000)</div>
               <label class="cam-chk"><input type="checkbox" data-param="mark.enabled"><span>Machine red mark/score paths</span></label>
@@ -443,14 +446,9 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
             </label>
             <label class="cam-out-field">
               <span>Job</span>
-              <input type="text" id="cam-up-name" class="cam-job-input" placeholder="minisketch_job" spellcheck="false" data-param="upload.jobName">
-            </label>
-            <label class="cam-chk" title="Compress to KaryaCNC GX binary format before HTTP upload (required by KaryaCNC ESP firmware)">
-              <input type="checkbox" id="cam-up-gx" data-param="upload.compressGx" checked>
-              <span>GX bin</span>
+              <input type="text" id="cam-up-name" class="cam-job-input" placeholder="minikarya_job" spellcheck="false" data-param="upload.jobName">
             </label>
             <button type="button" class="btn small primary" id="cam-btn-upload" disabled>Upload HTTP</button>
-            <button type="button" class="btn small" id="cam-btn-startjob" disabled title="Send GET /startjob?jobname=/<job>.gcode to KaryaCNC machine">Start Job</button>
             <span class="cam-upload-status" id="cam-upload-status"></span>
           </div>
           <div class="cam-export-group">
@@ -469,6 +467,42 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
         </div>
       </div>
       <input type="file" id="cam-file-input" accept=".json,application/json" hidden>
+      <div id="cam-bitmap-modal" class="modal hidden">
+        <div class="modal-box wide-cols" style="max-width:760px;">
+          <h3>Bitmap Engraving</h3>
+          <div class="modal-cols" style="gap:14px;align-items:flex-start;">
+            <div class="opt-col" style="min-width:210px;flex:0 0 220px;">
+              <label class="opt">Max res (mm) <input type="number" id="cam-bm-res" value="0.1" min="0.02" max="5" step="0.05"></label>
+              <label class="opt">Invert <input type="checkbox" id="cam-bm-inv"></label>
+              <label class="opt">Dither <select id="cam-bm-dither">
+                <option value="floyd">Floyd steinberg</option>
+                <option value="sierra2">Sierra 2 row</option>
+                <option value="bw">Black White</option>
+                <option value="grayscale">Grayscale</option>
+              </select></label>
+              <label class="opt">Gamma <input type="number" id="cam-bm-gamma" value="1" min="0.1" max="5" step="0.1"></label>
+              <label class="opt">Brightness <input type="number" id="cam-bm-bright" value="0" min="-255" max="255" step="5"></label>
+              <label class="opt">Sharpness <input type="number" id="cam-bm-sharp" value="0" min="0" max="5" step="0.2"></label>
+              <label class="opt">Sharp Radius <input type="number" id="cam-bm-radius" value="1" min="1" max="10" step="1"></label>
+            </div>
+            <div style="display:flex;gap:12px;flex:1;min-width:0;align-items:flex-start;">
+              <div style="flex:0 0 110px;text-align:center;">
+                <div style="font-size:12px;opacity:.8;margin-bottom:4px;">Sample Image</div>
+                <img id="cam-bm-sample" alt="Sample" style="width:100px;height:100px;object-fit:contain;border:1px solid var(--border);background:#fff;border-radius:4px;">
+                <div id="cam-bm-info" style="font-size:11px;opacity:.7;margin-top:4px;"></div>
+              </div>
+              <div style="flex:1;min-width:0;text-align:center;">
+                <div style="font-size:12px;opacity:.8;margin-bottom:4px;">Output Image</div>
+                <canvas id="cam-bm-out" width="240" height="240" style="max-width:100%;max-height:300px;border:1px solid var(--border);background:#fff;border-radius:4px;image-rendering:pixelated;"></canvas>
+              </div>
+            </div>
+          </div>
+          <div class="modal-actions">
+            <button type="button" class="btn" id="cam-bm-close">Close</button>
+            <button type="button" class="btn primary" id="cam-bm-apply">Apply &amp; Process</button>
+          </div>
+        </div>
+      </div>
     `;
   }
 
@@ -591,6 +625,34 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     }, 180);
   }
 
+  const _imgDecodeCache = new Map();
+  function ensureDecodedJobImages(jobJson, onReady) {
+    const imgs = (jobJson && Array.isArray(jobJson.images)) ? jobJson.images : [];
+    if (!imgs.length) return false;
+    let pending = 0;
+    for (const im of imgs) {
+      if (!im || !im.src) continue;
+      const cached = _imgDecodeCache.get(im.src);
+      if (cached && cached.complete && cached.naturalWidth > 0) {
+        im._img = cached;
+        continue;
+      }
+      if (cached && cached._loading) { pending++; continue; }
+      pending++;
+      const img = new Image();
+      img._loading = true;
+      _imgDecodeCache.set(im.src, img);
+      img.onload = () => {
+        img._loading = false;
+        im._img = img;
+        if (typeof onReady === 'function') onReady();
+      };
+      img.onerror = () => { img._loading = false; };
+      img.src = im.src;
+    }
+    return pending > 0;
+  }
+
   function runGenerate(shouldFit) {
     const L = lib();
     if (!L) return null;
@@ -598,6 +660,10 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
       updateUiEmpty();
       return null;
     }
+    const needDecode = ensureDecodedJobImages(cam.jobJson, () => {
+      if (cam.jobJson) runGenerate(false);
+    });
+    void needDecode;
     stopSim();
     const t0 = performance.now();
     cam.result = L.generate(cam.jobJson, cam.params, { ClipperLib: window.ClipperLib });
@@ -688,7 +754,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     const ids = [
       'cam-sim-play', 'cam-sim-reset', 'cam-sim-scrub',
       'cam-btn-copy', 'cam-btn-dl-gcode', 'cam-btn-dl-gx',
-      'cam-btn-upload', 'cam-btn-startjob'
+      'cam-btn-upload'
     ];
     for (const id of ids) {
       const el = document.getElementById(id);
@@ -1317,6 +1383,18 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     // World-space transform for Path2D layers
     ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * panX, dpr * panY);
 
+    // 2b. Bitmap Engrave raster overlays (clipped to #ffff00 yellow boundary)
+    if (cam.layers.engrave && res && Array.isArray(res.bitmapOverlays) && res.bitmapOverlays.length) {
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      for (const ov of res.bitmapOverlays) {
+        if (ov && ov.canvas) {
+          ctx.drawImage(ov.canvas, ov.x, ov.y, ov.w, ov.h);
+        }
+      }
+      ctx.restore();
+    }
+
     // 3. Overlay Layer 1: Received JSON Vector Paths (batched by style)
     if (cam.layers.json && cache.overlayCells.length) {
       const oCells = cache.overlayCells;
@@ -1923,7 +2001,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     const msgEl = document.getElementById('cam-fallback-msg');
     if (!box || !msgEl) return;
     const isHttps = typeof location !== 'undefined' && location.protocol === 'https:';
-    const lang = (window.MiniSketchI18n && window.MiniSketchI18n.getLang) ? window.MiniSketchI18n.getLang() : 'en';
+    const lang = (window.MiniKaryaI18n && window.MiniKaryaI18n.getLang) ? window.MiniKaryaI18n.getLang() : 'en';
     let hint;
     if (lang === 'id') {
       hint = isHttps
@@ -1948,13 +2026,50 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     if (kind === 'ok' || kind === 'busy' || !kind) hideUploadFallback();
   }
 
-  function normalizeMachineIp(raw) {
-    let s = String(raw || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
-    if (/^\d{1,3}$/.test(s)) {
-      const parts = (location.hostname || '').split('.');
-      if (parts.length === 4) return parts.slice(0, 3).join('.') + '.' + s;
+  // Complete a SHORT machine IP against the local LAN prefix (taken from the
+  // browser's own hostname, e.g. 192.168.1.x). Only 1- and 2-octet shorthand is
+  // expanded, which is the unambiguous case:
+  //   "50"   -> 192.168.1.50   (last octet only)
+  //   "1.50" -> 192.168.1.50   (last two octets)
+  // A 3-octet entry ("192.168.1") is left alone — whether it is missing its
+  // last octet or already typing a different prefix is ambiguous, so we do not
+  // guess. Full addresses and non-numeric input pass through untouched.
+  // The prefix comes from the browser's own hostname when it is a LAN address
+  // (192.168 / 10 / 172.16-31). A loopback host (127.0.0.1 / localhost) is NOT
+  // a LAN the machine can be on, so it is ignored and we fall back to the
+  // common 192.168.1 prefix rather than completing against 127.0.0.x.
+  const DEFAULT_LAN_PREFIX = '192.168.1';
+  function lanPrefix() {
+    const host = (location.hostname || '').trim().toLowerCase();
+    if (host === 'localhost' || host === '127.0.0.1' || /^127\./.test(host)) {
+      return DEFAULT_LAN_PREFIX;
     }
-    return s;
+    const parts = host.split('.');
+    if (parts.length !== 4 || parts.some(p => p === '' || isNaN(+p))) {
+      return DEFAULT_LAN_PREFIX;
+    }
+    const [a, b] = parts.map(Number);
+    const isPrivate = (a === 192 && b === 168) || a === 10 ||
+      (a === 172 && b >= 16 && b <= 31);
+    if (!isPrivate) return DEFAULT_LAN_PREFIX;
+    return a + '.' + b + '.' + parts[2];
+  }
+  function completeMachineIp(raw) {
+    const s = String(raw || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+    if (!s || !/^[0-9.]+$/.test(s)) return s;
+    if (s.indexOf('..') >= 0) return s; // malformed (double dot), leave alone
+    const typed = s.split('.').filter(Boolean).length;
+    if (typed === 0 || typed > 2) return s;
+    // Total must be 4 octets: take the first (4 - typed) octets of the 3-octet
+    // LAN prefix, then append what the user typed.
+    //   typed 1 ("50")   -> 192.168.1     + .50   = 192.168.1.50
+    //   typed 2 ("1.50") -> 192.168       + .1.50 = 192.168.1.50
+    const prefix = lanPrefix().split('.').slice(0, 4 - typed).join('.');
+    return prefix + '.' + s;
+  }
+
+  function normalizeMachineIp(raw) {
+    return completeMachineIp(raw);
   }
 
   function isLocalOrLanHost(h) {
@@ -2004,7 +2119,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
       if (ipEl) ipEl.focus();
       return;
     }
-    const jobBase = (cam.params.upload.jobName || 'minisketch_job').replace(/\.gcode$/i, '').replace(/\.gx$/i, '');
+    const jobBase = (cam.params.upload.jobName || 'minikarya_job').replace(/\.gcode$/i, '').replace(/\.gx$/i, '');
     const filename = jobBase + '.gcode';
     const useGx = !!cam.params.upload.compressGx;
     const payloadBlob = useGx
@@ -2016,7 +2131,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     setUploadStatus('Uploading ' + filename + ' (' + (payloadBlob.size / 1024).toFixed(1) + ' KB) to ' + ip + '…', 'busy');
 
     try {
-      // 1. Prefer MiniSketch local Node server proxy (same-origin or local :8090) to bypass ESP CORS
+      // 1. Prefer MiniKarya local Node server proxy (same-origin or local :8090) to bypass ESP CORS
       const proxyBases = getKaryaProxyBases();
       for (let i = 0; i < proxyBases.length; i++) {
         const base = proxyBases[i];
@@ -2072,47 +2187,8 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     }
   }
 
-  async function startJobOnMachine() {
-    const ip = normalizeMachineIp(cam.params.upload.machineIp);
-    if (!ip) {
-      setUploadStatus('Enter machine IP first', 'error');
-      return;
-    }
-    const jobBase = (cam.params.upload.jobName || 'minisketch_job').replace(/\.gcode$/i, '').replace(/\.gx$/i, '');
-    const filename = jobBase + '.gcode';
-    setUploadStatus('Starting /' + filename + ' on ' + ip + '…', 'busy');
-    try {
-      const proxyBases = getKaryaProxyBases();
-      for (let i = 0; i < proxyBases.length; i++) {
-        const base = proxyBases[i];
-        try {
-          const resp = await fetch(base + '/api/karyacnc/startjob?ip=' + encodeURIComponent(ip) + '&jobname=' + encodeURIComponent('/' + filename));
-          if (resp.status === 404 || resp.status === 405) continue;
-          const j = await resp.json().catch(() => ({}));
-          if (!resp.ok) throw new Error(j.error || ('HTTP ' + resp.status));
-          setUploadStatus('Job started on ' + ip, 'ok');
-          toast('Started /' + filename + ' on ' + ip);
-          return;
-        } catch (proxyErr) {
-          const msg = String((proxyErr && proxyErr.message) || '');
-          if (msg && !/failed to fetch|networkerror|404|405/i.test(msg)) {
-            throw proxyErr;
-          }
-        }
-      }
-      if (location.protocol === 'https:') {
-        throw new Error('HTTPS browser blocks http://' + ip + ' — run "node server/serve.js" and open http://127.0.0.1:8090');
-      }
-      await fetch('http://' + ip + '/startjob?jobname=' + encodeURIComponent('/' + filename), { mode: 'no-cors' });
-      setUploadStatus('Start command sent to ' + ip, 'ok');
-      toast('Start command sent to ' + ip);
-    } catch (err) {
-      const msg = (err && err.message) ? err.message : 'Start job failed';
-      setUploadStatus(msg, 'error');
-      showUploadFallback(ip, msg);
-      toast(msg);
-    }
-  }
+  // (startJobOnMachine removed — the Start Job button was taken out to avoid an
+  // accidental press sending a run command to the machine.)
 
   function downloadBlob(blob, filename) {
     const url = URL.createObjectURL(blob);
@@ -2155,7 +2231,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
       });
     });
 
-    // All parameter inputs (dot-decimal parsing matching MiniSketch — never locale comma)
+    // All parameter inputs (dot-decimal parsing matching MiniKarya — never locale comma)
     function parseDotNumber(raw) {
       const cleaned = String(raw == null ? '' : raw).trim().replace(/,/g, '.');
       if (!cleaned || cleaned === '-' || cleaned === '.' || cleaned === '-.') return NaN;
@@ -2172,7 +2248,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
         if (el.type === 'checkbox') {
           val = el.checked;
         } else if (isNum) {
-          // Immediately convert any typed comma to a dot so display stays "." like MiniSketch
+          // Immediately convert any typed comma to a dot so display stays "." like MiniKarya
           if (el.value.indexOf(',') >= 0) {
             const pos = el.selectionStart;
             el.value = el.value.replace(/,/g, '.');
@@ -2319,6 +2395,93 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
       if (!cam.jobJson) pullFromSketch();
       else runGenerate(false);
     });
+
+    const bmModal = document.getElementById('cam-bitmap-modal');
+    const bmBtn = document.getElementById('cam-btn-bitmap');
+    const bmClose = document.getElementById('cam-bm-close');
+    const bmApply = document.getElementById('cam-bm-apply');
+    const bmIds = ['cam-bm-res', 'cam-bm-inv', 'cam-bm-dither', 'cam-bm-gamma', 'cam-bm-bright', 'cam-bm-sharp', 'cam-bm-radius'];
+    const syncBmForm = () => {
+      const bm = (cam.params && cam.params.bitmap) || {};
+      const s = (id, v) => { const el = document.getElementById(id); if (el) el.value = String(v); };
+      s('cam-bm-res', bm.maxResMm != null ? bm.maxResMm : 0.1);
+      const invEl = document.getElementById('cam-bm-inv');
+      if (invEl) invEl.checked = !!bm.invert;
+      s('cam-bm-dither', bm.dither || 'floyd');
+      s('cam-bm-gamma', bm.gamma != null ? bm.gamma : 1);
+      s('cam-bm-bright', bm.brightness != null ? bm.brightness : 0);
+      s('cam-bm-sharp', bm.sharpness != null ? bm.sharpness : 0);
+      s('cam-bm-radius', bm.sharpRadius != null ? bm.sharpRadius : 1);
+    };
+    const readBmForm = () => {
+      const g = (id, d) => { const el = document.getElementById(id); const v = el ? Number(el.value) : NaN; return isFinite(v) ? v : d; };
+      const invEl = document.getElementById('cam-bm-inv');
+      const ditEl = document.getElementById('cam-bm-dither');
+      cam.params.bitmap = {
+        ...(cam.params.bitmap || {}),
+        maxResMm: Math.max(0.02, Math.min(5, g('cam-bm-res', 0.1))),
+        invert: !!(invEl && invEl.checked),
+        dither: ditEl ? ditEl.value : 'floyd',
+        gamma: Math.max(0.1, Math.min(5, g('cam-bm-gamma', 1))),
+        brightness: Math.max(-255, Math.min(255, g('cam-bm-bright', 0))),
+        sharpness: Math.max(0, Math.min(5, g('cam-bm-sharp', 0))),
+        sharpRadius: Math.max(1, Math.min(10, Math.round(g('cam-bm-radius', 1))))
+      };
+      saveStoredParams();
+    };
+    const renderBmModalPreview = () => {
+      const L = lib();
+      const outCanv = document.getElementById('cam-bm-out');
+      const sampleEl = document.getElementById('cam-bm-sample');
+      const infoEl = document.getElementById('cam-bm-info');
+      if (!outCanv || !L || !L.processBitmapPreview) return;
+      const imgs = (cam.jobJson && Array.isArray(cam.jobJson.images)) ? cam.jobJson.images : [];
+      const firstIm = imgs[0] || null;
+      if (firstIm && firstIm._img) {
+        if (sampleEl) sampleEl.src = firstIm.src || '';
+        const bounds = ((cam.result && cam.result.sourceOverlay) || [])
+          .filter(it => it && it.op === 'engravebound' && Array.isArray(it.pts) && it.pts.length >= 3)
+          .map(it => it.pts);
+        const ov0 = (cam.result && cam.result.bitmapOverlays && cam.result.bitmapOverlays[0]) || null;
+        const meta = ov0 ? { x: ov0.x, y: ov0.y, w: ov0.w, h: ov0.h } : firstIm;
+        const res = L.processBitmapPreview(firstIm._img, cam.params, bounds, meta);
+        if (res && res.canvas) {
+          outCanv.width = res.canvas.width;
+          outCanv.height = res.canvas.height;
+          const ctx = outCanv.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, outCanv.width, outCanv.height);
+          ctx.drawImage(res.canvas, 0, 0);
+          if (infoEl) infoEl.textContent = res.width + '×' + res.height + ' px';
+        }
+      } else {
+        const ctx = outCanv.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, outCanv.width, outCanv.height);
+        ctx.fillStyle = '#64748b';
+        ctx.font = '12px sans-serif';
+        ctx.fillText('No bitmap image in current job', 20, 120);
+        if (infoEl) infoEl.textContent = '0 images';
+      }
+    };
+    if (bmBtn && bmModal) {
+      bmBtn.addEventListener('click', () => {
+        syncBmForm();
+        bmModal.classList.remove('hidden');
+        if (cam.jobJson) ensureDecodedJobImages(cam.jobJson, renderBmModalPreview);
+        renderBmModalPreview();
+      });
+    }
+    if (bmClose && bmModal) bmClose.addEventListener('click', () => bmModal.classList.add('hidden'));
+    if (bmApply && bmModal) bmApply.addEventListener('click', () => {
+      readBmForm();
+      bmModal.classList.add('hidden');
+      if (cam.jobJson) runGenerate(false);
+    });
+    for (const bid of bmIds) {
+      const el = document.getElementById(bid);
+      if (el) el.addEventListener('change', () => { readBmForm(); renderBmModalPreview(); });
+    }
 
     const isCompactViewport = () => window.innerWidth <= 760;
 
@@ -2504,11 +2667,8 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
             } else {
               if (!Array.isArray(parsed.paths)) throw new Error('JSON must contain a "paths" array');
               cam.jobJson = parsed;
-              const baseName = f.name.replace(/\.json$/i, '');
-              if (baseName) {
-                cam.params.upload.jobName = baseName.replace(/[^a-zA-Z0-9._-]/g, '_');
-                syncFormFromParams();
-              }
+              // Job name is left as the user typed it (not taken from f.name);
+              // it is remembered across loads via data-param/localStorage.
               runGenerate(true);
               toast('Loaded job JSON: ' + f.name + ' (' + parsed.paths.length + ' paths)');
             }
@@ -2540,7 +2700,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     if (btnJobDl) {
       btnJobDl.addEventListener('click', () => {
         if (!cam.jobJson) return;
-        const name = (cam.params.upload.jobName || 'minisketch_job') + '.json';
+        const name = (cam.params.upload.jobName || 'minikarya_job') + '.json';
         downloadBlob(new Blob([JSON.stringify(cam.jobJson, null, 2)], { type: 'application/json' }), name);
       });
     }
@@ -2604,8 +2764,24 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     const upBtn = document.getElementById('cam-btn-upload');
     if (upBtn) upBtn.addEventListener('click', uploadToKaryaMachine);
 
-    const startBtn = document.getElementById('cam-btn-startjob');
-    if (startBtn) startBtn.addEventListener('click', startJobOnMachine);
+    // Machine IP: on blur, expand a partial entry ("50", "1.50") to the full
+    // local-LAN address ("192.168.1.50") so the field shows what will be used.
+    const ipInput = document.getElementById('cam-up-ip');
+    if (ipInput) {
+      ipInput.addEventListener('blur', () => {
+        const raw = ipInput.value;
+        const full = normalizeMachineIp(raw);
+        if (full && full !== raw) {
+          ipInput.value = full;
+          cam.params.upload.machineIp = full;
+          saveStoredParams();
+          const pText = document.getElementById('cam-paramsjson-text');
+          if (pText && document.activeElement !== pText) {
+            pText.value = JSON.stringify(cam.params, null, 2);
+          }
+        }
+      });
+    }
 
     const copyBtn = document.getElementById('cam-btn-copy');
     if (copyBtn) {
@@ -2624,7 +2800,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     if (dlGcodeBtn) {
       dlGcodeBtn.addEventListener('click', () => {
         if (!cam.result) return;
-        const base = (cam.params.upload.jobName || 'minisketch_job').replace(/\.gcode$/i, '');
+        const base = (cam.params.upload.jobName || 'minikarya_job').replace(/\.gcode$/i, '');
         downloadBlob(new Blob([cam.result.combinedGcode], { type: 'text/plain;charset=utf-8' }), base + '.gcode');
       });
     }
@@ -2633,7 +2809,7 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     if (dlGxBtn) {
       dlGxBtn.addEventListener('click', () => {
         if (!cam.result) return;
-        const base = (cam.params.upload.jobName || 'minisketch_job').replace(/\.(gx|gcode)$/i, '');
+        const base = (cam.params.upload.jobName || 'minikarya_job').replace(/\.(gx|gcode)$/i, '');
         downloadBlob(new Blob([cam.result.gxBytes], { type: 'application/octet-stream' }), base + '.gx');
       });
     }
@@ -2800,15 +2976,17 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
   }
 
   async function pullFromSketch() {
-    if (window.MiniSketchCNC && typeof window.MiniSketchCNC.exportJsonFromSketch === 'function') {
-      const frame = await window.MiniSketchCNC.exportJsonFromSketch();
-      if (!frame || !frame.paths || !frame.paths.length) {
+    if (window.MiniKaryaCNC && typeof window.MiniKaryaCNC.exportJsonFromSketch === 'function') {
+      const frame = await window.MiniKaryaCNC.exportJsonFromSketch();
+      if (!frame || ((!frame.paths || !frame.paths.length) && (!frame.images || !frame.images.length))) {
         toast('Nothing to process from Sketch (draw or select objects first)');
         return null;
       }
       const fnameEl = document.getElementById('stage-file-name');
-      const jobName = fnameEl ? String(fnameEl.textContent || '').trim() : '';
-      return receiveJob(frame, { jobName: jobName && jobName !== 'Untitled' ? jobName : undefined });
+      // Job name is intentionally NOT auto-filled from the sketch file name:
+      // the user types it by hand and the value is remembered (data-param).
+      void fnameEl;
+      return receiveJob(frame);
     }
     return null;
   }
@@ -2838,14 +3016,9 @@ window.MiniSketchModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
   function receiveJob(jobJson, opts) {
     mount();
     cam.jobJson = jobJson;
-    if (opts && opts.jobName) {
-      const clean = String(opts.jobName).replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9._-]/g, '_');
-      if (clean) {
-        cam.params.upload.jobName = clean;
-        saveStoredParams();
-        syncFormFromParams();
-      }
-    }
+    // Job name is deliberately left alone here: the user types it by hand and
+    // edits are remembered (data-param). Incoming jobs no longer overwrite it.
+    void opts;
     setUploadStatus('', '');
     return runGenerate(true);
   }

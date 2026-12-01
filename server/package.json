@@ -1,8 +1,8 @@
 {
-  "name": "minisketch-ai-bridge",
+  "name": "minikarya-ai-bridge",
   "version": "1.0.0",
   "private": true,
-  "description": "Optional local proxy between the MiniSketch AI chat tab and an OpenAI-compatible LLM. Holds the API key server-side.",
+  "description": "Optional local proxy between the MiniKarya AI chat tab and an OpenAI-compatible LLM. Holds the API key server-side.",
   "main": "serve.js",
   "scripts": {
     "start": "node serve.js",

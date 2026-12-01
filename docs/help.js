@@ -1,11 +1,11 @@
 /* =====================================================================
-   MiniSketch Help — shared dual-language (EN / ID), search & navigation
+   MiniKarya Help — shared dual-language (EN / ID), search & navigation
    Included on EVERY help page (after search-data.js).
    ===================================================================== */
 (function () {
   "use strict";
 
-  var LANG_KEY = "minisketch.help.lang";
+  var LANG_KEY = "minikarya.help.lang";
   var searchInput = document.getElementById("help-search-input");
   var searchClear = document.getElementById("help-search-clear");
   var searchResults = document.getElementById("help-search-results");
@@ -23,7 +23,7 @@
       searchEmpty: "No matching topics.",
       navTitle: "Topics",
       langTitle: "Documentation language",
-      titleSuffix: " | MiniSketch Help",
+      titleSuffix: " | MiniKarya Help",
       groups: {
         "Gambar & Edit": "Draw & Edit",
         "Part & Mesin": "Parts & Machine",
@@ -38,7 +38,7 @@
       searchEmpty: "Tidak ada topik yang cocok.",
       navTitle: "Topik",
       langTitle: "Bahasa dokumentasi",
-      titleSuffix: " | Bantuan MiniSketch",
+      titleSuffix: " | Bantuan MiniKarya",
       groups: {
         "Draw & Edit": "Gambar & Edit",
         "Parts & Machine": "Part & Mesin",
@@ -50,8 +50,8 @@
 
   var PAGE_META = {
     "index.html": {
-      docTitle: { en: "MiniSketch Help — Complete Guide", id: "Bantuan MiniSketch — Panduan Lengkap" },
-      headerTitle: { en: "MiniSketch Help", id: "Bantuan MiniSketch" },
+      docTitle: { en: "MiniKarya Help — Complete Guide", id: "Bantuan MiniKarya — Panduan Lengkap" },
+      headerTitle: { en: "MiniKarya Help", id: "Bantuan MiniKarya" },
       headerSub: { en: "Complete guide to every 2D constraint sketching & CNC feature", id: "Panduan lengkap semua fitur sketsa 2D constraint & CNC" },
       navLabel: { en: "Home & Quick Start", id: "Beranda & Quick Start" }
     },
@@ -275,7 +275,7 @@
       renderSearchResults(searchInput.value);
     }
     if (notifyParent && window.parent && window.parent !== window) {
-      try { window.parent.postMessage({ type: "minisketch-set-lang", lang: activeLang }, "*"); } catch (e) {}
+      try { window.parent.postMessage({ type: "minikarya-set-lang", lang: activeLang }, "*"); } catch (e) {}
     }
   }
 
@@ -455,7 +455,7 @@
   // Listen to parent app or other tabs changing language
   window.addEventListener("message", function (e) {
     var d = e && e.data;
-    if (d && d.type === "minisketch-doc-lang" && (d.lang === "en" || d.lang === "id")) {
+    if (d && d.type === "minikarya-doc-lang" && (d.lang === "en" || d.lang === "id")) {
       setDocLang(d.lang, false);
       scrollToHash();
     }

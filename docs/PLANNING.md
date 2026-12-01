@@ -1,8 +1,8 @@
-# Rencana Pembangunan Dokumentasi Help MiniSketch
+# Rencana Pembangunan Dokumentasi Help MiniKarya
 
 ## 1. Tujuan
 
-Membuat sistem bantuan (help) dalam bentuk HTML di folder `docs/` yang mencakup **semua aspek** program MiniSketch, difokuskan **per fitur**, mulai dari yang basic (Draw), Open/Import file, Settings, hingga fitur lanjutan (KaryaCNC, Nesting, AI Chat). Setiap halaman dilengkapi **screenshot asli dari aplikasi**. Halaman-halaman saling bertautan dengan halaman utama (index.html). Terdapat **tombol pencarian topik** di setiap halaman. Tampilan mirip help dari aplikasi nyata (dark theme konsisten dengan aplikasi MiniSketch).
+Membuat sistem bantuan (help) dalam bentuk HTML di folder `docs/` yang mencakup **semua aspek** program MiniKarya, difokuskan **per fitur**, mulai dari yang basic (Draw), Open/Import file, Settings, hingga fitur lanjutan (KaryaCNC, Nesting, AI Chat). Setiap halaman dilengkapi **screenshot asli dari aplikasi**. Halaman-halaman saling bertautan dengan halaman utama (index.html). Terdapat **tombol pencarian topik** di setiap halaman. Tampilan mirip help dari aplikasi nyata (dark theme konsisten dengan aplikasi MiniKarya).
 
 ## 2. Lingkup cakupan (semua aspek program)
 
@@ -64,7 +64,7 @@ docs/
 - **Tombol "Selanjutnya / Sebelumnya"** di footer setiap halaman untuk membaca berurutan.
 - **Screenshot** disisipkan di hampir setiap halaman, dengan `figcaption` keterangan.
 - **Tabel pintasan keyboard** untuk referensi cepat per fitur.
-- **Dark theme** yang mengikuti gaya aplikasi MiniSketch (`styles.css`).
+- **Dark theme** yang mengikuti gaya aplikasi MiniKarya (`styles.css`).
 - **Responsive**: navigasi berubah menjadi scroll horizontal di mobile, konten menyesuaikan lebar.
 
 ## 5. Tahapan pelaksanaan (sudah selesai)
@@ -83,7 +83,7 @@ docs/
 ## 6. Cara membuka dokumentasi
 
 - Buka `docs/index.html` langsung dari browser (file://) — tidak perlu server.
-- Atau melalui server MiniSketch: `node server/serve.js` lalu buka `http://localhost:8090/docs/index.html`.
+- Atau melalui server MiniKarya: `node server/serve.js` lalu buka `http://localhost:8090/docs/index.html`.
 - Pencarian topik: ketik kata kunci di kotak pencarian di setiap halaman.
 
 ## 7. Catatan teknis

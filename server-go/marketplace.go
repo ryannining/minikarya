@@ -25,8 +25,8 @@ import (
 
 var (
 	marketplaceIDRe       = regexp.MustCompile(`^[a-z][a-z0-9-]{1,39}$`)
-	marketplaceRegRe      = regexp.MustCompile(`(?i)(?:MiniSketchTools|NS)\s*\.\s*register\s*\(`)
-	marketplaceMSKToolsRe = regexp.MustCompile(`\bMiniSketchTools\b`)
+	marketplaceRegRe      = regexp.MustCompile(`(?i)(?:MiniKaryaTools|NS)\s*\.\s*register\s*\(`)
+	marketplaceMSKToolsRe = regexp.MustCompile(`\bMiniKaryaTools\b`)
 	marketplaceDotRegRe   = regexp.MustCompile(`\.register\s*\(`)
 	marketplaceIDCodeRe   = regexp.MustCompile(`(?i)['"]?\bid['"]?\s*:\s*(['"])([a-z0-9-]+)`)
 	marketplaceSvgRe      = regexp.MustCompile(`(?i)<svg\b[^>]*>[\s\S]*?</svg>`)
@@ -63,7 +63,7 @@ func readMarketplaceCatalog() map[string]interface{} {
 	}
 	return map[string]interface{}{
 		"marketplaceVersion": 1,
-		"name":               "MiniSketch Extension Marketplace",
+		"name":               "MiniKarya Extension Marketplace",
 		"updatedAt":          time.Now().UTC().Format(time.RFC3339),
 		"extensions":         []interface{}{},
 	}
@@ -142,7 +142,7 @@ func validateExtensionPayload(meta map[string]interface{}, code string) (map[str
 	hasReg := marketplaceRegRe.MatchString(code) ||
 		(marketplaceMSKToolsRe.MatchString(code) && marketplaceDotRegRe.MatchString(code))
 	if !hasReg {
-		return nil, "Extension must call MiniSketchTools.register({...})."
+		return nil, "Extension must call MiniKaryaTools.register({...})."
 	}
 	registeredID := ""
 	if m := marketplaceIDCodeRe.FindStringSubmatch(code); m != nil {

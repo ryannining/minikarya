@@ -68,8 +68,8 @@ const i18nCtx = {
 i18nCtx.window = i18nCtx;
 vm.createContext(i18nCtx);
 vm.runInContext(i18nSrc, i18nCtx);
-const i18n = i18nCtx.MiniSketchI18n;
-check('MiniSketchI18n exposed on window', !!i18n && typeof i18n.t === 'function');
+const i18n = i18nCtx.MiniKaryaI18n;
+check('MiniKaryaI18n exposed on window', !!i18n && typeof i18n.t === 'function');
 const enKeys = Object.keys(i18n.DICT.en);
 const idKeys = new Set(Object.keys(i18n.DICT.id));
 const missingId = enKeys.filter(k => !idKeys.has(k));

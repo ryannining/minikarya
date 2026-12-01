@@ -1,4 +1,4 @@
-// MiniSketch raster-trace Web Worker.
+// MiniKarya raster-trace Web Worker.
 //
 // Runs the heavy ImageTracerJS run (color quantization + path tracing) off the
 // main thread so a full-resolution import does not freeze the UI. The main
@@ -11,7 +11,7 @@
 //   in:  { data: Uint8ClampedArray (transferred), width, height, iopts }
 //   out: { svg, paths, width, height } | { error }
 //
-// The output shape matches window.MiniSketchTrace.trace() exactly, so the
+// The output shape matches window.MiniKaryaTrace.trace() exactly, so the
 // worker and the synchronous fallback produce identical results.
 importScripts('imagetracer.js');
 importScripts('subpixel_trace.js');

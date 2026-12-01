@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark light">
-<title>MiniSketch Help — Complete Guide</title>
+<title>MiniKarya Help — Complete Guide</title>
 <link rel="stylesheet" href="help.css">
-<script>try{var p=new URLSearchParams(location.search).get("lang"),l=(p==="en"||p==="id")?p:(localStorage.getItem("minisketch.help.lang")||"en");if(l!=="en"&&l!=="id")l="en";document.documentElement.dataset.docLang=l;document.documentElement.lang=l;}catch(e){}</script>
+<script>try{var p=new URLSearchParams(location.search).get("lang"),l=(p==="en"||p==="id")?p:(localStorage.getItem("minikarya.help.lang")||"en");if(l!=="en"&&l!=="id")l="en";document.documentElement.dataset.docLang=l;document.documentElement.lang=l;}catch(e){}</script>
 </head>
 <body>
 <div class="help-shell">
@@ -16,7 +16,7 @@
     <div class="help-brand">
       <div class="help-mark">M</div>
       <div>
-        <div class="help-title">MiniSketch Help</div>
+        <div class="help-title">MiniKarya Help</div>
         <div class="help-subtitle">Complete guide to every 2D constraint sketching &amp; CNC feature</div>
       </div>
     </div>
@@ -80,14 +80,14 @@
         <div data-lang="id">
           <div class="breadcrumb"><a href="index.html">Beranda</a></div>
 
-          <h1>Selamat datang di Bantuan MiniSketch</h1>
-          <p class="help-lead">MiniSketch adalah <b>sketsa 2D berbasis batasan (constraint sketcher)</b> yang berjalan di browser — tanpa instalasi, tanpa build step. Gambar dengan dimensi nyata (mm), tambahkan batasan geometri, buat bagian CNC dengan alat generator, susun pada lembar (nesting), dan kirim ke mesin KaryaCNC — semuanya dalam satu tab.</p>
+          <h1>Selamat datang di Bantuan MiniKarya</h1>
+          <p class="help-lead">MiniKarya adalah <b>sketsa 2D berbasis batasan (constraint sketcher)</b> yang berjalan di browser — tanpa instalasi, tanpa build step. Gambar dengan dimensi nyata (mm), tambahkan batasan geometri, buat bagian CNC dengan alat generator, susun pada lembar (nesting), dan kirim ke mesin KaryaCNC — semuanya dalam satu tab.</p>
 
           <div class="callout info"><b>Pintasan terpenting:</b> tekan <kbd>?</kbd> di aplikasi untuk membuka jendela Help bawaan (bilingual: English / Indonesia). Dokumentasi di sini adalah versi web yang lebih detail, dibuka per fitur.</div>
 
           <h2>1. Mulai cepat (Quick Start)</h2>
           <ol>
-            <li>Buka MiniSketch lewat server lokal (<code>http://127.0.0.1:8090</code> dari <code>node server/serve.js</code>) agar AI Chat dan jembatan WebSocket ke KaryaCNC lokal aktif, atau buka langsung dari disk (<code>file://</code>) untuk menggambar offline.</li>
+            <li>Buka MiniKarya lewat server lokal (<code>http://127.0.0.1:8090</code> dari <code>node server/serve.js</code>) agar AI Chat dan jembatan WebSocket ke KaryaCNC lokal aktif, atau buka langsung dari disk (<code>file://</code>) untuk menggambar offline.</li>
             <li>Lembar gambar kosong akan muncul dengan tema gelap. Ribbon atas berisi menu <b>File</b> dan <b>Tool</b> serta tab kerja: Draw, Edit, Arrange, Parts, Constrain, KaryaCNC.</li>
             <li>Pilih alat gambar di tab <b>Draw</b> (mis. <kbd>Shift+B</kbd> garis, <kbd>B</kbd> kurva, <kbd>E</kbd> lingkaran, <kbd>R</kbd> kotak, <kbd>T</kbd> teks) lalu klik di kanvas.</li>
             <li>Atur ukuran tepat lewat strip <b>L / T / W / H</b> di atas kanvas atau tambahkan dimensi (<kbd>D</kbd>), lalu tekan <kbd>F9</kbd> bila memakai mode solver manual.</li>
@@ -95,7 +95,7 @@
           </ol>
 
           <h2 id="pemula">1B. Konsep dasar CNC untuk pemula</h2>
-          <p>Sebelum memotong di mesin atau menata nesting, pahami 4 aturan inti di MiniSketch:</p>
+          <p>Sebelum memotong di mesin atau menata nesting, pahami 4 aturan inti di MiniKarya:</p>
           <ul>
             <li><b>Loop tertutup vs garis terbuka:</b> bentuk yang ujungnya benar-benar menyatu (mis. kotak, lingkaran, atau rangkaian garis yang kembali ke titik awal) otomatis terdeteksi sebagai <b>loop tertutup</b> dan diberi warna isi tipis. Nesting, Boolean, dan <i>Extrude wall</i> membutuhkan loop tertutup. Jika loop belum terdeteksi padahal tampak menyambung, pilih objek lalu klik <b>Cleanup loops</b> (<kbd>Shift+L</kbd>) atau <b>Weld</b> (<kbd>Alt+W</kbd>).</li>
             <li><b>Warna garis = operasi mesin:</b> tidak ada pemetaan per layer untuk mesin. <b>Hitam</b> = Potong (Cut), <b>Biru</b> = Engrave, <b>Merah</b> = Drill/Gores, <b>Hijau</b> = Mark / Garis bantu / Lembar nesting (tidak dipotong sebagai jalur cut utama).</li>
@@ -105,7 +105,7 @@
 
           <div class="screenshot-wrap">
             <div class="screenshot">
-              <img src="img/screenshots/app-beranda.png" alt="Tampilan awal MiniSketch">
+              <img src="img/screenshots/app-beranda.png" alt="Tampilan awal MiniKarya">
               <figcaption>Tampilan awal: ribbon atas (File, Tool, tab Draw–KaryaCNC), kanvas kosong, panel kanan (AI Chat, Selection, Object Tree, Parts, Nesting, Extensions).</figcaption>
             </div>
             <div class="screenshot">
@@ -216,10 +216,10 @@
             <li><b>Zero build</b> — tag <code>&lt;script&gt;</code> biasa, berkas statis, bekerja langsung dari disk.</li>
           </ul>
 
-          <div class="callout tip"><b>Butuh ilustrasi?</b> Setiap halaman fitur dilengkapi screenshot langsung dari aplikasi. Jika ingin mencoba aplikasi itu sendiri, buka <a href="../index.html" target="_blank" rel="noopener">MiniSketch App</a> (atau <code>http://127.0.0.1:8090/index.html</code> saat server berjalan).</div>
+          <div class="callout tip"><b>Butuh ilustrasi?</b> Setiap halaman fitur dilengkapi screenshot langsung dari aplikasi. Jika ingin mencoba aplikasi itu sendiri, buka <a href="../index.html" target="_blank" rel="noopener">MiniKarya App</a> (atau <code>http://127.0.0.1:8090/index.html</code> saat server berjalan).</div>
 
           <div class="help-footer">
-            <span>MiniSketch Help — dokumentasi fitur lengkap</span>
+            <span>MiniKarya Help — dokumentasi fitur lengkap</span>
             <span>Ketik kata kunci di kotak pencarian di atas untuk mencari topik.</span>
           </div>
         </div>
@@ -227,14 +227,14 @@
         <div data-lang="en">
           <div class="breadcrumb"><a href="index.html">Home</a></div>
 
-          <h1>Welcome to MiniSketch Help</h1>
-          <p class="help-lead">MiniSketch is a browser-based <b>2D constraint sketcher</b> with zero installation and no build step. Draw in real millimeters, add geometric constraints, build parametric CNC parts, nest loops onto sheets, and send jobs straight to KaryaCNC — all in one tab.</p>
+          <h1>Welcome to MiniKarya Help</h1>
+          <p class="help-lead">MiniKarya is a browser-based <b>2D constraint sketcher</b> with zero installation and no build step. Draw in real millimeters, add geometric constraints, build parametric CNC parts, nest loops onto sheets, and send jobs straight to KaryaCNC — all in one tab.</p>
 
           <div class="callout info"><b>Most useful shortcut:</b> press <kbd>?</kbd> inside the app to open the built-in quick Help window (English / Indonesian). This web documentation provides the full feature-by-feature reference.</div>
 
           <h2>1. Quick Start</h2>
           <ol>
-            <li>Open MiniSketch via the local server (<code>http://127.0.0.1:8090</code> using <code>node server/serve.js</code>) to enable AI Chat and the local KaryaCNC WebSocket bridge, or open directly from disk (<code>file://</code>) for offline sketching.</li>
+            <li>Open MiniKarya via the local server (<code>http://127.0.0.1:8090</code> using <code>node server/serve.js</code>) to enable AI Chat and the local KaryaCNC WebSocket bridge, or open directly from disk (<code>file://</code>) for offline sketching.</li>
             <li>A dark empty sheet appears. The top ribbon holds the <b>File</b> and <b>Tool</b> menus plus workflow tabs: Draw, Edit, Arrange, Parts, Constrain, and KaryaCNC.</li>
             <li>Pick a drawing tool on the <b>Draw</b> tab (e.g. <kbd>Shift+B</kbd> line, <kbd>B</kbd> curve, <kbd>E</kbd> circle, <kbd>R</kbd> box, <kbd>T</kbd> text) and click on the canvas.</li>
             <li>Set exact sizes via the floating <b>L / T / W / H</b> strip above the canvas or add dimensions (<kbd>D</kbd>), then press <kbd>F9</kbd> when using manual solver mode.</li>
@@ -242,7 +242,7 @@
           </ol>
 
           <h2 data-anchor="pemula">1B. Core CNC Concepts for Beginners</h2>
-          <p>Before cutting or nesting parts, keep these four MiniSketch rules in mind:</p>
+          <p>Before cutting or nesting parts, keep these four MiniKarya rules in mind:</p>
           <ul>
             <li><b>Closed loops vs. open paths:</b> shapes whose endpoints join seamlessly (boxes, circles, or closed line chains) are automatically detected as <b>closed loops</b> with a subtle interior fill. Nesting, Booleans, and <i>Extrude wall</i> require closed loops. If a connected shape does not show a fill, select it and run <b>Cleanup loops</b> (<kbd>Shift+L</kbd>) or <b>Weld</b> (<kbd>Alt+W</kbd>).</li>
             <li><b>Stroke color = machine operation:</b> colors map directly to CNC operations rather than layers. <b>Black</b> = Cut, <b>Blue</b> = Engrave, <b>Red</b> = Drill/Score, <b>Green</b> = Mark / Construction guide / Nesting sheet (not cut as a main pass).</li>
@@ -252,7 +252,7 @@
 
           <div class="screenshot-wrap">
             <div class="screenshot">
-              <img src="img/screenshots/app-beranda.png" alt="MiniSketch workspace overview">
+              <img src="img/screenshots/app-beranda.png" alt="MiniKarya workspace overview">
               <figcaption>Initial workspace: top ribbon (File, Tool, Draw–KaryaCNC tabs), blank canvas, and right sidebar (AI Chat, Selection, Object Tree, Parts, Nesting, Extensions).</figcaption>
             </div>
             <div class="screenshot">
@@ -351,7 +351,7 @@
             </a>
           </div>
 
-          <h2>3. About MiniSketch</h2>
+          <h2>3. About MiniKarya</h2>
           <ul>
             <li><b>Real constraint solver</b> — coincidence, horizontal/vertical, midpoint/on-line, perpendicular, parallel, angle, aspect; three solve modes (on release, live while dragging, or manual <kbd>F9</kbd>).</li>
             <li><b>Exact Booleans on native Béziers</b> — union / intersect / cut operate directly on cubic curves so arcs stay smooth, with <b>Tool N (1–4)</b> compound tool support and nested hole/solid hierarchy.</li>
@@ -363,10 +363,10 @@
             <li><b>Zero build</b> — plain static scripts that work directly from disk or localhost.</li>
           </ul>
 
-          <div class="callout tip"><b>Need to try it live?</b> Open the <a href="../index.html" target="_blank" rel="noopener">MiniSketch App</a> (or <code>http://127.0.0.1:8090/index.html</code> when running the local server).</div>
+          <div class="callout tip"><b>Need to try it live?</b> Open the <a href="../index.html" target="_blank" rel="noopener">MiniKarya App</a> (or <code>http://127.0.0.1:8090/index.html</code> when running the local server).</div>
 
           <div class="help-footer">
-            <span>MiniSketch Help — complete feature documentation</span>
+            <span>MiniKarya Help — complete feature documentation</span>
             <span>Type a keyword in the search bar above to find any topic.</span>
           </div>
         </div>

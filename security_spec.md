@@ -1,8 +1,8 @@
-# MiniSketch Security Rules Specification (Phase 0)
+# MiniKarya Security Rules Specification (Phase 0)
 
 ## 1. Roles & Authentication Model
 - **Unauthenticated / Local Guest**:
-  - Full offline/local MiniSketch usage via `localStorage` & `IndexedDB` (zero Firestore access required).
+  - Full offline/local MiniKarya usage via `localStorage` & `IndexedDB` (zero Firestore access required).
   - Read-only access to public `marketplace_extensions` catalog when online.
 - **Authenticated User (`request.auth != null && request.auth.token.email_verified == true`)**:
   - Full read/write ownership over `/users/{userId}` and its subcollections (`sync_docs`, `extensions`, `sketches`, `chat_sessions`), strictly when `request.auth.uid == userId`.

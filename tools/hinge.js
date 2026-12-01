@@ -22,8 +22,8 @@
 (() => {
   'use strict';
 
-  const NS = window.MiniSketchTools;
-  const KEY = 'minisketch.v1.hingeBox';
+  const NS = window.MiniKaryaTools;
+  const KEY = 'minikarya.v1.hingeBox';
   const GAP = 30;                       // mm between panels on the sheet
 
   // ---- constants, as measured in the reference (3 mm stock) --------------

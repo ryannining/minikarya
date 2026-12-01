@@ -22,7 +22,7 @@ function check(name, cond, detail) {
   const src = fs.readFileSync(path.join(__dirname, '..', 'cloud', 'sync.js'), 'utf8');
   const windowObj = {
     innerWidth: 1280,
-    MiniSketchSyncBridge: null
+    MiniKaryaSyncBridge: null
   };
   const ctx = vm.createContext({
     window: windowObj,
@@ -52,8 +52,8 @@ function check(name, cond, detail) {
     URL
   });
   vm.runInContext(src, ctx);
-  const cloud = windowObj.MiniSketchCloud;
-  check('MiniSketchCloud exposes compression helpers',
+  const cloud = windowObj.MiniKaryaCloud;
+  check('MiniKaryaCloud exposes compression helpers',
     cloud && typeof cloud.compressSketchState === 'function' && typeof cloud.decompressSketchState === 'function');
 
   // Build a realistic large sketch state (>1.6 MB raw JSON) with nested arrays & splines
@@ -89,7 +89,7 @@ function check(name, cond, detail) {
   const docBytesMode = {
     id: 'active',
     name: 'Large Test',
-    format: 'minisketch',
+    format: 'minikarya',
     version: 3,
     isActive: true,
     entityCount: 6500,

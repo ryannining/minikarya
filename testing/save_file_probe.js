@@ -62,12 +62,12 @@ const mkWin = (opts) => {
   let { win, calls, store } = mkWin({ hasPicker: true });
   let S = make(win);
   check('picker is detected when present', S.saveApiAvailable());
-  let r = await S.saveTextAs('DOC1', '.sketch', 'MiniSketch drawing', false);
+  let r = await S.saveTextAs('DOC1', '.sketch', 'MiniKarya drawing', false);
   check('first save opens the picker', r === 'saved' && calls.picker === 1);
   check('the text really reaches the file', calls.wrote[0] === 'DOC1');
   check('the handle is retained', !!S.save.handle);
 
-  r = await S.saveTextAs('DOC2', '.sketch', 'MiniSketch drawing', false);
+  r = await S.saveTextAs('DOC2', '.sketch', 'MiniKarya drawing', false);
   check('second save reuses the handle — no new file, no "(1)"',
     r === 'saved' && calls.picker === 1 && calls.wrote[1] === 'DOC2',
     'pickers=' + calls.picker);
@@ -100,10 +100,10 @@ const mkWin = (opts) => {
   const named = mkWin({ hasPicker: true });
   store = named.store;
   S = make(named.win);
-  store['minisketch.v1.filename'] = 'kursi';
+  store['minikarya.v1.filename'] = 'kursi';
   check('the remembered name prefills the dialog',
     S.saveSuggestName('.sketch') === 'kursi.sketch', S.saveSuggestName('.sketch'));
-  store['minisketch.v1.filename'] = 'a/b:c';
+  store['minikarya.v1.filename'] = 'a/b:c';
   check('unsafe characters are stripped',
     S.saveSuggestName('.sketch') === 'a_b_c.sketch', S.saveSuggestName('.sketch'));
 

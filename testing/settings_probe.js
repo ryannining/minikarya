@@ -122,8 +122,8 @@ console.log('\n== defaults and persistence ==');
   api.settings.artTol = 0.25;
   api.settings.splineSeg = 24;
   api.saveSettings();
-  check('the values are written to storage', /0.25/.test(store['minisketch.settings.v1'] || ''),
-    store['minisketch.settings.v1']);
+  check('the values are written to storage', /0.25/.test(store['minikarya.settings.v1'] || ''),
+    store['minikarya.settings.v1']);
 
   const api2 = build(store);
   api2.loadSettings();
@@ -133,7 +133,7 @@ console.log('\n== defaults and persistence ==');
     api2.settings.textTol);
 }
 {
-  const store = { 'minisketch.settings.v1': JSON.stringify({ artTol: 500, splineSeg: 'x' }) };
+  const store = { 'minikarya.settings.v1': JSON.stringify({ artTol: 500, splineSeg: 'x' }) };
   const api = build(store);
   api.loadSettings();
   check('out-of-range stored values are clamped', api.settings.artTol === api.settingSpec('artTol').max,
@@ -142,7 +142,7 @@ console.log('\n== defaults and persistence ==');
     api.settings.splineSeg);
 }
 {
-  const store = { 'minisketch.settings.v1': '{not json' };
+  const store = { 'minikarya.settings.v1': '{not json' };
   const api = build(store);
   let threw = false;
   try { api.loadSettings(); } catch (err) { threw = true; }

@@ -6,8 +6,8 @@
 (() => {
   'use strict';
 
-  const NS = window.MiniSketchTools;
-  const KEY = 'minisketch.v1.gearMaker';
+  const NS = window.MiniKaryaTools;
+  const KEY = 'minikarya.v1.gearMaker';
   const TAU = Math.PI * 2;
 
   function gearPoints(m, z, alphaDeg, cx, cy) {
@@ -63,16 +63,6 @@
     }
     pts.push({ x: len, y: -d }, { x: len, y: body });
     return pts.map(p => ({ x: cx + p.x - len / 2, y: cy + p.y - (a + body) / 2 }));
-  }
-
-  function circlePts(cx, cy, r) {
-    const n = Math.max(24, Math.min(360, Math.ceil(r * 4)));
-    const pts = [];
-    for (let i = 0; i < n; i++) {
-      const a = TAU * i / n;
-      pts.push({ x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) });
-    }
-    return pts;
   }
 
   function updateFields() {
@@ -247,21 +237,22 @@
       for (const part of parts) {
         const px = x + part.d / 2;
         const py = center.y;
+        const cSeg = (r) => Math.max(24, Math.min(360, Math.ceil(r * 4)));
         if (part.kind === 'gear') {
           addLoop(gearPoints(moduleM, teeth, alpha, px, py));
         } else if (part.kind === 'rack') {
           addLoop(rackPoints(moduleM, teeth, alpha, px, py));
         } else {
-          addLoop(circlePts(px, py, part.d / 2));
+          addLoop(api.circlePts(px, py, part.d / 2, cSeg(part.d / 2)));
         }
         if (part.kind !== 'rack') {
-          if (bore > 0) addLoop(circlePts(px, py, bore / 2));
+          if (bore > 0) addLoop(api.circlePts(px, py, bore / 2, cSeg(bore / 2)));
           if (part.screws && screws > 0) {
             const sr = bore / 2 + screwD;
             if (sr + screwD / 2 < part.d / 2) {
               for (let i = 0; i < screws; i++) {
                 const a = TAU * i / screws;
-                addLoop(circlePts(px + sr * Math.cos(a), py + sr * Math.sin(a), screwD / 2));
+                addLoop(api.circlePts(px + sr * Math.cos(a), py + sr * Math.sin(a), screwD / 2, cSeg(screwD / 2)));
               }
             }
           }

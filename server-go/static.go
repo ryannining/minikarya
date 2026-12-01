@@ -42,12 +42,12 @@ var compressibleExts = map[string]bool{
 
 // repoRoot returns the repo root (the folder containing index.html). Robust to
 // any cwd / binary location:
-//  1. env MINISKETCH_ROOT (if set)
+//  1. env MINIKARYA_ROOT (if set)
 //  2. cwd contains index.html        (launcher runs from repo root)
 //  3. parent of cwd contains index.html (run from inside server-go/)
 //  4. relative to the executable        (server-go/bin/.. or server-go/..)
 func repoRoot() string {
-	if d := strings.TrimSpace(osGetenv("MINISKETCH_ROOT", "")); d != "" {
+	if d := strings.TrimSpace(osGetenv("MINIKARYA_ROOT", "")); d != "" {
 		if abs, err := filepath.Abs(d); err == nil {
 			if _, err := os.Stat(filepath.Join(abs, "index.html")); err == nil {
 				return abs

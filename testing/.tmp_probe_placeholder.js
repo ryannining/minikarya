@@ -3,13 +3,13 @@
 //
 // Serves the app over http (file:// blocks the font <script>), opens it, makes a
 // text object "nomor 1" in Liberation Sans, then:
-//   1. MiniSketch.textSource(id)      -> which path -> Curve takes
+//   1. MiniKarya.textSource(id)      -> which path -> Curve takes
 //   2. convert, and measure the result against the glyf outline (fontTools)
 //
 // Run: node testing/text_exact_probe.mjs   (headless chromium via browser_exec)
 const body = `
 (() => {
-  const app = window.MiniSketch;
+  const app = window.MiniKarya;
   const st = app.live().state;
   // find the text entity the harness made
   const ids = Object.keys(st.entities).filter(k => st.entities[k].type === 'text');

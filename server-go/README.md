@@ -1,14 +1,14 @@
-# MiniSketch Go Server (`server-go/`)
+# MiniKarya Go Server (`server-go/`)
 
 Standalone replacement for `node server/serve.js` — **one static binary, zero
 runtime dependencies, no `npm install`, no Node**. Stdlib-only.
 
 | | |
 |---|---|
-| Build | `go build -ldflags="-s -w" -o minisketch-go .` |
-| Run | `./minisketch-go [port]` (default 8090, binds 0.0.0.0 = LAN) |
-| Static | `CGO_ENABLED=0 go build -ldflags="-s -w" -o minisketch-go .` |
-| Windows | `CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o minisketch-go.exe .` |
+| Build | `go build -ldflags="-s -w" -o minikarya-go .` |
+| Run | `./minikarya-go [port]` (default 8090, binds 0.0.0.0 = LAN) |
+| Static | `CGO_ENABLED=0 go build -ldflags="-s -w" -o minikarya-go .` |
+| Windows | `CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -ldflags="-s -w" -o minikarya-go.exe .` |
 
 ## What it serves (parity with the Node server)
 
@@ -52,6 +52,6 @@ runtime dependencies, no `npm install`, no Node**. Stdlib-only.
 
 ## Build script
 
-`./build.sh` produces `bin/minisketch-go` (Linux, static) and
-`bin/minisketch-go.exe` (Windows) using `go` from PATH or
+`./build.sh` produces `bin/minikarya-go` (Linux, static) and
+`bin/minikarya-go.exe` (Windows) using `go` from PATH or
 `$GOROOT/bin/go`.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# package-release.sh — Buat paket distribusi MiniSketch (Go server + frontend
+# package-release.sh — Buat paket distribusi MiniKarya (Go server + frontend
 # runtime) siap kirim ke customer.
 #
 #   ./scripts/package-release.sh
@@ -42,14 +42,14 @@ build_binary() {
     gobin="$GOROOT/bin/go"
   fi
   if [ "$os" = "windows" ]; then
-    if [ ! -f "$bin/minisketch-go.exe" ]; then
+    if [ ! -f "$bin/minikarya-go.exe" ]; then
       echo "[build] windows binary..."
-      ( cd server-go && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 "$gobin" build -ldflags="-s -w" -o bin/minisketch-go.exe . )
+      ( cd server-go && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 "$gobin" build -ldflags="-s -w" -o bin/minikarya-go.exe . )
     fi
   else
-    if [ ! -x "$bin/minisketch-go" ]; then
+    if [ ! -x "$bin/minikarya-go" ]; then
       echo "[build] linux binary..."
-      ( cd server-go && CGO_ENABLED=0 "$gobin" build -ldflags="-s -w" -o bin/minisketch-go . )
+      ( cd server-go && CGO_ENABLED=0 "$gobin" build -ldflags="-s -w" -o bin/minikarya-go . )
     fi
   fi
 }
@@ -71,7 +71,7 @@ stage_assets() {
   # marketplace/static CORS: tetap
   # README singkat utk customer
   cat > "$stage/README-CUSTOMER.txt" <<'EOF'
-MiniSketch + KaryaCNC CAM — Go server
+MiniKarya + KaryaCNC CAM — Go server
 ======================================
 
 CARA MENJALANKAN
@@ -108,9 +108,9 @@ if curl -s -o /dev/null --max-time 2 "http://127.0.0.1:${PORT}/api/karyacnc/heal
   exit 0
 fi
 ( sleep 1 && open_browser "http://localhost:${PORT}/" ) &
-echo "Menjalankan MiniSketch di http://localhost:${PORT}/ ..."
+echo "Menjalankan MiniKarya di http://localhost:${PORT}/ ..."
 echo "Tekan Ctrl+C untuk berhenti."
-exec ./minisketch-go "$PORT"
+exec ./minikarya-go "$PORT"
 EOF
   chmod +x "$stage/start-linux.sh"
 }
@@ -129,9 +129,9 @@ if not errorlevel 1 (
   exit /b 0
 )
 start "" /b cmd /c "timeout /t 1 /nobreak >nul & start "" "http://localhost:%PORT%/""
-echo Menjalankan MiniSketch di http://localhost:%PORT%/ ...
+echo Menjalankan MiniKarya di http://localhost:%PORT%/ ...
 echo Tekan Ctrl+C untuk berhenti.
-minisketch-go.exe %PORT%
+minikarya-go.exe %PORT%
 pause
 EOF
 }
@@ -149,8 +149,8 @@ build_binary windows
 
 echo "==> kumpulkan runtime frontend + binary & launcher (satu paket)"
 stage_assets "$STAGE"
-cp server-go/bin/minisketch-go     "$STAGE/"
-cp server-go/bin/minisketch-go.exe "$STAGE/"
+cp server-go/bin/minikarya-go     "$STAGE/"
+cp server-go/bin/minikarya-go.exe "$STAGE/"
 launcher_linux   "$STAGE"
 launcher_windows "$STAGE"
 

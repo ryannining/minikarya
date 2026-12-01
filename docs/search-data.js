@@ -1,5 +1,5 @@
 /* =====================================================================
-   MiniSketch Help — bilingual search index (EN / ID)
+   MiniKarya Help — bilingual search index (EN / ID)
    All help topics with English and Indonesian titles, descriptions, tags, URLs.
    Used by help.js for the search box on every help page.
    ===================================================================== */
@@ -90,7 +90,7 @@ window.HELP_SEARCH_INDEX = [
     desc: "Panel Extensions di sidebar, tab Installed/Marketplace/Publish, Check Updates, Test Run, dan alur paste/test/install kode ekstensi di AI Chat Mode: Extension.",
     descEn: "Sidebar Extensions panel, Installed/Marketplace/Publish tabs, Check Updates, Test Run, and pasting/testing/installing extension code in AI Chat Mode: Extension.",
     url: "extensions.html",
-    tags: ["extensions", "ekstensi", "panel extensions", "extensions panel", "marketplace", "installed", "publish", "github", "check updates", "auto-update", "syntax highlight", "test run", "fix with ai", "edit with ai", "MiniSketchTools", "custom tool"],
+    tags: ["extensions", "ekstensi", "panel extensions", "extensions panel", "marketplace", "installed", "publish", "github", "check updates", "auto-update", "syntax highlight", "test run", "fix with ai", "edit with ai", "MiniKaryaTools", "custom tool"],
   },
   // ---------------------------------------------------------------- Parts
   {

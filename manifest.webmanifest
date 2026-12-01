@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "MiniSketch CAD & KaryaCNC CAM",
-  "short_name": "MiniSketch",
+  "name": "MiniKarya CAD & KaryaCNC CAM",
+  "short_name": "MiniKarya",
   "description": "2D constraint sketcher with parametric CNC generator tools, nesting, image tracing, and KaryaCNC CAM.",
   "start_url": "/",
   "scope": "/",

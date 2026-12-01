@@ -1,15 +1,15 @@
-// MiniSketch Extension Manager & Marketplace
+// MiniKarya Extension Manager & Marketplace
 // Plain classic script (no ES modules, compatible with file:// and HTTP :8090).
-// Exposes window.MiniSketchExtensions for app.js, tools/registry.js, and ai/chat.js.
+// Exposes window.MiniKaryaExtensions for app.js, tools/registry.js, and ai/chat.js.
 (() => {
   'use strict';
 
-  const NS = window.MiniSketchExtensions = window.MiniSketchExtensions || {};
+  const NS = window.MiniKaryaExtensions = window.MiniKaryaExtensions || {};
 
-  const MKT_URL_KEY = 'minisketch.v1.ext.marketplaceUrl';
-  const GH_CFG_KEY = 'minisketch.v1.ext.githubCfg';
-  const SERVER_URL_KEY = 'minisketch.v1.ext.serverUrl';
-  const AUTO_UPDATE_KEY = 'minisketch.v1.ext.autoUpdate';
+  const MKT_URL_KEY = 'minikarya.v1.ext.marketplaceUrl';
+  const GH_CFG_KEY = 'minikarya.v1.ext.githubCfg';
+  const SERVER_URL_KEY = 'minikarya.v1.ext.serverUrl';
+  const AUTO_UPDATE_KEY = 'minikarya.v1.ext.autoUpdate';
 
   let api = null;
   let activeTab = 'installed';
@@ -27,8 +27,8 @@
   const el = (id) => document.getElementById(id);
 
   function sanitizeIcon(raw) {
-    if (window.MiniSketchTools && window.MiniSketchTools.sanitizeIconSvg) {
-      return window.MiniSketchTools.sanitizeIconSvg(raw);
+    if (window.MiniKaryaTools && window.MiniKaryaTools.sanitizeIconSvg) {
+      return window.MiniKaryaTools.sanitizeIconSvg(raw);
     }
     return '<svg class="ext-btn-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true"><path d="M3 4.5h3.2a1.6 1.6 0 1 1 3.2 0H12.5v3.2a1.6 1.6 0 1 1 0 3.2V13.5H3V4.5z"/></svg>';
   }
@@ -397,7 +397,7 @@
   ]);
   const JS_LITERALS = new Set(['true', 'false', 'null', 'undefined', 'NaN', 'Infinity']);
   const JS_GLOBALS = new Set([
-    'MiniSketchTools', 'MiniSketchExtensions', 'MiniSketchFonts', 'MiniSketchAI',
+    'MiniKaryaTools', 'MiniKaryaExtensions', 'MiniKaryaFonts', 'MiniKaryaAI',
     'NS', 'api', 'window', 'document', 'localStorage', 'Math', 'JSON', 'Array',
     'Object', 'Number', 'String', 'Boolean', 'Set', 'Map', 'Promise', 'Error',
     'RegExp', 'Date', 'URL', 'FileReader', 'isFinite', 'isNaN', 'parseInt',
@@ -600,7 +600,7 @@
     if (/^<(?:!DOCTYPE|!--|[A-Za-z][A-Za-z0-9:-]*)/i.test(trimmed)) {
       return highlightHtmlSegment(text);
     }
-    if (/^(?:\/\*(?:[\s\S]*?)\*\/\s*)?(?:@[a-z-]+|:root\b|[.#][A-Za-z_-][\w-]*\s*\{)/i.test(trimmed) && !/\b(?:function|const|let|var|MiniSketchTools)\b/.test(trimmed)) {
+    if (/^(?:\/\*(?:[\s\S]*?)\*\/\s*)?(?:@[a-z-]+|:root\b|[.#][A-Za-z_-][\w-]*\s*\{)/i.test(trimmed) && !/\b(?:function|const|let|var|MiniKaryaTools)\b/.test(trimmed)) {
       return highlightCssSegment(text, false);
     }
     return highlightJsSegment(text);
@@ -737,8 +737,8 @@
   function renderInstalled() {
     const listEl = el('ext-inst-list');
     const countEl = el('ext-inst-count');
-    if (!listEl || !window.MiniSketchTools || !window.MiniSketchTools.getCatalogState) return;
-    const all = window.MiniSketchTools.getCatalogState();
+    if (!listEl || !window.MiniKaryaTools || !window.MiniKaryaTools.getCatalogState) return;
+    const all = window.MiniKaryaTools.getCatalogState();
     const q = String((el('ext-inst-search') && el('ext-inst-search').value) || '').trim().toLowerCase();
     const items = q
       ? all.filter(it => (it.name + ' ' + it.id + ' ' + it.category + ' ' + it.author).toLowerCase().includes(q))
@@ -788,7 +788,7 @@
                 ? 'URL'
                 : 'Local';
       const srcSaved = (!item.builtIn && (item.catalogUrl || item.sourceUrl)) ? ' · Source saved' : '';
-      metaSpan.textContent = 'v' + (item.version || '1.0.0') + ' · by ' + (item.author || 'MiniSketch') + ' · ' + (item.category || 'Extension') + ' · ' + srcLabel + srcSaved;
+      metaSpan.textContent = 'v' + (item.version || '1.0.0') + ' · by ' + (item.author || 'MiniKarya') + ' · ' + (item.category || 'Extension') + ' · ' + srcLabel + srcSaved;
       titleLine.appendChild(iconSpan);
       titleLine.appendChild(nameSpan);
       titleLine.appendChild(metaSpan);
@@ -821,7 +821,7 @@
       chk.type = 'checkbox';
       chk.checked = !!item.enabled;
       chk.addEventListener('change', () => {
-        window.MiniSketchTools.setEnabled(item.id, chk.checked);
+        window.MiniKaryaTools.setEnabled(item.id, chk.checked);
       });
       const chkTxt = document.createElement('span');
       chkTxt.textContent = item.enabled ? 'Enabled' : 'Disabled';
@@ -837,10 +837,10 @@
         editBtn.title = 'Send this extension straight to the AI chat (new session, code embedded) — no tab juggling';
         editBtn.addEventListener('click', async () => {
           NS.close();
-          if (!window.MiniSketchAI && typeof window._msEnsureAI === 'function') {
+          if (!window.MiniKaryaAI && typeof window._msEnsureAI === 'function') {
             try { await window._msEnsureAI(); } catch (e) { /* ignore */ }
           }
-          const chat = window.MiniSketchAI;
+          const chat = window.MiniKaryaAI;
           if (chat && typeof chat.editExtension === 'function') {
             chat.editExtension(item.code, {
               id: item.id,
@@ -858,10 +858,10 @@
         saveBtn.textContent = 'Save to disk';
         saveBtn.title = 'Write this extension to the server disk (works on 127.0.0.1/localhost)';
         saveBtn.addEventListener('click', async () => {
-          if (!window.MiniSketchAI && typeof window._msEnsureAI === 'function') {
+          if (!window.MiniKaryaAI && typeof window._msEnsureAI === 'function') {
             try { await window._msEnsureAI(); } catch (e) { /* ignore */ }
           }
-          const chat = window.MiniSketchAI;
+          const chat = window.MiniKaryaAI;
           const fn = (chat && chat.saveExtensionToDisk) || null;
           if (!fn) {
             saveBtn.textContent = '✗ no AI';
@@ -904,7 +904,7 @@
             : true;
           if (!ok) return;
           availableUpdates.delete(item.id);
-          const res = window.MiniSketchTools.uninstallExtension(item.id);
+          const res = window.MiniKaryaTools.uninstallExtension(item.id);
           if (!res.ok && api && api.toast) api.toast(res.error);
           syncUpdateControls();
           // If a disk copy exists (private network), offer to remove it too.
@@ -957,8 +957,8 @@
     if (mktError) {
       const er = document.createElement('div');
       er.className = 'ext-empty is-err';
-      const lang = (window.MiniSketchI18n && typeof window.MiniSketchI18n.getLang === 'function')
-        ? window.MiniSketchI18n.getLang() : 'en';
+      const lang = (window.MiniKaryaI18n && typeof window.MiniKaryaI18n.getLang === 'function')
+        ? window.MiniKaryaI18n.getLang() : 'en';
       const id = lang === 'id';
       const title = id ? 'Katalog Marketplace gagal dimuat' : 'Marketplace catalog could not be loaded';
       const linkLbl = id
@@ -997,8 +997,8 @@
       return (it.name + ' ' + it.id + ' ' + it.description + ' ' + it.author + ' ' + (it.category || '')).toLowerCase().includes(q);
     });
 
-    const installed = (window.MiniSketchTools && window.MiniSketchTools.getCatalogState)
-      ? window.MiniSketchTools.getCatalogState()
+    const installed = (window.MiniKaryaTools && window.MiniKaryaTools.getCatalogState)
+      ? window.MiniKaryaTools.getCatalogState()
       : [];
     const instMap = new Map(installed.map(x => [x.id, x]));
 
@@ -1043,8 +1043,8 @@
       }
       try { window.__mktSavedDebug = dbg; } catch (e) { /* ignore */ }
       console.warn('[mkt saved] loopback=', loopback, 'saved=', savedList.length, 'dbg=', JSON.stringify(dbg));
-      const installed2 = (window.MiniSketchTools && window.MiniSketchTools.getCatalogState)
-        ? window.MiniSketchTools.getCatalogState()
+      const installed2 = (window.MiniKaryaTools && window.MiniKaryaTools.getCatalogState)
+        ? window.MiniKaryaTools.getCatalogState()
         : [];
       const instMap2 = new Map(installed2.map(x => [x.id, x]));
       if (!savedList.length) {
@@ -1095,7 +1095,7 @@
               goBtn.className = 'btn small primary';
               goBtn.textContent = 'Install';
               goBtn.addEventListener('click', async () => {
-                const reg = window.MiniSketchTools;
+                const reg = window.MiniKaryaTools;
                 if (!reg || !reg.installExtension) return;
                 const src = rec.code || (await fetch('extensions/saved/' + encodeURIComponent(rec.file || rec.id + '.js'))
                   .then(r => r.text()).catch(() => null));
@@ -1156,7 +1156,7 @@
       nameSpan.textContent = item.name || item.label || item.id;
       const metaSpan = document.createElement('span');
       metaSpan.className = 'ext-meta';
-      const cloudStatus = (window.MiniSketchCloud && window.MiniSketchCloud.getStatus) ? window.MiniSketchCloud.getStatus() : null;
+      const cloudStatus = (window.MiniKaryaCloud && window.MiniKaryaCloud.getStatus) ? window.MiniKaryaCloud.getStatus() : null;
       const isCloudItem = item.sourceType === 'cloud';
       const isCloudOwner = !!(isCloudItem && cloudStatus && cloudStatus.user && item.authorUid && item.authorUid === cloudStatus.user.uid);
       const srcTag = isCloudItem ? (isCloudOwner ? ' · Cloud (Yours)' : ' · Cloud') : '';
@@ -1222,7 +1222,7 @@
             ? await window.uiConfirm('Remove "' + (item.name || item.id) + '" from Cloud Community Marketplace?', { danger: true })
             : true;
           if (!ok) return;
-          const res = await window.MiniSketchCloud.deleteMarketplace(item.id);
+          const res = await window.MiniKaryaCloud.deleteMarketplace(item.id);
           if (res && res.ok) {
             setStatus('ext-mkt-status', 'Removed "' + item.id + '" from Cloud Marketplace.', 'ok');
             refreshMarketplace();
@@ -1253,8 +1253,8 @@
     const customUrl = String((urlInput && urlInput.value) || '').trim();
     const primaryUrl = customUrl || defaultMarketplaceUrl();
     lsSet(MKT_URL_KEY, customUrl || primaryUrl);
-    if (window.MiniSketchCloud && window.MiniSketchCloud.scheduleSync) {
-      window.MiniSketchCloud.scheduleSync('prefs');
+    if (window.MiniKaryaCloud && window.MiniKaryaCloud.scheduleSync) {
+      window.MiniKaryaCloud.scheduleSync('prefs');
     }
 
     mktLoading = true;
@@ -1263,9 +1263,9 @@
     setStatus('ext-mkt-status', 'Fetching catalog…', '');
 
     let cloudList = [];
-    if (window.MiniSketchCloud && window.MiniSketchCloud.listMarketplace) {
+    if (window.MiniKaryaCloud && window.MiniKaryaCloud.listMarketplace) {
       try {
-        cloudList = await window.MiniSketchCloud.listMarketplace();
+        cloudList = await window.MiniKaryaCloud.listMarketplace();
       } catch (err) {
         cloudList = [];
       }
@@ -1345,7 +1345,7 @@
     try {
       const catUrl = mktSourceResolved || String((el('ext-mkt-url') && el('ext-mkt-url').value) || '').trim() || defaultMarketplaceUrl();
       const { code, scriptUrl } = await fetchMarketplaceScript(item);
-      const res = window.MiniSketchTools.installExtension({
+      const res = window.MiniKaryaTools.installExtension({
         id: item.id,
         name: item.name || item.label || item.id,
         label: item.label || item.name || item.id,
@@ -1375,7 +1375,7 @@
     if (btn) { btn.disabled = true; btn.textContent = 'Loading…'; }
     try {
       const { code, scriptUrl } = await fetchMarketplaceScript(item);
-      const res = window.MiniSketchTools.installExtension({
+      const res = window.MiniKaryaTools.installExtension({
         id: item.id,
         name: item.name || item.label || item.id,
         label: item.label || item.name || item.id,
@@ -1387,7 +1387,7 @@
       }, code, { preview: true });
       if (!res.ok) throw new Error(res.error || 'Validation failed');
       NS.close();
-      window.MiniSketchTools.open(res.tool.id);
+      window.MiniKaryaTools.open(res.tool.id);
     } catch (err) {
       setStatus('ext-mkt-status', 'Preview failed: ' + String(err && err.message || err), 'err');
     } finally {
@@ -1398,11 +1398,11 @@
   // ---- Update Checker & Auto-Update --------------------------------------
   NS.applyUpdate = async (id, btn) => {
     const upd = availableUpdates.get(String(id || ''));
-    if (!upd || !window.MiniSketchTools || !window.MiniSketchTools.installExtension) return { ok: false, error: 'Update not found.' };
+    if (!upd || !window.MiniKaryaTools || !window.MiniKaryaTools.installExtension) return { ok: false, error: 'Update not found.' };
     if (btn) { btn.disabled = true; btn.textContent = 'Updating…'; }
     try {
       const entry = upd.entry || {};
-      const res = window.MiniSketchTools.installExtension({
+      const res = window.MiniKaryaTools.installExtension({
         id: upd.id,
         name: entry.name || entry.label || upd.id,
         label: entry.label || entry.name || upd.id,
@@ -1444,10 +1444,10 @@
 
   NS.checkUpdates = async (opts) => {
     const o = opts || {};
-    if (checkingUpdates || !window.MiniSketchTools || !window.MiniSketchTools.getCatalogState) {
+    if (checkingUpdates || !window.MiniKaryaTools || !window.MiniKaryaTools.getCatalogState) {
       return { checked: 0, updates: [], applied: 0 };
     }
-    const all = window.MiniSketchTools.getCatalogState();
+    const all = window.MiniKaryaTools.getCatalogState();
     const savedMkt = String((el('ext-mkt-url') && el('ext-mkt-url').value) || lsGet(MKT_URL_KEY, '') || defaultMarketplaceUrl()).trim();
     const candidates = all.filter(it => !it.builtIn && !it.preview && (it.catalogUrl || it.source === 'marketplace' || it.sourceUrl));
 
@@ -1486,7 +1486,7 @@
               const res = await fetch(sUrl, { cache: 'no-cache' });
               if (!res.ok) throw new Error('HTTP ' + res.status);
               const code = await res.text();
-              const val = window.MiniSketchTools.validateExtensionCode(code);
+              const val = window.MiniKaryaTools.validateExtensionCode(code);
               if (!val.ok) throw new Error(val.errors[0]);
               found.push({
                 id: item.id,
@@ -1508,7 +1508,7 @@
             const res = await fetch(sUrl, { cache: 'no-cache' });
             if (!res.ok) throw new Error('HTTP ' + res.status);
             const code = await res.text();
-            const val = window.MiniSketchTools.validateExtensionCode(code);
+            const val = window.MiniKaryaTools.validateExtensionCode(code);
             if (!val.ok) throw new Error(val.errors[0]);
             const remoteVer = (val.extracted && val.extracted.version) || '1.0.0';
             if (compareVersions(remoteVer, item.version) > 0) {
@@ -1565,8 +1565,8 @@
   function fillPublishForm(meta, code) {
     const m = meta || {};
     let ex = {};
-    if (code && window.MiniSketchTools && window.MiniSketchTools.validateExtensionCode) {
-      const v = window.MiniSketchTools.validateExtensionCode(code);
+    if (code && window.MiniKaryaTools && window.MiniKaryaTools.validateExtensionCode) {
+      const v = window.MiniKaryaTools.validateExtensionCode(code);
       ex = v.extracted || {};
     }
     if (el('ext-pub-id')) el('ext-pub-id').value = m.id || ex.id || '';
@@ -1593,7 +1593,7 @@
     const infoEl = el('ext-pub-cloud-user');
     const signInBtn = el('ext-pub-cloud-signin');
     const sendBtn = el('ext-pub-send-cloud');
-    const st = (window.MiniSketchCloud && window.MiniSketchCloud.getStatus) ? window.MiniSketchCloud.getStatus() : null;
+    const st = (window.MiniKaryaCloud && window.MiniKaryaCloud.getStatus) ? window.MiniKaryaCloud.getStatus() : null;
     if (!st || !st.available) {
       if (infoEl) infoEl.textContent = 'Offline / file:// mode — switch Target to Local Server or GitHub Repo.';
       if (signInBtn) signInBtn.hidden = true;
@@ -1632,19 +1632,19 @@
 
   async function publishToCloud() {
     const payload = readPublishForm();
-    const val = window.MiniSketchTools.validateExtensionCode(payload.code);
+    const val = window.MiniKaryaTools.validateExtensionCode(payload.code);
     if (!val.ok) {
       setStatus('ext-pub-status', 'Fix code errors first: ' + val.errors[0], 'err');
       return;
     }
-    if (!window.MiniSketchCloud || !window.MiniSketchCloud.publishMarketplace) {
+    if (!window.MiniKaryaCloud || !window.MiniKaryaCloud.publishMarketplace) {
       setStatus('ext-pub-status', 'Cloud Marketplace module is unavailable.', 'err');
       return;
     }
     const overwrite = !!(el('ext-pub-cloud-overwrite') && el('ext-pub-cloud-overwrite').checked);
     setStatus('ext-pub-status', 'Publishing "' + payload.name + '" to Cloud Community…', '');
     try {
-      const res = await window.MiniSketchCloud.publishMarketplace({
+      const res = await window.MiniKaryaCloud.publishMarketplace({
         id: payload.id,
         name: payload.name,
         label: payload.label,
@@ -1694,7 +1694,7 @@
 
   async function publishToServer() {
     const payload = readPublishForm();
-    const val = window.MiniSketchTools.validateExtensionCode(payload.code);
+    const val = window.MiniKaryaTools.validateExtensionCode(payload.code);
     if (!val.ok) {
       setStatus('ext-pub-status', 'Fix code errors first: ' + val.errors[0], 'err');
       return;
@@ -1757,7 +1757,7 @@
 
   async function publishToGitHub() {
     const payload = readPublishForm();
-    const val = window.MiniSketchTools.validateExtensionCode(payload.code);
+    const val = window.MiniKaryaTools.validateExtensionCode(payload.code);
     if (!val.ok) {
       setStatus('ext-pub-status', 'Fix code errors first: ' + val.errors[0], 'err');
       return;
@@ -1874,10 +1874,10 @@
   // ---- Public API & Wiring -----------------------------------------------
   NS.open = (tab, payload) => {
     if (tab === 'import' && payload && payload.code) {
-      Promise.resolve(!window.MiniSketchAI && typeof window._msEnsureAI === 'function' ? window._msEnsureAI() : null)
+      Promise.resolve(!window.MiniKaryaAI && typeof window._msEnsureAI === 'function' ? window._msEnsureAI() : null)
         .then(() => {
-          if (window.MiniSketchAI && typeof window.MiniSketchAI.editExtension === 'function') {
-            window.MiniSketchAI.editExtension(payload.code, payload.meta || {});
+          if (window.MiniKaryaAI && typeof window.MiniKaryaAI.editExtension === 'function') {
+            window.MiniKaryaAI.editExtension(payload.code, payload.meta || {});
           }
         })
         .catch(() => {});
@@ -1893,8 +1893,8 @@
       }
       setTab((tab && tab !== 'import') ? tab : (activeTab || 'installed'));
     };
-    if (!el('ext-modal') && window.MiniSketchModals && window.MiniSketchModals.ensure) {
-      window.MiniSketchModals.ensure('ext-modal').then(openNow);
+    if (!el('ext-modal') && window.MiniKaryaModals && window.MiniKaryaModals.ensure) {
+      window.MiniKaryaModals.ensure('ext-modal').then(openNow);
       return;
     }
     openNow();
@@ -1944,7 +1944,7 @@
       autoChk.checked = isAutoUpdateEnabled();
       autoChk.addEventListener('change', () => {
         lsSet(AUTO_UPDATE_KEY, autoChk.checked ? '1' : '0');
-        if (window.MiniSketchCloud && window.MiniSketchCloud.scheduleSync) window.MiniSketchCloud.scheduleSync('prefs');
+        if (window.MiniKaryaCloud && window.MiniKaryaCloud.scheduleSync) window.MiniKaryaCloud.scheduleSync('prefs');
         if (autoChk.checked) NS.checkUpdates({ silent: false, autoApply: true });
       });
     }
@@ -1985,7 +1985,7 @@
       srvUrlEl.value = lsGet(SERVER_URL_KEY, '') || defaultServerUrl();
       srvUrlEl.addEventListener('change', () => {
         lsSet(SERVER_URL_KEY, srvUrlEl.value.trim());
-        if (window.MiniSketchCloud && window.MiniSketchCloud.scheduleSync) window.MiniSketchCloud.scheduleSync('prefs');
+        if (window.MiniKaryaCloud && window.MiniKaryaCloud.scheduleSync) window.MiniKaryaCloud.scheduleSync('prefs');
         checkServerHealth();
       });
     }
@@ -2006,15 +2006,15 @@
     }
     const pubCloudSignIn = el('ext-pub-cloud-signin');
     if (pubCloudSignIn) pubCloudSignIn.addEventListener('click', async () => {
-      if (window.MiniSketchCloud && window.MiniSketchCloud.signIn) {
-        await window.MiniSketchCloud.signIn();
+      if (window.MiniKaryaCloud && window.MiniKaryaCloud.signIn) {
+        await window.MiniKaryaCloud.signIn();
         syncCloudPublishStatus();
       }
     });
     const pubCloudBtn = el('ext-pub-send-cloud');
     if (pubCloudBtn) pubCloudBtn.addEventListener('click', publishToCloud);
-    if (window.MiniSketchCloud && window.MiniSketchCloud.onAuthChange) {
-      window.MiniSketchCloud.onAuthChange(() => {
+    if (window.MiniKaryaCloud && window.MiniKaryaCloud.onAuthChange) {
+      window.MiniKaryaCloud.onAuthChange(() => {
         syncCloudPublishStatus();
         const modal = el('ext-modal');
         if (modal && !modal.classList.contains('hidden') && activeTab === 'marketplace') renderMarketplace();
@@ -2050,8 +2050,8 @@
   // Modal DOM listeners inside #ext-modal wait until #ext-modal is mounted.
   function finishMount() {
     if (el('ext-modal')) wireExtModal();
-    else if (window.MiniSketchModals && window.MiniSketchModals.onMount) {
-      window.MiniSketchModals.onMount('ext-modal', wireExtModal);
+    else if (window.MiniKaryaModals && window.MiniKaryaModals.onMount) {
+      window.MiniKaryaModals.onMount('ext-modal', wireExtModal);
     }
     const sideCheckBtn = el('btn-ext-check-updates');
     if (sideCheckBtn && !sideCheckBtn.dataset.extBound) {
@@ -2065,8 +2065,8 @@
       });
     }
     syncUpdateControls();
-    if (isHttpOrigin() && window.MiniSketchTools && window.MiniSketchTools.getCatalogState) {
-      const hasTrackable = window.MiniSketchTools.getCatalogState().some(it => !it.builtIn && (it.catalogUrl || it.source === 'marketplace' || it.sourceUrl));
+    if (isHttpOrigin() && window.MiniKaryaTools && window.MiniKaryaTools.getCatalogState) {
+      const hasTrackable = window.MiniKaryaTools.getCatalogState().some(it => !it.builtIn && (it.catalogUrl || it.source === 'marketplace' || it.sourceUrl));
       if (hasTrackable) {
         setTimeout(() => {
           NS.checkUpdates({ silent: true, autoApply: isAutoUpdateEnabled() });
@@ -2077,8 +2077,8 @@
 
   NS.mount = (appApi) => {
     api = appApi;
-    if (window.MiniSketchTools && window.MiniSketchTools.onChange) {
-      window.MiniSketchTools.onChange(() => {
+    if (window.MiniKaryaTools && window.MiniKaryaTools.onChange) {
+      window.MiniKaryaTools.onChange(() => {
         const modal = el('ext-modal');
         if (modal && !modal.classList.contains('hidden')) {
           if (activeTab === 'installed') renderInstalled();

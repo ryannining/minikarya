@@ -1,5 +1,5 @@
 'use strict';
-// Cross-OS & PWA readiness verification probe for MiniSketch + KaryaCNC CAM.
+// Cross-OS & PWA readiness verification probe for MiniKarya + KaryaCNC CAM.
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
@@ -114,7 +114,7 @@ function invokeHandler(handler, method, url) {
     const swSrc = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
     const win = {};
     new Function('window', fs.readFileSync(path.join(ROOT, 'loader.js'), 'utf8'))(win);
-    const bundles = win.MiniSketchLoader.BUNDLES;
+    const bundles = win.MiniKaryaLoader.BUNDLES;
     for (const [bName, files] of Object.entries(bundles)) {
       for (const f of files) {
         assert.ok(swSrc.includes("'/" + f + "'"), 'sw.js missing bundle asset ' + f + ' (from ' + bName + ')');
@@ -148,7 +148,7 @@ function invokeHandler(handler, method, url) {
       assert.ok(fs.existsSync(path.join(dist, rel)), 'missing dist/' + rel);
     }
     const distSw = fs.readFileSync(path.join(dist, 'sw.js'), 'utf8');
-    assert.ok(!distSw.includes('"minisketch-v1"') && !distSw.includes("'minisketch-v1'"), 'dist/sw.js should stamp a unique build hash');
+    assert.ok(!distSw.includes('"minikarya-v1"') && !distSw.includes("'minikarya-v1'"), 'dist/sw.js should stamp a unique build hash');
   });
 
   const { handler } = require(path.join(ROOT, 'server/serve.js'));

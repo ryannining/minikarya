@@ -62,7 +62,7 @@ const build = (w) => new Function('w', `
   let state = w.state, ui = w.ui;
   let clipboard = null;
   let lastPastePoint = null;
-  const CLIP_MARK = '__MINISKETCH__';
+  const CLIP_MARK = '__MINIKARYA__';
   let clipPayloadText = '';
   const W = 800, H = 600, view = { zoom: 1, ox: 0, oy: 0 };
   const geometryEpoch = 1;

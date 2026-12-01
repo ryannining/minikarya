@@ -1,4 +1,4 @@
-// MiniSketch nesting engine — True NFP/IFP (No-Fit Polygon & Inner-Fit Polygon)
+// MiniKarya nesting engine — True NFP/IFP (No-Fit Polygon & Inner-Fit Polygon)
 // with Convex Decomposition + Linear-Time Minkowski Sum, Pairwise NFP Caching,
 // Exact Concave Part-in-Hole, Multi-Sheet Overflow, Upgraded GA + 3-Move Local
 // Search, and Sub-mm Binary-Search Compaction.
@@ -6,7 +6,7 @@
 // Classic script, no DOM, no imports. ClipperLib (tools/clipper.js) powers
 // exact polygon boolean ops & Path.offset(). Falls back cleanly to enhanced
 // scanline collision search if ClipperLib is absent. Exposed as
-// window.MiniSketchNest in the browser and module.exports under Node.
+// window.MiniKaryaNest in the browser and module.exports under Node.
 //
 // Conventions kept compatible with existing probes & app.js:
 //   - all engine coordinates are integer mm * GEOM_SCALE (GEOM_SCALE = 1000)
@@ -2912,7 +2912,7 @@ class NFPGA {
   getPerformanceStats() { return this.performanceStats; }
 }
 
-const MiniSketchNest = {
+const MiniKaryaNest = {
   GEOM_SCALE,
   Point,
   Path,
@@ -2923,6 +2923,6 @@ const MiniSketchNest = {
   NFPGA
 };
 
-if (typeof globalThis !== 'undefined') globalThis.MiniSketchNest = MiniSketchNest;
-if (typeof window !== 'undefined') window.MiniSketchNest = MiniSketchNest;
-if (typeof module !== 'undefined' && module.exports) module.exports = MiniSketchNest;
+if (typeof globalThis !== 'undefined') globalThis.MiniKaryaNest = MiniKaryaNest;
+if (typeof window !== 'undefined') window.MiniKaryaNest = MiniKaryaNest;
+if (typeof module !== 'undefined' && module.exports) module.exports = MiniKaryaNest;

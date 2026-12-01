@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# MiniSketch + KaryaCNC CAM — Go server launcher (macOS).
+# MiniKarya + KaryaCNC CAM — Go server launcher (macOS).
 # Reads the same variables as start-go-linux.sh; opens http://localhost:PORT.
 set -euo pipefail
 cd "$(dirname "$0")"
 
 PORT="${PORT:-8090}"
-BIN="server-go/bin/minisketch-go"
-if [ ! -x "$BIN" ] && [ -x "server-go/minisketch-go" ]; then
-  BIN="server-go/minisketch-go"
+BIN="server-go/bin/minikarya-go"
+if [ ! -x "$BIN" ] && [ -x "server-go/minikarya-go" ]; then
+  BIN="server-go/minikarya-go"
 fi
 
 if [ ! -x "$BIN" ]; then
@@ -17,7 +17,7 @@ if [ ! -x "$BIN" ]; then
     if ! command -v "$GO_BIN" >/dev/null 2>&1 && [ -n "${GOROOT:-}" ]; then
       GO_BIN="$GOROOT/bin/go"
     fi
-    ( cd server-go && CGO_ENABLED=0 "$GO_BIN" build -ldflags="-s -w" -o bin/minisketch-go . )
+    ( cd server-go && CGO_ENABLED=0 "$GO_BIN" build -ldflags="-s -w" -o bin/minikarya-go . )
   else
     echo ""
     echo "[ERROR] Binary Go tidak ditemukan: $BIN"
@@ -34,7 +34,7 @@ if curl -s -o /dev/null --max-time 2 "http://127.0.0.1:${PORT}/api/karyacnc/heal
 fi
 
 echo "============================================================"
-echo " MiniSketch + KaryaCNC CAM — Go server"
+echo " MiniKarya + KaryaCNC CAM — Go server"
 echo "============================================================"
 (sleep 1 && open "http://localhost:${PORT}/" >/dev/null 2>&1) &
 

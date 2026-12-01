@@ -78,7 +78,7 @@ function build(w) {
     body + '\nreturn { cncLoadSettings, cncSaveSettings, updateCncTolField };'
   )(
     w.settings, w.cnc, w.localStorage, w.document, w.clamp,
-    w.settingSpec, w.clampSetting, w.saveSettings, 'minisketch.cnc.v2'
+    w.settingSpec, w.clampSetting, w.saveSettings, 'minikarya.cnc.v2'
   );
 }
 
@@ -89,7 +89,7 @@ console.log('\n== a fresh start uses the Settings value ==');
   api.cncLoadSettings();
   check('cnc.tol follows settings.cncFlatten (0.05)', w.cnc.tol === 0.05, w.cnc.tol);
   check('the send window shows the same number', w.tolField.value === '0.05', w.tolField.value);
-  check('no record was invented', !w.store['minisketch.cnc.v2']);
+  check('no record was invented', !w.store['minikarya.cnc.v2']);
 
   w.settings.cncFlatten = 0.01;
   api.cncLoadSettings();
@@ -100,7 +100,7 @@ console.log('\n== an old record cannot override the Settings panel ==');
 {
   // what an older build left behind: its own copy of the tolerance
   const legacy = {
-    'minisketch.cnc.v2': JSON.stringify({
+    'minikarya.cnc.v2': JSON.stringify({
       host: '10.0.0.5', port: 9999, scope: 'visible', tol: 0.6, chain: false
     })
   };
@@ -111,7 +111,7 @@ console.log('\n== an old record cannot override the Settings panel ==');
   check('the legacy value is adopted once, not thrown away', w.cnc.tol === 0.6, w.cnc.tol);
   check('and it becomes the shared setting', w.settings.cncFlatten === 0.6, w.settings.cncFlatten);
   check('settings were persisted', w.savedSettingsCalls >= 1, w.savedSettingsCalls);
-  const rec = JSON.parse(w.store['minisketch.cnc.v2']);
+  const rec = JSON.parse(w.store['minikarya.cnc.v2']);
   check('the record is rewritten without its own tol', rec.tol === undefined,
     JSON.stringify(rec));
   check('host / port / scope / chain survive the migration',
@@ -138,7 +138,7 @@ console.log('\n== the send window writes the same single value ==');
   api.cncSaveSettings();
   check('the Settings value follows the send window', w.settings.cncFlatten === 0.015,
     w.settings.cncFlatten);
-  const rec = JSON.parse(w.store['minisketch.cnc.v2']);
+  const rec = JSON.parse(w.store['minikarya.cnc.v2']);
   check('the record still keeps no tolerance of its own', rec.tol === undefined);
   check('host / port / scope survive', rec.host === '127.0.0.1' && rec.port === 8887,
     JSON.stringify(rec));

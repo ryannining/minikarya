@@ -11,8 +11,8 @@
 (() => {
   'use strict';
 
-  const NS = window.MiniSketchTools;
-  const KEY = 'minisketch.v1.panelIklan';
+  const NS = window.MiniKaryaTools;
+  const KEY = 'minikarya.v1.panelIklan';
   const MODES = ['corners', 'leftright', 'topbottom'];
   const ARC_ERR = 0.02;        // mm: how far a sampled corner may stray from the arc
 

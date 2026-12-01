@@ -12,8 +12,8 @@
 (() => {
   'use strict';
 
-  const NS = window.MiniSketchTools;
-  const KEY = 'minisketch.v1.sashiko';
+  const NS = window.MiniKaryaTools;
+  const KEY = 'minikarya.v1.sashiko';
   const SCALE = 1000; // Clipper integer scale (1 mm = 1000 units)
 
   const PATTERNS = [

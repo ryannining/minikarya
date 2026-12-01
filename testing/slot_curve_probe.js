@@ -42,7 +42,7 @@ const slice = (name) => {
 function loadSlot() {
   let reg = null;
   const sandbox = {
-    window: { MiniSketchTools: { register: (t) => { reg = t; }, close: () => {} } },
+    window: { MiniKaryaTools: { register: (t) => { reg = t; }, close: () => {} } },
     console
   };
   sandbox.localStorage = {

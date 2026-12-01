@@ -1,10 +1,10 @@
 'use strict';
-// MiniSketch Offline-First Service Worker
+// MiniKarya Offline-First Service Worker
 // Caches core shell + all lazy bundles (KaryaCNC CAM, Nesting, Boolean, Trace, Fonts, Docs)
 // so desktop and mobile PWA installations work 100% offline.
 
-const CACHE_VERSION = 'minisketch-v1';
-const CACHE_NAME = 'minisketch-cache-' + CACHE_VERSION;
+const CACHE_VERSION = 'minikarya-v1';
+const CACHE_NAME = 'minikarya-cache-' + CACHE_VERSION;
 
 const CORE_ASSETS = [
   '/',
@@ -122,7 +122,7 @@ self.addEventListener('activate', (event) => {
     const keys = await caches.keys();
     await Promise.all(
       keys
-        .filter((k) => k.startsWith('minisketch-cache-') && k !== CACHE_NAME)
+        .filter((k) => k.startsWith('minikarya-cache-') && k !== CACHE_NAME)
         .map((k) => caches.delete(k))
     );
     await self.clients.claim();
@@ -179,7 +179,7 @@ self.addEventListener('fetch', (event) => {
         (await cache.match('/index.html')) ||
         (await cache.match('/'));
       if (cached) return cached;
-      return new Response('Offline — open MiniSketch once online to cache assets.', {
+      return new Response('Offline — open MiniKarya once online to cache assets.', {
         status: 503,
         headers: { 'Content-Type': 'text/plain; charset=utf-8' }
       });

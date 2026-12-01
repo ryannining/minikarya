@@ -11,7 +11,7 @@ if [ -s "$HOME/.nvm/nvm.sh" ]; then
 fi
 
 echo "============================================================"
-echo " MiniSketch + KaryaCNC CAM - Linux Local Server Launcher"
+echo " MiniKarya + KaryaCNC CAM - Linux Local Server Launcher"
 echo "============================================================"
 
 if ! command -v node >/dev/null 2>&1; then
@@ -38,7 +38,7 @@ open_browser() {
 }
 
 if node -e "const http=require('http');const r=http.get('http://127.0.0.1:${PORT}/api/karyacnc/health',res=>process.exit(res.statusCode===200?0:1));r.on('error',()=>process.exit(1));r.setTimeout(600,()=>{r.destroy();process.exit(1);});" >/dev/null 2>&1; then
-  echo "Server MiniSketch sudah berjalan di http://localhost:${PORT}/"
+  echo "Server MiniKarya sudah berjalan di http://localhost:${PORT}/"
   open_browser "http://localhost:${PORT}/"
   exit 0
 fi
