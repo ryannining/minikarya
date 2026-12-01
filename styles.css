@@ -6116,6 +6116,34 @@ body.touch-mode .ctx-bar {
   background: var(--accent-soft);
 }
 
+.cam-sec.is-used > .cam-sec-title {
+  background: rgba(56, 189, 248, 0.22);
+  border-left: 3px solid #38bdf8;
+  color: #f8fafc;
+}
+
+.cam-sec.is-used[open] > .cam-sec-title {
+  background: rgba(56, 189, 248, 0.30);
+}
+
+.cam-sec.is-used > .cam-sec-title .cam-sec-hint {
+  color: #bae6fd;
+}
+
+:root[data-theme="light"] .cam-sec.is-used > .cam-sec-title {
+  background: rgba(14, 165, 233, 0.18);
+  border-left: 3px solid #0284c7;
+  color: #0f172a;
+}
+
+:root[data-theme="light"] .cam-sec.is-used[open] > .cam-sec-title {
+  background: rgba(14, 165, 233, 0.26);
+}
+
+:root[data-theme="light"] .cam-sec.is-used > .cam-sec-title .cam-sec-hint {
+  color: #0369a1;
+}
+
 .cam-sec-title::-webkit-details-marker {
   display: none;
 }
@@ -6473,6 +6501,7 @@ body.touch-mode .ctx-bar {
 .cam-leg-dot.is-in { background: #fb923c; }
 .cam-leg-dot.is-mark { background: #f87171; }
 .cam-leg-dot.is-pocket { background: #c084fc; }
+.cam-leg-dot.is-vcarve { background: #22d3ee; }
 .cam-leg-dot.is-engrave { background: #60a5fa; }
 .cam-leg-dot.is-rapid { background: transparent; border-top: 2px dashed rgba(251, 191, 36, 0.72); height: 0; }
 
@@ -6480,6 +6509,7 @@ body.touch-mode .ctx-bar {
 :root[data-theme="light"] .cam-leg-dot.is-in { background: #ea580c; }
 :root[data-theme="light"] .cam-leg-dot.is-mark { background: #dc2626; }
 :root[data-theme="light"] .cam-leg-dot.is-pocket { background: #9333ea; }
+:root[data-theme="light"] .cam-leg-dot.is-vcarve { background: #0891b2; }
 :root[data-theme="light"] .cam-leg-dot.is-engrave { background: #2563eb; }
 :root[data-theme="light"] .cam-leg-dot.is-rapid { border-top-color: rgba(180, 83, 9, 0.72); }
 

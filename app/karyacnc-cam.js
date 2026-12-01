@@ -11,6 +11,7 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
 
   const PARAMS_KEY = 'minikarya.karyacnc.params.v1';
   const PROFILES_KEY = 'minikarya.karyacnc.profiles.v1';
+  const VIEW_KEY = 'minikarya.karyacnc.view.v1';
   const GCODE_ROW_H = 20;
   const GCODE_OVERSCAN = 15;
 
@@ -26,21 +27,29 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     zoom: 3,
     panX: 80,
     panY: 60,
+    viewMode: '2d',          // '2d' | '3d' (2.5D Isometric)
+    isoYaw: -35,             // deg
+    isoPitch: 35,            // deg (elevation from XY plane)
     dragging: false,
+    orbiting: false,
     dragStartX: 0,
     dragStartY: 0,
     dragOriginPanX: 0,
     dragOriginPanY: 0,
+    dragOriginYaw: -35,
+    dragOriginPitch: 35,
     mouseWorld: null,
     // Overlay layer toggles
     layers: {
       json: true,
       cut: true,
       pocket: true,
+      vcarve: true,
       engrave: true,
       rapid: true,
       arrows: true,
       markers: true,
+      swath: false,
       grid: true
     },
     // Inspector state (hidden by default for clean viewport and fast startup)
@@ -120,6 +129,42 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     } catch (e) {
       cam.profiles = {};
     }
+    try {
+      const v = JSON.parse(localStorage.getItem(VIEW_KEY) || 'null');
+      if (v && typeof v === 'object') {
+        if (v.viewMode === '2d' || v.viewMode === '3d') cam.viewMode = v.viewMode;
+        if (isFinite(Number(v.zoom)) && Number(v.zoom) > 0) cam.zoom = Number(v.zoom);
+        if (isFinite(Number(v.panX))) cam.panX = Number(v.panX);
+        if (isFinite(Number(v.panY))) cam.panY = Number(v.panY);
+        if (isFinite(Number(v.isoYaw))) cam.isoYaw = Number(v.isoYaw);
+        if (isFinite(Number(v.isoPitch))) cam.isoPitch = Number(v.isoPitch);
+        cam._hasSavedView = true;
+      }
+    } catch (e) { /* ignore */ }
+  }
+
+  let _saveViewTimer = 0;
+  function saveStoredView(immediate) {
+    cam._hasSavedView = true;
+    const write = () => {
+      _saveViewTimer = 0;
+      try {
+        localStorage.setItem(VIEW_KEY, JSON.stringify({
+          viewMode: cam.viewMode,
+          zoom: cam.zoom,
+          panX: cam.panX,
+          panY: cam.panY,
+          isoYaw: cam.isoYaw,
+          isoPitch: cam.isoPitch
+        }));
+      } catch (e) { /* ignore */ }
+    };
+    if (immediate) {
+      if (_saveViewTimer) { clearTimeout(_saveViewTimer); _saveViewTimer = 0; }
+      write();
+    } else if (!_saveViewTimer) {
+      _saveViewTimer = setTimeout(write, 180);
+    }
   }
 
   function saveStoredParams() {
@@ -188,7 +233,7 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
             </div>
           </details>
 
-          <details class="cam-sec" open>
+          <details class="cam-sec" data-cam-sec="cut">
             <summary class="cam-sec-title">Machine &amp; Cut <span class="cam-sec-hint">Black #000</span></summary>
             <div class="cam-sec-body">
               <div class="cam-grid-2">
@@ -223,7 +268,7 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
             </div>
           </details>
 
-          <details class="cam-sec" open>
+          <details class="cam-sec" data-cam-sec="tabs">
             <summary class="cam-sec-title">Cutting Tabs <span class="cam-sec-hint" id="cam-tab-mode-hint">CNC Z-lift · Maroon</span></summary>
             <div class="cam-sec-body">
               <div class="cam-chk-row">
@@ -259,17 +304,27 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
             </div>
           </details>
 
-          <details class="cam-sec">
+          <details class="cam-sec" data-cam-sec="pocket">
             <summary class="cam-sec-title">Pocket &amp; Auto-Drill <span class="cam-sec-hint">Purple · Small Holes</span></summary>
             <div class="cam-sec-body">
               <div class="cam-subhead">Pocket (Purple #800080)</div>
+              <label class="cam-field"><span>Strategy</span>
+                <select data-param="pocket.strategy">
+                  <option value="wave">Wave Path + Outer (Constant Load)</option>
+                  <option value="adaptive">Adaptive (DFS + Multi-Pass Slot)</option>
+                </select>
+              </label>
               <div class="cam-grid-2">
                 <label class="cam-field cam-only-cnc"><span>Pocket Z (mm)</span><input type="text" inputmode="decimal" spellcheck="false" data-num="1" data-step="0.1" data-min="0" data-max="100" data-param="pocket.depth"></label>
+                <label class="cam-field cam-only-cnc"><span>Pass Z (mm)</span><input type="text" inputmode="decimal" spellcheck="false" data-num="1" data-step="0.2" data-min="0.1" data-max="50" data-param="pocket.passDepth"></label>
                 <label class="cam-field"><span>Stepover (%)</span><input type="text" inputmode="decimal" spellcheck="false" data-num="1" data-step="5" data-min="10" data-max="95" data-param="pocket.stepoverPct"></label>
                 <label class="cam-field"><span>Feed (mm/s)</span><input type="text" inputmode="decimal" spellcheck="false" data-num="1" data-step="0.5" data-min="0.5" data-max="1000" data-param="pocket.feed"></label>
                 <label class="cam-field"><span>Power (%)</span><input type="text" inputmode="decimal" spellcheck="false" data-num="1" data-step="1" data-min="0" data-max="100" data-param="pocket.powerPct"></label>
               </div>
-              <label class="cam-chk"><input type="checkbox" data-param="pocket.spiralIn"><span>Inside-out clearing order</span></label>
+              <div class="cam-chk-row">
+                <label class="cam-chk"><input type="checkbox" data-param="pocket.spiralIn"><span>Inside-out order</span></label>
+                <label class="cam-chk" title="Flip pocket cut direction (Climb vs Conventional / Normal)"><input type="checkbox" data-param="pocket.climb"><span>Climb (flip direction)</span></label>
+              </div>
 
               <div class="cam-subhead">Auto-Drill (Small Black Holes)</div>
               <label class="cam-chk"><input type="checkbox" data-param="drill.autoConvert"><span>Auto-drill small closed loops</span></label>
@@ -283,7 +338,23 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
             </div>
           </details>
 
-          <details class="cam-sec" open>
+          <details class="cam-sec" data-cam-sec="vcarve">
+            <summary class="cam-sec-title">V-Carve <span class="cam-sec-hint">Cyan #00ffff</span></summary>
+            <div class="cam-sec-body">
+              <div class="cam-grid-2">
+                <label class="cam-field"><span>V-Angle (&deg;)</span><input type="text" inputmode="decimal" spellcheck="false" data-num="1" data-step="5" data-min="10" data-max="160" data-param="vcarve.vAngleDeg"></label>
+                <label class="cam-field"><span>Max Z (mm)</span><input type="text" inputmode="decimal" spellcheck="false" data-num="1" data-step="0.2" data-min="0.1" data-max="50" data-param="vcarve.maxDepth"></label>
+                <label class="cam-field"><span>Pass Z (mm)</span><input type="text" inputmode="decimal" spellcheck="false" data-num="1" data-step="0.2" data-min="0.1" data-max="50" data-param="vcarve.passDepth"></label>
+                <label class="cam-field"><span>Feed (mm/s)</span><input type="text" inputmode="decimal" spellcheck="false" data-num="1" data-step="1" data-min="0.5" data-max="1000" data-param="vcarve.feed"></label>
+                <label class="cam-field"><span>Power (%)</span><input type="text" inputmode="decimal" spellcheck="false" data-num="1" data-step="1" data-min="0" data-max="100" data-param="vcarve.powerPct"></label>
+                <label class="cam-field" title="Max interior angle (°) treated as sharp corner for Z=0 ramp (lower = cleaner curves)"><span>Corner &lt; (&deg;)</span><input type="text" inputmode="decimal" spellcheck="false" data-num="1" data-step="5" data-min="20" data-max="145" data-param="vcarve.cornerAngleDeg"></label>
+                <label class="cam-field" title="Max travel gap (mm) to stay down and continue G1 without lifting Z"><span>Stay Down (mm)</span><input type="text" inputmode="decimal" spellcheck="false" data-num="1" data-step="0.1" data-min="0" data-max="20" data-param="vcarve.stayDownMm"></label>
+              </div>
+              <label class="cam-chk"><input type="checkbox" data-param="vcarve.cornerSharpen"><span>3D corner sharpening (ramp Z to 0)</span></label>
+            </div>
+          </details>
+
+          <details class="cam-sec" data-cam-sec="engrave">
             <summary class="cam-sec-title">Engrave &amp; Mark <span class="cam-sec-hint">Blue · Red</span></summary>
             <div class="cam-sec-body">
               <div class="cam-subhead">Engrave (Blue #0000ff)</div>
@@ -316,7 +387,7 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
             </div>
           </details>
 
-          <details class="cam-sec">
+          <details class="cam-sec" data-cam-sec="sort">
             <summary class="cam-sec-title">Sort &amp; Custom G-Code</summary>
             <div class="cam-sec-body">
               <label class="cam-chk"><input type="checkbox" data-param="sort.safeInsideOut"><span>Safe inside-out (holes first)</span></label>
@@ -348,15 +419,21 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
               <button type="button" class="cam-lyr-btn is-on" data-cam-layer="json" title="Received JSON vector paths">JSON</button>
               <button type="button" class="cam-lyr-btn is-on" data-cam-layer="cut" title="Cut toolpath (G1)">Cut</button>
               <button type="button" class="cam-lyr-btn is-on" data-cam-layer="pocket" title="Pocket toolpath">Pocket</button>
+              <button type="button" class="cam-lyr-btn is-on" data-cam-layer="vcarve" title="V-Carve 3D toolpath (Cyan)">V-Carve</button>
               <button type="button" class="cam-lyr-btn is-on" data-cam-layer="engrave" title="Engrave scanlines">Engrave</button>
               <button type="button" class="cam-lyr-btn is-on" data-cam-layer="rapid" title="Rapid travel moves (G0)">Rapid</button>
               <button type="button" class="cam-lyr-btn is-on" data-cam-layer="arrows" title="Toolpath direction arrows">Arrows</button>
               <button type="button" class="cam-lyr-btn is-on" data-cam-layer="markers" title="Tabs, Dogbones &amp; Drills">Tabs/Drill</button>
+              <button type="button" class="cam-lyr-btn" data-cam-layer="swath" title="Physical tool / V-bit cut width preview">Bit Width</button>
               <button type="button" class="cam-lyr-btn is-on" data-cam-layer="grid" title="Millimetre grid">Grid</button>
             </div>
           </div>
           <div class="cam-toolbar-right">
             <span class="cam-stats-inline" id="cam-stats-inline">No job loaded</span>
+            <div class="cam-mode-switch" role="group" aria-label="Preview Projection" style="margin:0;">
+              <button type="button" class="cam-mode-btn is-on" id="cam-btn-view2d" title="Top-down 2D view">2D</button>
+              <button type="button" class="cam-mode-btn" id="cam-btn-view3d" title="2.5D Isometric view (Right-drag or Alt+drag to orbit Z)">2.5D</button>
+            </div>
             <button type="button" class="btn ghost small" id="cam-btn-fit" title="Fit view to job">Fit</button>
             <button type="button" class="btn ghost small" id="cam-btn-1to1" title="Reset zoom 1:1">1:1</button>
             <button type="button" class="btn ghost small" id="cam-btn-inspector" aria-expanded="false" title="Show / hide G-code &amp; JSON inspector">G-Code</button>
@@ -372,6 +449,7 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
               <span class="cam-leg-item"><i class="cam-leg-dot is-in"></i>In</span>
               <span class="cam-leg-item"><i class="cam-leg-dot is-mark"></i>Mark</span>
               <span class="cam-leg-item"><i class="cam-leg-dot is-pocket"></i>Pocket</span>
+              <span class="cam-leg-item"><i class="cam-leg-dot is-vcarve"></i>V-Carve</span>
               <span class="cam-leg-item"><i class="cam-leg-dot is-engrave"></i>Engrave</span>
               <span class="cam-leg-item"><i class="cam-leg-dot is-rapid"></i>Rapid</span>
             </div>
@@ -677,7 +755,7 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     cam.activeLineIdx = -1;
 
     updateUiPopulated(dtMs);
-    if (shouldFit) fitView();
+    if (shouldFit && !cam._hasSavedView) fitView();
     else renderCanvas(false);
     return cam.result;
   }
@@ -762,8 +840,33 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     }
   }
 
+  function syncUsedSections(autoOpen) {
+    const res = cam.result;
+    const c = (res && res.stats && res.stats.pathCountsByOp) || {};
+    const imgs = (res && res.stats && res.stats.imageCount) || 0;
+    const hasTabs = c.cut > 0 && ((res && res.stats && res.stats.tabCount > 0) || !!(cam.params && cam.params.tabs && cam.params.tabs.enabled));
+    const usedMap = {
+      pricing: false,
+      cut: (c.cut || 0) > 0,
+      tabs: hasTabs,
+      pocket: (c.pocket || 0) > 0 || (c.drill || 0) > 0,
+      vcarve: (c.vcarve || 0) > 0,
+      engrave: (c.engrave || 0) > 0 || (c.mark || 0) > 0 || imgs > 0,
+      sort: false
+    };
+    document.querySelectorAll('.cam-sec[data-cam-sec]').forEach(det => {
+      const key = det.getAttribute('data-cam-sec');
+      const isUsed = !!usedMap[key];
+      det.classList.toggle('is-used', isUsed);
+      if (autoOpen) det.open = isUsed;
+    });
+  }
+
   function updateUiPopulated(dtMs) {
     const res = cam.result;
+    const isNewJob = cam._lastJobJsonRef !== cam.jobJson;
+    cam._lastJobJsonRef = cam.jobJson;
+    syncUsedSections(isNewJob);
     const empty = document.getElementById('cam-empty');
     if (empty) empty.classList.add('hidden');
 
@@ -953,12 +1056,13 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
   const _dashEmpty = [];
   const _dash2 = [0, 0];
   const _dash44 = [4, 4];
-  const _moveDrawOrder = ['rapid', 'engrave', 'pocket', 'cut_in', 'cut_out', 'cut', 'mark', 'drill'];
+  const _moveDrawOrder = ['rapid', 'engrave', 'pocket', 'vcarve', 'cut_in', 'cut_out', 'cut', 'mark', 'drill'];
   const _palDark = {
     cut_out: '#38bdf8',
     cut_in: '#fb923c',
     cut: '#38bdf8',
     pocket: '#c084fc',
+    vcarve: '#22d3ee',
     engrave: '#60a5fa',
     mark: '#f87171',
     drill: '#f472b6',
@@ -969,6 +1073,7 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     cut_in: '#ea580c',
     cut: '#0284c7',
     pocket: '#9333ea',
+    vcarve: '#0891b2',
     engrave: '#2563eb',
     mark: '#dc2626',
     drill: '#db2777',
@@ -983,7 +1088,9 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
       (L.engrave ? 8 : 0) |
       (L.rapid ? 16 : 0) |
       (L.arrows ? 32 : 0) |
-      (L.markers ? 64 : 0);
+      (L.markers ? 64 : 0) |
+      (L.vcarve ? 128 : 0) |
+      (L.swath ? 256 : 0);
   }
 
   function getCanvasMetrics() {
@@ -1010,9 +1117,70 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     return { canvas, ctx, w, h, dpr };
   }
 
+  function getIsoOrigin() {
+    const b = cam.result && cam.result.stats && cam.result.stats.bbox;
+    if (b && (b.width > 0 || b.height > 0)) {
+      return { cx: (b.minX + b.maxX) * 0.5, cy: (b.minY + b.maxY) * 0.5 };
+    }
+    return { cx: 0, cy: 0 };
+  }
+
+  function project3D(x, y, z, out) {
+    const orig = getIsoOrigin();
+    const yaw = cam.isoYaw * Math.PI / 180;
+    const pitch = cam.isoPitch * Math.PI / 180;
+    const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
+    const sp = Math.sin(pitch), cp = Math.cos(pitch);
+    const dx = x - orig.cx, dy = y - orig.cy;
+    const rx = dx * cyaw - dy * syaw;
+    const ry = dx * syaw + dy * cyaw;
+    const wx = orig.cx + rx;
+    const wy = orig.cy + ry * sp - z * cp;
+    const sx = cam.panX + wx * cam.zoom;
+    const sy = cam.panY + wy * cam.zoom;
+    if (out) { out.x = sx; out.y = sy; return out; }
+    return { x: sx, y: sy };
+  }
+
+  function getGridStepMm() {
+    let step = 10;
+    const px10 = 10 * cam.zoom;
+    if (px10 < 14) step = 50;
+    if (50 * cam.zoom < 14) step = 100;
+    if (px10 > 120) step = 1;
+    return step;
+  }
+
+  function updateHudCoords(wx, wy) {
+    const hud = cam._dom.hudCoords || (cam._dom.hudCoords = document.getElementById('cam-hud-coords'));
+    if (!hud) return;
+    const gridTxt = 'Grid ' + getGridStepMm() + 'mm';
+    if (cam.viewMode === '3d') {
+      hud.textContent = gridTxt + ' · 2.5D Yaw ' + Math.round(cam.isoYaw) + '°  Pitch ' + Math.round(cam.isoPitch) + '°';
+    } else {
+      const xStr = isFinite(wx) ? wx.toFixed(2) : '0.00';
+      const yStr = isFinite(wy) ? wy.toFixed(2) : '0.00';
+      hud.textContent = gridTxt + ' · X ' + xStr + '  Y ' + yStr;
+    }
+  }
+
+  function setViewMode(mode) {
+    cam.viewMode = mode === '3d' ? '3d' : '2d';
+    const b2 = document.getElementById('cam-btn-view2d');
+    const b3 = document.getElementById('cam-btn-view3d');
+    if (b2) b2.classList.toggle('is-on', cam.viewMode === '2d');
+    if (b3) b3.classList.toggle('is-on', cam.viewMode === '3d');
+    saveStoredView(true);
+    renderCanvas(false);
+  }
+
   function fitView() {
     const m = getCanvasMetrics();
     if (!m) return;
+    if (cam.viewMode === '3d') {
+      cam.isoYaw = -35;
+      cam.isoPitch = 35;
+    }
     if (!cam.result || !cam.result.stats || (cam.result.stats.bbox.width <= 0 && cam.result.stats.bbox.height <= 0)) {
       cam.zoom = 3;
       cam.panX = m.w * 0.15;
@@ -1022,6 +1190,44 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     }
     const b = cam.result.stats.bbox;
     const pad = 56;
+    if (cam.viewMode === '3d') {
+      const orig = getIsoOrigin();
+      const yaw = cam.isoYaw * Math.PI / 180;
+      const pitch = cam.isoPitch * Math.PI / 180;
+      const cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
+      const sp = Math.sin(pitch), cp = Math.cos(pitch);
+      let zMin = 0, zMax = (cam.params && cam.params.machine ? cam.params.machine.safeZ : 5) || 5;
+      const moves = cam.result.moves || [];
+      for (let i = 0; i < moves.length; i++) {
+        if (moves[i].z1 < zMin) zMin = moves[i].z1;
+        if (moves[i].z2 < zMin) zMin = moves[i].z2;
+        if (moves[i].z1 > zMax) zMax = moves[i].z1;
+        if (moves[i].z2 > zMax) zMax = moves[i].z2;
+      }
+      let pMinX = Infinity, pMinY = Infinity, pMaxX = -Infinity, pMaxY = -Infinity;
+      const xs = [b.minX, b.maxX], ys = [b.minY, b.maxY], zs = [zMin, zMax];
+      for (let ix = 0; ix < 2; ix++) {
+        for (let iy = 0; iy < 2; iy++) {
+          for (let iz = 0; iz < 2; iz++) {
+            const dx = xs[ix] - orig.cx, dy = ys[iy] - orig.cy;
+            const rx = dx * cyaw - dy * syaw;
+            const ry = dx * syaw + dy * cyaw;
+            const wx = orig.cx + rx;
+            const wy = orig.cy + ry * sp - zs[iz] * cp;
+            if (wx < pMinX) pMinX = wx; if (wx > pMaxX) pMaxX = wx;
+            if (wy < pMinY) pMinY = wy; if (wy > pMaxY) pMaxY = wy;
+          }
+        }
+      }
+      const bw = Math.max(1, pMaxX - pMinX);
+      const bh = Math.max(1, pMaxY - pMinY);
+      cam.zoom = Math.max(0.05, Math.min(80, Math.min((m.w - pad * 2) / bw, (m.h - pad * 2) / bh)));
+      cam.panX = m.w * 0.5 - ((pMinX + pMaxX) * 0.5) * cam.zoom;
+      cam.panY = m.h * 0.5 - ((pMinY + pMaxY) * 0.5) * cam.zoom;
+      saveStoredView(true);
+      renderCanvas(false);
+      return;
+    }
     const bw = Math.max(1, b.width);
     const bh = Math.max(1, b.height);
     const zx = (m.w - pad * 2) / bw;
@@ -1031,6 +1237,7 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     const cy = (b.minY + b.maxY) * 0.5;
     cam.panX = m.w * 0.5 - cx * cam.zoom;
     cam.panY = m.h * 0.5 - cy * cam.zoom;
+    saveStoredView(true);
     renderCanvas(false);
   }
 
@@ -1362,6 +1569,7 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
   function isMoveStyleVisible(styleKey) {
     if (styleKey === 'rapid') return cam.layers.rapid;
     if (styleKey === 'pocket') return cam.layers.pocket;
+    if (styleKey === 'vcarve') return cam.layers.vcarve;
     if (styleKey === 'engrave') return cam.layers.engrave;
     return cam.layers.cut;
   }
@@ -1369,8 +1577,99 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
   function layerVisibleForMove(mv) {
     if (mv.isRapid) return cam.layers.rapid;
     if (mv.type === 'pocket') return cam.layers.pocket;
+    if (mv.type === 'vcarve') return cam.layers.vcarve;
     if (mv.type === 'engrave') return cam.layers.engrave;
     return cam.layers.cut;
+  }
+
+  function drawBitWidthSwath(ctx, res, snap, isScrubbing, dark, palette) {
+    if (!cam.layers.swath || !res || !Array.isArray(res.moves) || !res.moves.length) return;
+    const moves = res.moves;
+    const activeMoveIdx = snap ? snap.moveIdx : moves.length;
+    const limit = isScrubbing ? Math.min(moves.length, activeMoveIdx) : moves.length;
+    const dia = Math.max(0.1, Number(cam.params && cam.params.machine && cam.params.machine.toolDiameter) || 0.2);
+    const vAng = (cam.params && cam.params.vcarve && Number(cam.params.vcarve.vAngleDeg)) || 90;
+    const tanHalf = Math.max(0.05, Math.tan((vAng * 0.5) * Math.PI / 180));
+    const isLaser = !!(cam.params && cam.params.machine && cam.params.machine.mode === 'laser');
+
+    ctx.save();
+    ctx.globalAlpha = dark ? 0.26 : 0.22;
+
+    // 1. V-Carve tapered capsules (width = 2 * |Z| * tan(vAngle/2))
+    if (cam.layers.vcarve) {
+      ctx.fillStyle = palette.vcarve;
+      ctx.beginPath();
+      let anyVc = false;
+      for (let i = 0; i < limit; i++) {
+        const mv = moves[i];
+        if (mv.isRapid || mv.type !== 'vcarve') continue;
+        const r1 = isLaser ? dia * 0.5 : (mv.z1 < 0 ? Math.max(0.04, -mv.z1 * tanHalf) : 0);
+        const r2 = isLaser ? dia * 0.5 : (mv.z2 < 0 ? Math.max(0.04, -mv.z2 * tanHalf) : 0);
+        if (r1 <= 0.01 && r2 <= 0.01) continue;
+        const dx = mv.x2 - mv.x1, dy = mv.y2 - mv.y1;
+        const len = Math.hypot(dx, dy);
+        if (len > 1e-4) {
+          const dr = r1 - r2;
+          if (Math.abs(dr) < len - 1e-5) {
+            const ux = dx / len, uy = dy / len;
+            const nx = -uy, ny = ux;
+            const sinA = dr / len;
+            const cosA = Math.sqrt(Math.max(0, 1 - sinA * sinA));
+            const t1x = ux * sinA + nx * cosA, t1y = uy * sinA + ny * cosA;
+            const t2x = ux * sinA - nx * cosA, t2y = uy * sinA - ny * cosA;
+            ctx.moveTo(mv.x1 + r1 * t1x, mv.y1 + r1 * t1y);
+            ctx.lineTo(mv.x2 + r2 * t1x, mv.y2 + r2 * t1y);
+            ctx.lineTo(mv.x2 + r2 * t2x, mv.y2 + r2 * t2y);
+            ctx.lineTo(mv.x1 + r1 * t2x, mv.y1 + r1 * t2y);
+            ctx.closePath();
+          }
+          if (r1 > 0.02) {
+            ctx.moveTo(mv.x1 + r1, mv.y1);
+            ctx.arc(mv.x1, mv.y1, r1, 0, Math.PI * 2);
+          }
+          if (r2 > 0.02) {
+            ctx.moveTo(mv.x2 + r2, mv.y2);
+            ctx.arc(mv.x2, mv.y2, r2, 0, Math.PI * 2);
+          }
+          anyVc = true;
+        } else {
+          const rm = Math.max(r1, r2);
+          if (rm > 0.02) {
+            ctx.moveTo(mv.x2 + rm, mv.y2);
+            ctx.arc(mv.x2, mv.y2, rm, 0, Math.PI * 2);
+            anyVc = true;
+          }
+        }
+      }
+      if (anyVc) ctx.fill();
+    }
+
+    // 2. Constant-diameter tool/kerf swaths (Cut, Pocket, Mark, Engrave, Drill)
+    const groups = new Map();
+    for (let i = 0; i < limit; i++) {
+      const mv = moves[i];
+      if (mv.isRapid || mv.type === 'vcarve' || !layerVisibleForMove(mv)) continue;
+      if (!isLaser && mv.z1 >= 0 && mv.z2 >= 0) continue;
+      const sk = mv.type || 'cut';
+      let arr = groups.get(sk);
+      if (!arr) { arr = []; groups.set(sk, arr); }
+      arr.push(mv);
+    }
+    ctx.lineWidth = dia;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.setLineDash(_dashEmpty);
+    for (const [sk, arr] of groups) {
+      ctx.strokeStyle = palette[sk] || palette.cut;
+      ctx.beginPath();
+      for (let i = 0; i < arr.length; i++) {
+        const mv = arr[i];
+        ctx.moveTo(mv.x1, mv.y1);
+        ctx.lineTo(mv.x2, mv.y2);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
   }
 
   function drawVectorLayers(ctx, res, cache, w, h, dpr, zoom, panX, panY, dark, palette, snap, isScrubbing) {
@@ -1382,6 +1681,9 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
 
     // World-space transform for Path2D layers
     ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, dpr * panX, dpr * panY);
+
+    // 2a. Physical Tool / V-Bit Cut Width Swath (underneath crisp CAD & toolpath lines)
+    drawBitWidthSwath(ctx, res, snap, isScrubbing, dark, palette);
 
     // 2b. Bitmap Engrave raster overlays (clipped to #ffff00 yellow boundary)
     if (cam.layers.engrave && res && Array.isArray(res.bitmapOverlays) && res.bitmapOverlays.length) {
@@ -1693,6 +1995,229 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     });
   }
 
+  function renderCanvas3D(ctx, w, h, dpr, dark) {
+    const res = cam.result;
+    const palette = dark ? _palDark : _palLight;
+    const snap = getSimSnapshot();
+    const isScrubbing = !!(snap && cam.sim.progress < 0.9999);
+    const pA = { x: 0, y: 0 }, pB = { x: 0, y: 0 };
+
+    // 1. 3D Grid on Z=0 plane around job bounds (or origin)
+    if (cam.layers.grid) {
+      const step = getGridStepMm();
+      const bb = res && res.stats && res.stats.bbox;
+      const gx0 = bb && bb.width > 0 ? Math.floor((bb.minX - 20) / step) * step : -50;
+      const gx1 = bb && bb.width > 0 ? Math.ceil((bb.maxX + 20) / step) * step : 150;
+      const gy0 = bb && bb.height > 0 ? Math.floor((bb.minY - 20) / step) * step : -50;
+      const gy1 = bb && bb.height > 0 ? Math.ceil((bb.maxY + 20) / step) * step : 150;
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = dark ? 'rgba(255,255,255,0.05)' : 'rgba(15,23,42,0.065)';
+      ctx.beginPath();
+      for (let x = gx0; x <= gx1; x += step) {
+        project3D(x, gy0, 0, pA); project3D(x, gy1, 0, pB);
+        ctx.moveTo(pA.x, pA.y); ctx.lineTo(pB.x, pB.y);
+      }
+      for (let y = gy0; y <= gy1; y += step) {
+        project3D(gx0, y, 0, pA); project3D(gx1, y, 0, pB);
+        ctx.moveTo(pA.x, pA.y); ctx.lineTo(pB.x, pB.y);
+      }
+      ctx.stroke();
+
+      // 3D XYZ Origin Axes
+      const axLen = Math.max(15, Math.min(40, step * 2));
+      const o0 = project3D(0, 0, 0);
+      const px = project3D(axLen, 0, 0);
+      const py = project3D(0, axLen, 0);
+      const pz = project3D(0, 0, axLen * 0.65);
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = dark ? 'rgba(239,68,68,0.75)' : 'rgba(220,38,38,0.75)';
+      ctx.beginPath(); ctx.moveTo(o0.x, o0.y); ctx.lineTo(px.x, px.y); ctx.stroke();
+      ctx.strokeStyle = dark ? 'rgba(34,197,94,0.75)' : 'rgba(22,163,74,0.75)';
+      ctx.beginPath(); ctx.moveTo(o0.x, o0.y); ctx.lineTo(py.x, py.y); ctx.stroke();
+      ctx.strokeStyle = dark ? 'rgba(56,189,248,0.85)' : 'rgba(2,132,199,0.85)';
+      ctx.beginPath(); ctx.moveTo(o0.x, o0.y); ctx.lineTo(pz.x, pz.y); ctx.stroke();
+      ctx.font = '600 10px ui-monospace, monospace';
+      ctx.fillStyle = dark ? 'rgba(239,68,68,0.9)' : '#dc2626'; ctx.fillText('X', px.x + 3, px.y + 3);
+      ctx.fillStyle = dark ? 'rgba(34,197,94,0.9)' : '#16a34a'; ctx.fillText('Y', py.x + 3, py.y + 3);
+      ctx.fillStyle = dark ? 'rgba(56,189,248,0.95)' : '#0284c7'; ctx.fillText('Z+', pz.x + 3, pz.y - 3);
+    }
+
+    if (!res) return;
+
+    // 2. 3D Stock Bounding Box Wireframe (Z=0 top surface + Z=minZ bottom)
+    const bb = res.stats && res.stats.bbox;
+    if (bb && (bb.width > 0 || bb.height > 0)) {
+      let minZ = 0;
+      const moves = res.moves || [];
+      for (let i = 0; i < moves.length; i++) {
+        if (moves[i].z1 < minZ) minZ = moves[i].z1;
+        if (moves[i].z2 < minZ) minZ = moves[i].z2;
+      }
+      const c00 = project3D(bb.minX, bb.minY, 0);
+      const c10 = project3D(bb.maxX, bb.minY, 0);
+      const c11 = project3D(bb.maxX, bb.maxY, 0);
+      const c01 = project3D(bb.minX, bb.maxY, 0);
+      ctx.strokeStyle = dark ? 'rgba(148,163,184,0.38)' : 'rgba(100,116,139,0.45)';
+      ctx.setLineDash(_dash44);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(c00.x, c00.y); ctx.lineTo(c10.x, c10.y); ctx.lineTo(c11.x, c11.y); ctx.lineTo(c01.x, c01.y); ctx.closePath();
+      if (minZ < -0.05) {
+        const b00 = project3D(bb.minX, bb.minY, minZ);
+        const b10 = project3D(bb.maxX, bb.minY, minZ);
+        const b11 = project3D(bb.maxX, bb.maxY, minZ);
+        const b01 = project3D(bb.minX, bb.maxY, minZ);
+        ctx.moveTo(b00.x, b00.y); ctx.lineTo(b10.x, b10.y); ctx.lineTo(b11.x, b11.y); ctx.lineTo(b01.x, b01.y); ctx.closePath();
+        ctx.moveTo(c00.x, c00.y); ctx.lineTo(b00.x, b00.y);
+        ctx.moveTo(c10.x, c10.y); ctx.lineTo(b10.x, b10.y);
+        ctx.moveTo(c11.x, c11.y); ctx.lineTo(b11.x, b11.y);
+        ctx.moveTo(c01.x, c01.y); ctx.lineTo(b01.x, b01.y);
+      }
+      ctx.stroke();
+      ctx.setLineDash(_dashEmpty);
+    }
+
+    // 3. Affine-projected Z=0 plane for Bitmap Overlays & JSON Source Overlay
+    const pO = project3D(0, 0, 0);
+    const pX = project3D(1, 0, 0);
+    const pY = project3D(0, 1, 0);
+    const ax = pX.x - pO.x, ay = pX.y - pO.y;
+    const bx = pY.x - pO.x, by = pY.y - pO.y;
+
+    if (cam.layers.swath) {
+      ctx.save();
+      ctx.setTransform(dpr * ax, dpr * ay, dpr * bx, dpr * by, dpr * pO.x, dpr * pO.y);
+      drawBitWidthSwath(ctx, res, snap, isScrubbing, dark, palette);
+      ctx.restore();
+    }
+
+    if (cam.layers.engrave && Array.isArray(res.bitmapOverlays) && res.bitmapOverlays.length) {
+      ctx.save();
+      ctx.setTransform(dpr * ax, dpr * ay, dpr * bx, dpr * by, dpr * pO.x, dpr * pO.y);
+      ctx.imageSmoothingEnabled = false;
+      for (const ov of res.bitmapOverlays) {
+        if (ov && ov.canvas) ctx.drawImage(ov.canvas, ov.x, ov.y, ov.w, ov.h);
+      }
+      ctx.restore();
+    }
+
+    if (cam.layers.json && Array.isArray(res.sourceOverlay) && res.sourceOverlay.length) {
+      ctx.save();
+      ctx.lineWidth = 1;
+      for (let i = 0; i < res.sourceOverlay.length; i++) {
+        const it = res.sourceOverlay[i];
+        const pts = it.pts;
+        if (!pts || pts.length < 2) continue;
+        ctx.strokeStyle = it.color === '#00ff00'
+          ? (dark ? 'rgba(34,197,94,0.4)' : 'rgba(22,163,74,0.45)')
+          : (it.color === '#000000' ? (dark ? 'rgba(226,232,240,0.32)' : 'rgba(15,23,42,0.28)') : it.color);
+        ctx.globalAlpha = it.color === '#000000' || it.color === '#00ff00' ? 1 : (dark ? 0.5 : 0.45);
+        ctx.beginPath();
+        project3D(pts[0][0], pts[0][1], 0, pA);
+        ctx.moveTo(pA.x, pA.y);
+        for (let k = 1; k < pts.length; k++) {
+          project3D(pts[k][0], pts[k][1], 0, pB);
+          ctx.lineTo(pB.x, pB.y);
+        }
+        if (it.closed) ctx.closePath();
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 4. 3D G-Code Moves (projected with Z elevation)
+    const moves = res.moves || [];
+    const activeMoveIdx = snap ? snap.moveIdx : moves.length;
+    const byStyle = new Map();
+    for (let s = 0; s < _moveDrawOrder.length; s++) byStyle.set(_moveDrawOrder[s], []);
+    const limit = isScrubbing ? Math.min(moves.length, activeMoveIdx) : moves.length;
+    for (let i = 0; i < limit; i++) {
+      const mv = moves[i];
+      const sk = mv.isRapid ? 'rapid' : (mv.type || 'cut');
+      if (!isMoveStyleVisible(sk)) continue;
+      let arr = byStyle.get(sk);
+      if (!arr) { arr = []; byStyle.set(sk, arr); }
+      arr.push(mv);
+    }
+
+    for (let s = 0; s < _moveDrawOrder.length; s++) {
+      const sk = _moveDrawOrder[s];
+      const arr = byStyle.get(sk);
+      if (!arr || !arr.length) continue;
+      ctx.strokeStyle = palette[sk] || palette.cut;
+      if (sk === 'rapid') {
+        ctx.lineWidth = 1;
+        ctx.setLineDash(_dash44);
+      } else {
+        ctx.lineWidth = sk === 'engrave' ? 1.15 : (sk === 'vcarve' ? 1.85 : 1.75);
+        ctx.setLineDash(_dashEmpty);
+      }
+      ctx.beginPath();
+      for (let i = 0; i < arr.length; i++) {
+        const mv = arr[i];
+        project3D(mv.x1, mv.y1, mv.z1, pA);
+        project3D(mv.x2, mv.y2, mv.z2, pB);
+        ctx.moveTo(pA.x, pA.y);
+        ctx.lineTo(pB.x, pB.y);
+      }
+      ctx.stroke();
+    }
+    ctx.setLineDash(_dashEmpty);
+
+    // Partial active move during scrubbing
+    if (isScrubbing && snap && activeMoveIdx < moves.length) {
+      const am = moves[activeMoveIdx];
+      if (layerVisibleForMove(am)) {
+        ctx.strokeStyle = am.isRapid ? palette.rapid : (palette[am.type] || palette.cut);
+        ctx.lineWidth = am.isRapid ? 1.2 : 2.2;
+        if (am.isRapid) ctx.setLineDash(_dash44);
+        project3D(am.x1, am.y1, am.z1, pA);
+        project3D(snap.x, snap.y, snap.z, pB);
+        ctx.beginPath();
+        ctx.moveTo(pA.x, pA.y);
+        ctx.lineTo(pB.x, pB.y);
+        ctx.stroke();
+        ctx.setLineDash(_dashEmpty);
+      }
+    }
+
+    // 5. 3D Toolhead Reticle + vertical drop line to Z=0
+    if (snap) {
+      const ptTool = project3D(snap.x, snap.y, snap.z);
+      const ptBase = project3D(snap.x, snap.y, 0);
+      const activeCut = !snap.isRapid && (cam.params.machine.mode === 'laser' ? snap.power > 0 : snap.z < -0.01);
+      const col = activeCut ? '#ef4444' : '#4f8cff';
+      ctx.strokeStyle = dark ? 'rgba(148,163,184,0.55)' : 'rgba(71,85,105,0.55)';
+      ctx.setLineDash(_dash2);
+      _dash2[0] = 3; _dash2[1] = 3;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(ptBase.x, ptBase.y);
+      ctx.lineTo(ptTool.x, ptTool.y);
+      ctx.stroke();
+      ctx.setLineDash(_dashEmpty);
+
+      ctx.beginPath();
+      ctx.arc(ptBase.x, ptBase.y, 3, 0, Math.PI * 2);
+      ctx.fillStyle = dark ? 'rgba(148,163,184,0.45)' : 'rgba(71,85,105,0.45)';
+      ctx.fill();
+
+      const toolRpx = Math.max(5, (cam.params.machine.toolDiameter * 0.5) * cam.zoom);
+      ctx.beginPath();
+      ctx.arc(ptTool.x, ptTool.y, toolRpx, 0, Math.PI * 2);
+      ctx.fillStyle = activeCut ? 'rgba(239,68,68,0.22)' : 'rgba(79,140,255,0.18)';
+      ctx.fill();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(ptTool.x, ptTool.y, 2.5, 0, Math.PI * 2);
+      ctx.fillStyle = col;
+      ctx.fill();
+    }
+  }
+
   function renderCanvas(interactive) {
     const m = getCanvasMetrics();
     if (!m) return;
@@ -1704,13 +2229,16 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     ctx.fillStyle = dark ? '#11161d' : '#ffffff';
     ctx.fillRect(0, 0, w, h);
 
+    if (cam.viewMode === '3d') {
+      renderCanvas3D(ctx, w, h, dpr, dark);
+      ctx.restore();
+      updateHudCoords(cam.mouseWorld ? cam.mouseWorld[0] : 0, cam.mouseWorld ? cam.mouseWorld[1] : 0);
+      return;
+    }
+
     // 1. Adaptive metric grid
     if (cam.layers.grid) {
-      let step = 10;
-      const px10 = 10 * cam.zoom;
-      if (px10 < 14) step = 50;
-      if (50 * cam.zoom < 14) step = 100;
-      if (px10 > 120) step = 1;
+      const step = getGridStepMm();
       const wx0 = -cam.panX / cam.zoom;
       const wy0 = -cam.panY / cam.zoom;
       const wx1 = (w - cam.panX) / cam.zoom;
@@ -1892,6 +2420,7 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     }
 
     ctx.restore();
+    updateHudCoords(cam.mouseWorld ? cam.mouseWorld[0] : 0, cam.mouseWorld ? cam.mouseWorld[1] : 0);
   }
 
   // ---- Simulation Playback -------------------------------------------------
@@ -2579,7 +3108,17 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
       });
     });
 
-    // Fit & 1:1 & Inspector toggle
+    // Fit & 1:1 & 2D/2.5D & Inspector toggle
+    const v2Btn = document.getElementById('cam-btn-view2d');
+    const v3Btn = document.getElementById('cam-btn-view3d');
+    if (v2Btn) {
+      v2Btn.classList.toggle('is-on', cam.viewMode === '2d');
+      v2Btn.addEventListener('click', () => setViewMode('2d'));
+    }
+    if (v3Btn) {
+      v3Btn.classList.toggle('is-on', cam.viewMode === '3d');
+      v3Btn.addEventListener('click', () => setViewMode('3d'));
+    }
     const fitBtn = document.getElementById('cam-btn-fit');
     if (fitBtn) fitBtn.addEventListener('click', fitView);
     const oneBtn = document.getElementById('cam-btn-1to1');
@@ -2863,19 +3402,34 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
         };
       };
 
+      canvas.addEventListener('contextmenu', (ev) => {
+        if (cam.viewMode === '3d') ev.preventDefault();
+      });
+
       canvas.addEventListener('pointerdown', (ev) => {
         activePtrs.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
         try { canvas.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
         cam._rectDirty = true;
         if (activePtrs.size === 1) {
           pinchState = null;
-          cam.dragging = true;
-          cam.dragStartX = ev.clientX;
-          cam.dragStartY = ev.clientY;
-          cam.dragOriginPanX = cam.panX;
-          cam.dragOriginPanY = cam.panY;
+          if (cam.viewMode === '3d' && (ev.button === 2 || ev.altKey)) {
+            cam.orbiting = true;
+            cam.dragging = false;
+            cam.dragStartX = ev.clientX;
+            cam.dragStartY = ev.clientY;
+            cam.dragOriginYaw = cam.isoYaw;
+            cam.dragOriginPitch = cam.isoPitch;
+          } else {
+            cam.orbiting = false;
+            cam.dragging = true;
+            cam.dragStartX = ev.clientX;
+            cam.dragStartY = ev.clientY;
+            cam.dragOriginPanX = cam.panX;
+            cam.dragOriginPanY = cam.panY;
+          }
         } else if (activePtrs.size >= 2) {
           cam.dragging = false;
+          cam.orbiting = false;
           const m = getPinchMetrics();
           const rect = getRect();
           if (m) {
@@ -2902,8 +3456,7 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
         const wy = (sy - cam.panY) / cam.zoom;
         if (!cam.mouseWorld) cam.mouseWorld = [wx, wy];
         else { cam.mouseWorld[0] = wx; cam.mouseWorld[1] = wy; }
-        const hud = cam._dom.hudCoords || (cam._dom.hudCoords = document.getElementById('cam-hud-coords'));
-        if (hud) hud.textContent = 'X ' + wx.toFixed(2) + '  Y ' + wy.toFixed(2);
+        updateHudCoords(wx, wy);
 
         if (activePtrs.size >= 2 && pinchState) {
           const m = getPinchMetrics();
@@ -2914,11 +3467,18 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
             const curSy = m.midY - rect.top;
             cam.panX = curSx - pinchState.worldX * cam.zoom;
             cam.panY = curSy - pinchState.worldY * cam.zoom;
+            saveStoredView(false);
             scheduleRender(true);
           }
+        } else if (cam.orbiting && activePtrs.size === 1) {
+          cam.isoYaw = cam.dragOriginYaw + (ev.clientX - cam.dragStartX) * 0.45;
+          cam.isoPitch = Math.max(8, Math.min(88, cam.dragOriginPitch + (ev.clientY - cam.dragStartY) * 0.35));
+          saveStoredView(false);
+          scheduleRender(true);
         } else if (cam.dragging && activePtrs.size === 1) {
           cam.panX = cam.dragOriginPanX + (ev.clientX - cam.dragStartX);
           cam.panY = cam.dragOriginPanY + (ev.clientY - cam.dragStartY);
+          saveStoredView(false);
           scheduleRender(true);
         }
       });
@@ -2929,15 +3489,17 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
         if (activePtrs.size === 1) {
           const remaining = Array.from(activePtrs.values())[0];
           pinchState = null;
+          cam.orbiting = false;
           cam.dragging = true;
           cam.dragStartX = remaining.x;
           cam.dragStartY = remaining.y;
           cam.dragOriginPanX = cam.panX;
           cam.dragOriginPanY = cam.panY;
         } else if (activePtrs.size === 0) {
-          const wasInteractive = cam.dragging || !!pinchState;
+          const wasInteractive = cam.dragging || cam.orbiting || !!pinchState;
           pinchState = null;
           cam.dragging = false;
+          cam.orbiting = false;
           if (wasInteractive && cam._crispTimer) {
             clearTimeout(cam._crispTimer);
             cam._crispTimer = 0;
@@ -2962,6 +3524,7 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
         cam.zoom = Math.max(0.05, Math.min(120, cam.zoom * factor));
         cam.panX = sx - wx * cam.zoom;
         cam.panY = sy - wy * cam.zoom;
+        saveStoredView(false);
         scheduleRender(true);
       }, { passive: false });
 
@@ -3033,7 +3596,7 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     requestAnimationFrame(() => {
       if (!isCamVisible()) return;
       cam._rectDirty = true;
-      if (cam.result) fitView();
+      if (cam.result && !cam._hasSavedView) fitView();
       else renderCanvas(false);
     });
   }

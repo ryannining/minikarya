@@ -11992,6 +11992,7 @@
       const groups = new Map();
       for (const loop of getLoops()) {
         if (skip && loopTouchesEntitySet(loop, skip)) continue;
+        if (loopIsYellowClip(loop)) continue;
         const d = loopFrameData(loop);
         if (!d.visible || !d.path) continue;
         const onActive = loopLayerId(loop) === ui.activeLayer;
@@ -12031,6 +12032,16 @@
   }
 
   // The layer a loop lives on: the first entity that makes it up.
+  function loopIsYellowClip(loop) {
+    if (!loop) return false;
+    const isYellow = (ent) => !!ent && String(colorOf(ent) || '').toLowerCase() === '#ffff00';
+    if (loop.circle) return isYellow(state.entities[loop.entity]);
+    if (loop.splineEntity != null) return isYellow(state.entities[loop.splineEntity]);
+    const steps = loop.steps || [];
+    if (!steps.length) return false;
+    return steps.every(st => isYellow(state.entities[st.edge.entity]));
+  }
+
   function loopLayerId(loop) {
     if (!loop) return null;
     if (loop.circle) {

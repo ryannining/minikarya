@@ -70,11 +70,24 @@
       minSegLen: 8              // minimum adjacent segment length (mm)
     },
     pocket: {
+      strategy: 'wave',         // 'wave' (geodesic wave + outer) | 'adaptive' (DFS + multi-pass slot)
       depth: 2.0,               // mm
-      stepoverPct: 55,          // % of toolDiameter
+      passDepth: 1.5,           // max Z stepdown per pass (mm)
+      stepoverPct: 45,          // % of toolDiameter
       feed: 14,                 // mm/s
       powerPct: 80,             // %
-      spiralIn: true            // inside-out clearing order
+      spiralIn: true,           // inside-out clearing order
+      climb: false              // false = Conventional (Normal), true = Climb
+    },
+    vcarve: {
+      vAngleDeg: 90,            // V-bit included angle (deg)
+      maxDepth: 5.0,            // max cut depth (mm)
+      passDepth: 2.5,           // max Z stepdown per pass (mm)
+      feed: 20,                 // mm/s
+      powerPct: 100,            // %
+      cornerSharpen: true,      // ramp Z up to 0 into sharp corners
+      cornerAngleDeg: 100,      // max interior angle (deg) treated as sharp corner
+      stayDownMm: 0.5           // max gap (mm) to continue G1 without Z lift
     },
     drill: {
       autoConvert: true,        // convert small closed loops to center drill
@@ -137,93 +150,51 @@
     }
   };
 
-  // ---- Built-in Material Presets (Router CNC & Laser) ----------------------
+  // ---- Built-in Read-Only Material Presets (Router CNC & Laser) ------------
+  // CSV: Name,Speed(mm/s),Repeat,MaterialPrice(/cm2),RatePrice(/min)[,ZDown(mm)]
   const MATERIAL_PRESETS = [
-    {
-      id: 'cnc-plywood-3mm',
-      name: 'CNC · Plywood 3mm (Ø3.175)',
-      patch: {
-        machine: { mode: 'cnc', toolDiameter: 3.175, safeZ: 5 },
-        cut: { feed: 16, travel: 80, repeat: 2, zDown: 3.4, powerPct: 100, climb: false },
-        tabs: { enabled: true, height: 1.2, length: 3, everyMm: 200, maxTabs: 6, insideTabs: false },
-        pocket: { depth: 1.5, stepoverPct: 55, feed: 18 },
-        drill: { autoConvert: true, maxLength: 7, depth: 3.4, feed: 8, peckStep: 1.8 },
-        pricing: { matPerCm2: 5, ratePerMin: 2000 }
-      }
-    },
-    {
-      id: 'cnc-mdf-6mm',
-      name: 'CNC · MDF / Triplek 6mm (Ø3.175)',
-      patch: {
-        machine: { mode: 'cnc', toolDiameter: 3.175, safeZ: 6 },
-        cut: { feed: 14, travel: 80, repeat: 3, zDown: 6.4, powerPct: 100, climb: false },
-        tabs: { enabled: true, height: 1.5, length: 3.5, everyMm: 220, maxTabs: 6, insideTabs: false },
-        pocket: { depth: 3.0, stepoverPct: 55, feed: 16 },
-        drill: { autoConvert: true, maxLength: 7, depth: 6.4, feed: 7, peckStep: 2.2 },
-        pricing: { matPerCm2: 9, ratePerMin: 2000 }
-      }
-    },
-    {
-      id: 'cnc-acrylic-3mm',
-      name: 'CNC · Akrilik 3mm (Ø2.0)',
-      patch: {
-        machine: { mode: 'cnc', toolDiameter: 2.0, safeZ: 5 },
-        cut: { feed: 10, travel: 70, repeat: 3, zDown: 3.3, powerPct: 100, climb: true, rampDown: true },
-        tabs: { enabled: true, height: 1.0, length: 2.5, everyMm: 160, maxTabs: 6, insideTabs: false },
-        pocket: { depth: 1.2, stepoverPct: 45, feed: 10 },
-        drill: { autoConvert: true, maxLength: 5, depth: 3.3, feed: 5, peckStep: 1.0 },
-        pricing: { matPerCm2: 42, ratePerMin: 2000 }
-      }
-    },
-    {
-      id: 'cnc-acp-4mm',
-      name: 'CNC · ACP 4mm (Ø3.175)',
-      patch: {
-        machine: { mode: 'cnc', toolDiameter: 3.175, safeZ: 6 },
-        cut: { feed: 15, travel: 90, repeat: 2, zDown: 4.3, powerPct: 100, climb: false },
-        tabs: { enabled: true, height: 1.2, length: 4.0, everyMm: 280, maxTabs: 6, insideTabs: false },
-        pocket: { depth: 2.2, stepoverPct: 55, feed: 16 },
-        drill: { autoConvert: true, maxLength: 7, depth: 4.3, feed: 7, peckStep: 2.0 },
-        pricing: { matPerCm2: 29, ratePerMin: 2000 }
-      }
-    },
-    {
-      id: 'laser-plywood-3mm',
-      name: 'Laser · Plywood 3mm (Cut + Micro-Tab)',
-      patch: {
-        machine: { mode: 'laser', toolDiameter: 0.15, safeZ: 0 },
-        cut: { feed: 12, travel: 150, repeat: 1, zDown: 0, powerPct: 90 },
-        tabs: { enabled: true, height: 0, length: 0.6, everyMm: 140, maxTabs: 6, insideTabs: false },
-        engrave: { feed: 180, powerPct: 35, outlinePass: true, outlineFeed: 50, outlinePowerPct: 45, lineSpacingMm: 0.2, bidirectional: true, engraveFirst: true },
-        mark: { enabled: true, feed: 45, powerPct: 20 },
-        pricing: { matPerCm2: 5, ratePerMin: 2000 }
-      }
-    },
-    {
-      id: 'laser-acrylic-3mm',
-      name: 'Laser · Akrilik 3mm (CO2)',
-      patch: {
-        machine: { mode: 'laser', toolDiameter: 0.2, safeZ: 0 },
-        cut: { feed: 10, travel: 180, repeat: 1, zDown: 0, powerPct: 85 },
-        tabs: { enabled: false, height: 0, length: 0.5, everyMm: 160, maxTabs: 4, insideTabs: false },
-        engrave: { feed: 220, powerPct: 30, outlinePass: true, outlineFeed: 60, outlinePowerPct: 35, lineSpacingMm: 0.18, bidirectional: true, engraveFirst: true },
-        mark: { enabled: true, feed: 60, powerPct: 18 },
-        pricing: { matPerCm2: 42, ratePerMin: 2000 }
-      }
-    },
-    {
-      id: 'laser-paper-card',
-      name: 'Laser · Kertas / Karton (Micro-Tab)',
-      patch: {
-        machine: { mode: 'laser', toolDiameter: 0.1, safeZ: 0 },
-        cut: { feed: 35, travel: 200, repeat: 1, zDown: 0, powerPct: 45 },
-        tabs: { enabled: true, height: 0, length: 0.4, everyMm: 80, maxTabs: 6, insideTabs: false },
-        engrave: { feed: 200, powerPct: 20, outlinePass: false, lineSpacingMm: 0.2, bidirectional: true, engraveFirst: true },
-        mark: { enabled: true, feed: 80, powerPct: 15 },
-        pricing: { matPerCm2: 2, ratePerMin: 1500 }
-      }
-    }
-  ];
+    ['Laser Akrilik 1.5mm', 10, 1, 30, 2000],
+    ['Laser Akrilik 2mm', 8, 1, 32, 2000],
+    ['Laser Akrilik 2mm Warna', 8, 1, 37, 2000],
+    ['Laser Akrilik 3mm', 6, 1, 42, 2000],
+    ['Laser Akrilik 3mm Warna', 6, 1, 47, 2000],
+    ['Laser Akrilik 4mm', 4, 1, 52, 2000],
+    ['Laser Akrilik 4mm Warna', 4, 1, 57, 2000],
+    ['Laser Akrilik 5mm', 3, 1, 62, 2000],
+    ['Laser Akrilik 5mm Warna', 3, 1, 67, 2000],
+    ['Laser Akrilik 6mm', 2, 1, 72, 2000],
+    ['Laser Akrilik 6mm Warna', 2, 1, 77, 2000],
+    ['Laser Triplek 3mm', 8, 1, 5, 2000],
+    ['Laser Triplek 5mm', 6, 1, 7, 2000],
+    ['Laser Triplek 9mm', 6, 2, 11, 2000],
+    ['Laser Triplek 15mm', 6, 3, 17, 2000],
+    ['MDF Hijau 3mm', 6, 1, 7, 2000],
+    ['CNC MDF-H 6mm', 30, 3, 9, 2000, 7],
+    ['CNC MDF-H 9.5mm', 30, 4, 12, 2000, 10],
+    ['CNC ACP 3mm', 20, 1, 22, 2000, 4.5],
+    ['CNC ACP 4mm', 25, 2, 29, 2000, 6],
+    ['CNC PVC 5mm', 40, 1, 25, 2000, 6],
+    ['CNC PVC 9mm', 40, 2, 35, 2000, 10]
+  ].map(([name, feed, repeat, matPerCm2, ratePerMin, zDown]) => {
+    const isCnc = /^CNC\b/i.test(name);
+    const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    return {
+      id,
+      name,
+      patch: isCnc
+        ? {
+            machine: { mode: 'cnc', toolDiameter: 3.175, safeZ: 5 },
+            cut: { feed, travel: 90, repeat, zDown: zDown || 5, powerPct: 100 },
+            drill: { depth: zDown || 5 },
+            pricing: { matPerCm2, ratePerMin }
+          }
+        : {
+            machine: { mode: 'laser', toolDiameter: 0.2, safeZ: 0 },
+            cut: { feed, travel: 150, repeat, zDown: 0, powerPct: 100 },
+            pricing: { matPerCm2, ratePerMin }
+          }
+    };
+  });
 
   // ---- Utility Helpers -----------------------------------------------------
   function deepClone(obj) {
@@ -302,11 +273,26 @@
     p.dogbone.maxAngleDeg = num(p.dogbone.maxAngleDeg, 110, 10, 175);
     p.dogbone.minSegLen = num(p.dogbone.minSegLen, 8, 0.5, 500);
 
+    p.pocket.strategy = (p.pocket.strategy === 'adaptive') ? 'adaptive' : 'wave';
     p.pocket.depth = num(p.pocket.depth, 2.0, 0, 100);
-    p.pocket.stepoverPct = num(p.pocket.stepoverPct, 55, 10, 95);
+    p.pocket.passDepth = num(p.pocket.passDepth, 1.5, 0.1, 50);
+    p.pocket.stepoverPct = num(p.pocket.stepoverPct, 45, 10, 95);
     p.pocket.feed = num(p.pocket.feed, 14, 0.5, 1000);
     p.pocket.powerPct = num(p.pocket.powerPct, 80, 0, 100);
     p.pocket.spiralIn = p.pocket.spiralIn !== false;
+    p.pocket.climb = !!p.pocket.climb;
+
+    const vcIn = (p.vcarve && typeof p.vcarve === 'object') ? p.vcarve : {};
+    p.vcarve = {
+      vAngleDeg: num(vcIn.vAngleDeg, 90, 10, 160),
+      maxDepth: num(vcIn.maxDepth, 5.0, 0.1, 50),
+      passDepth: num(vcIn.passDepth, 2.5, 0.1, 50),
+      feed: num(vcIn.feed, 20, 0.5, 1000),
+      powerPct: num(vcIn.powerPct, 100, 0, 100),
+      cornerSharpen: vcIn.cornerSharpen !== false,
+      cornerAngleDeg: num(vcIn.cornerAngleDeg, 100, 20, 145),
+      stayDownMm: num(vcIn.stayDownMm, 0.5, 0, 20)
+    };
 
     p.drill.autoConvert = !!p.drill.autoConvert;
     p.drill.maxLength = num(p.drill.maxLength, 7, 0, 200);
@@ -414,7 +400,7 @@
     if (b >= 180 && r <= 60 && g <= 100) return 'engrave';    // Blue (#0000ff)
     if (r >= 90 && b >= 90 && g <= 80) return 'pocket';       // Purple (#800080)
     if (g >= 110 && r <= 60 && b <= 60) return 'guide';       // Green (#00ff00 / #008000) -> Guide (ignored)
-    if (b >= 180 && g >= 180 && r <= 60) return 'engrave';    // Cyan fallback -> engrave
+    if (b >= 180 && g >= 180 && r <= 60) return 'vcarve';     // Cyan (#00ffff) -> V-Carve
     if (r >= 90 && r <= 160 && g <= 40 && b <= 40) return 'cuttab';
     return 'cut';                                             // Black (#000000) or default
   }
@@ -867,7 +853,847 @@
     return flat;
   }
 
+  // ---- Optimal DFS Region-Tree Pocket Clearing (Constant Load via Multi-Pass Slot) ----
+  function generateAdaptivePocketPaths(outerPts, holePolys, toolDia, stepoverPct, spiralIn, ClipperLib) {
+    if (!ClipperLib || outerPts.length < 3) return [];
+    const r = Math.max(0.1, toolDia * 0.5);
+    const step = Math.max(0.1, toolDia * ((stepoverPct || 45) / 100));
+
+    let currentPolys = [];
+    try {
+      const c = new ClipperLib.Clipper();
+      const outerC = toClipperPath(signedArea(outerPts) >= 0 ? outerPts : outerPts.slice().reverse());
+      c.AddPath(outerC, ClipperLib.PolyType.ptSubject, true);
+      if (holePolys && holePolys.length) {
+        for (const h of holePolys) {
+          const hc = toClipperPath(signedArea(h) >= 0 ? h : h.slice().reverse());
+          c.AddPath(hc, ClipperLib.PolyType.ptClip, true);
+        }
+      }
+      const diffSol = new ClipperLib.Paths();
+      c.Execute(ClipperLib.ClipType.ctDifference, diffSol, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
+      const co0 = new ClipperLib.ClipperOffset(2.0, 0.02 * CLIPPER_SCALE);
+      co0.AddPaths(diffSol, ClipperLib.JoinType.jtRound, ClipperLib.EndType.etClosedPolygon);
+      const sol0 = new ClipperLib.Paths();
+      co0.Execute(sol0, -r * CLIPPER_SCALE);
+      currentPolys = sol0;
+    } catch (err) {
+      return [];
+    }
+
+    const levels = [];
+    let guard = 0;
+    while (currentPolys && currentPolys.length > 0 && guard < 250) {
+      guard++;
+      const ringSet = [];
+      for (let i = 0; i < currentPolys.length; i++) {
+        let simp = currentPolys[i];
+        if (ClipperLib.JS && typeof ClipperLib.JS.Lighten === 'function') {
+          simp = ClipperLib.JS.Lighten(simp, 0.015 * CLIPPER_SCALE);
+        }
+        const poly = fromClipperPath(simp);
+        if (poly.length >= 3 && Math.abs(signedArea(poly)) > 1e-4) {
+          ringSet.push({ pts: poly, bounds: polyBounds(poly), children: [] });
+        }
+      }
+      if (!ringSet.length) break;
+      levels.push(ringSet);
+
+      const co = new ClipperLib.ClipperOffset(2.0, 0.02 * CLIPPER_SCALE);
+      co.AddPaths(currentPolys, ClipperLib.JoinType.jtRound, ClipperLib.EndType.etClosedPolygon);
+      const nextSol = new ClipperLib.Paths();
+      co.Execute(nextSol, -step * CLIPPER_SCALE);
+      currentPolys = nextSol;
+    }
+    if (!levels.length) return [];
+
+    // Link each inner ring (level L+1) to its enclosing parent ring (level L)
+    for (let li = 0; li < levels.length - 1; li++) {
+      const parents = levels[li];
+      const children = levels[li + 1];
+      for (let ci = 0; ci < children.length; ci++) {
+        const ch = children[ci];
+        const pt = ch.pts[0];
+        let bestParent = null;
+        for (let pi = 0; pi < parents.length; pi++) {
+          const par = parents[pi];
+          if (pt[0] < par.bounds.minX || pt[0] > par.bounds.maxX || pt[1] < par.bounds.minY || pt[1] > par.bounds.maxY) continue;
+          if (pointInPoly(pt, par.pts)) { bestParent = par; break; }
+        }
+        if (bestParent) bestParent.children.push(ch);
+      }
+    }
+
+    // Depth-First Traversal: finish each sub-pocket completely before moving to the next
+    const ordered = [];
+    function visitNode(node, isTopOuter) {
+      if (spiralIn !== false) {
+        for (let i = 0; i < node.children.length; i++) {
+          visitNode(node.children[i], false);
+        }
+        ordered.push({ pts: node.pts, isSlot: node.children.length === 0 });
+      } else {
+        ordered.push({ pts: node.pts, isSlot: isTopOuter });
+        for (let i = 0; i < node.children.length; i++) {
+          visitNode(node.children[i], false);
+        }
+      }
+    }
+    for (let i = 0; i < levels[0].length; i++) {
+      visitNode(levels[0][i], true);
+    }
+    return ordered;
+  }
+
+  // ---- Geodesic Wave Path + Outer Finish Pocket Clearing -------------------
+  function generateWavePocketPaths(outerPts, holePolys, toolDia, stepoverPct, climb, ClipperLib) {
+    if (!ClipperLib || outerPts.length < 3) return [];
+    const r = Math.max(0.1, toolDia * 0.5);
+    const step = Math.max(0.15, toolDia * ((stepoverPct || 45) / 100));
+    const finishAllow = Math.min(0.15, r * 0.25);
+
+    let safePaths = [];
+    let roughPaths = [];
+    try {
+      const c = new ClipperLib.Clipper();
+      const outerC = toClipperPath(signedArea(outerPts) >= 0 ? outerPts : outerPts.slice().reverse());
+      c.AddPath(outerC, ClipperLib.PolyType.ptSubject, true);
+      if (holePolys && holePolys.length) {
+        for (const h of holePolys) {
+          const hc = toClipperPath(signedArea(h) >= 0 ? h : h.slice().reverse());
+          c.AddPath(hc, ClipperLib.PolyType.ptClip, true);
+        }
+      }
+      const diffSol = new ClipperLib.Paths();
+      c.Execute(ClipperLib.ClipType.ctDifference, diffSol, ClipperLib.PolyFillType.pftNonZero, ClipperLib.PolyFillType.pftNonZero);
+
+      const coSafe = new ClipperLib.ClipperOffset(2.0, 0.02 * CLIPPER_SCALE);
+      coSafe.AddPaths(diffSol, ClipperLib.JoinType.jtRound, ClipperLib.EndType.etClosedPolygon);
+      coSafe.Execute(safePaths, -r * CLIPPER_SCALE);
+
+      const coRough = new ClipperLib.ClipperOffset(2.0, 0.02 * CLIPPER_SCALE);
+      coRough.AddPaths(diffSol, ClipperLib.JoinType.jtRound, ClipperLib.EndType.etClosedPolygon);
+      coRough.Execute(roughPaths, -(r + finishAllow) * CLIPPER_SCALE);
+    } catch (err) {
+      return [];
+    }
+
+    const safePolys = safePaths.map(p => fromClipperPath(p)).filter(p => p.length >= 3);
+    const roughPolys = roughPaths.map(p => fromClipperPath(p)).filter(p => p.length >= 3);
+    if (!safePolys.length) return [];
+
+    // 1. Build 2D grid over roughPolys for geodesic wavefront propagation
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (let i = 0; i < roughPolys.length; i++) {
+      const p = roughPolys[i];
+      for (let k = 0; k < p.length; k++) {
+        if (p[k][0] < minX) minX = p[k][0];
+        if (p[k][1] < minY) minY = p[k][1];
+        if (p[k][0] > maxX) maxX = p[k][0];
+        if (p[k][1] > maxY) maxY = p[k][1];
+      }
+    }
+
+    const result = [];
+    if (roughPolys.length && maxX > minX && maxY > minY) {
+      const w = maxX - minX, h = maxY - minY;
+      const cell = Math.max(Math.min(step * 0.35, 0.8), Math.max(w, h) / 170, 0.25);
+      const nx = Math.max(4, Math.ceil(w / cell) + 3);
+      const ny = Math.max(4, Math.ceil(h / cell) + 3);
+      const ox = minX - cell, oy = minY - cell;
+      const total = nx * ny;
+      const mask = new Uint8Array(total);
+      const dist = new Float64Array(total);
+      dist.fill(1e9);
+
+      for (let iy = 0; iy < ny; iy++) {
+        const py = oy + iy * cell;
+        for (let ix = 0; ix < nx; ix++) {
+          const px = ox + ix * cell;
+          let inside = false;
+          for (let pi = 0; pi < roughPolys.length; pi++) {
+            if (pointInPoly([px, py], roughPolys[pi])) inside = !inside;
+          }
+          if (inside) mask[iy * nx + ix] = 1;
+        }
+      }
+
+      // Seed wavefront along the bottom-most valid row (or minY edge)
+      const heapIdx = [];
+      const heapDist = [];
+      function pushHeap(idx, d) {
+        heapIdx.push(idx);
+        heapDist.push(d);
+        let c = heapIdx.length - 1;
+        while (c > 0) {
+          const p = (c - 1) >> 1;
+          if (heapDist[p] <= heapDist[c]) break;
+          let ti = heapIdx[p]; heapIdx[p] = heapIdx[c]; heapIdx[c] = ti;
+          let td = heapDist[p]; heapDist[p] = heapDist[c]; heapDist[c] = td;
+          c = p;
+        }
+      }
+      function popHeap() {
+        const topI = heapIdx[0], topD = heapDist[0];
+        const li = heapIdx.pop(), ld = heapDist.pop();
+        if (heapIdx.length) {
+          heapIdx[0] = li; heapDist[0] = ld;
+          let p = 0, n = heapIdx.length;
+          while (true) {
+            let l = p * 2 + 1, r2 = l + 1, sm = p;
+            if (l < n && heapDist[l] < heapDist[sm]) sm = l;
+            if (r2 < n && heapDist[r2] < heapDist[sm]) sm = r2;
+            if (sm === p) break;
+            let ti = heapIdx[p]; heapIdx[p] = heapIdx[sm]; heapIdx[sm] = ti;
+            let td = heapDist[p]; heapDist[p] = heapDist[sm]; heapDist[sm] = td;
+            p = sm;
+          }
+        }
+        return [topI, topD];
+      }
+
+      let seedY = -1;
+      for (let iy = 0; iy < ny && seedY < 0; iy++) {
+        for (let ix = 0; ix < nx; ix++) {
+          if (mask[iy * nx + ix]) { seedY = iy; break; }
+        }
+      }
+      if (seedY >= 0) {
+        for (let ix = 0; ix < nx; ix++) {
+          const idx = seedY * nx + ix;
+          if (mask[idx]) {
+            dist[idx] = 0;
+            pushHeap(idx, 0);
+          }
+        }
+      }
+
+      // 8-neighbor Dijkstra wavefront (diffracts smoothly around reflex corners & holes)
+      const nbrs = [
+        [1, 0, cell], [-1, 0, cell], [0, 1, cell], [0, -1, cell],
+        [1, 1, cell * 1.41421356], [-1, 1, cell * 1.41421356],
+        [1, -1, cell * 1.41421356], [-1, -1, cell * 1.41421356]
+      ];
+      let maxDist = 0;
+      while (heapIdx.length) {
+        const [u, du] = popHeap();
+        if (du > dist[u] + 1e-9) continue;
+        if (du > maxDist) maxDist = du;
+        const ux = u % nx, uy = (u / nx) | 0;
+        for (let k = 0; k < 8; k++) {
+          const vx = ux + nbrs[k][0], vy = uy + nbrs[k][1];
+          if (vx < 0 || vx >= nx || vy < 0 || vy >= ny) continue;
+          const v = vy * nx + vx;
+          if (!mask[v]) continue;
+          const nd = du + nbrs[k][2];
+          if (nd < dist[v]) {
+            dist[v] = nd;
+            pushHeap(v, nd);
+          }
+        }
+      }
+
+      // 2. Extract smooth isolines via Marching Squares at d = 0.5*step, 1.5*step, ...
+      function extractIsolineSegs(iso) {
+        const segs = [];
+        for (let iy = 0; iy < ny - 1; iy++) {
+          for (let ix = 0; ix < nx - 1; ix++) {
+            const i0 = iy * nx + ix, i1 = i0 + 1, i2 = i0 + nx + 1, i3 = i0 + nx;
+            if (!mask[i0] || !mask[i1] || !mask[i2] || !mask[i3]) continue;
+            const d0 = dist[i0], d1 = dist[i1], d2 = dist[i2], d3 = dist[i3];
+            const b0 = d0 >= iso ? 1 : 0, b1 = d1 >= iso ? 2 : 0, b2 = d2 >= iso ? 4 : 0, b3 = d3 >= iso ? 8 : 0;
+            const cfg = b0 | b1 | b2 | b3;
+            if (cfg === 0 || cfg === 15) continue;
+            const x0 = ox + ix * cell, y0 = oy + iy * cell;
+            const interp = (va, vb, xa, ya, xb, yb) => {
+              const t = Math.abs(vb - va) > 1e-9 ? (iso - va) / (vb - va) : 0.5;
+              const tc = Math.max(0, Math.min(1, t));
+              return [xa + (xb - xa) * tc, ya + (yb - ya) * tc];
+            };
+            const e0 = () => interp(d0, d1, x0, y0, x0 + cell, y0);
+            const e1 = () => interp(d1, d2, x0 + cell, y0, x0 + cell, y0 + cell);
+            const e2 = () => interp(d3, d2, x0, y0 + cell, x0 + cell, y0 + cell);
+            const e3 = () => interp(d0, d3, x0, y0, x0, y0 + cell);
+            const tbl = {
+              1: [[e3, e0]], 2: [[e0, e1]], 3: [[e3, e1]], 4: [[e1, e2]],
+              5: [[e3, e0], [e1, e2]], 6: [[e0, e2]], 7: [[e3, e2]],
+              8: [[e2, e3]], 9: [[e0, e2]], 10: [[e0, e1], [e2, e3]], 11: [[e1, e2]],
+              12: [[e1, e3]], 13: [[e0, e1]], 14: [[e3, e0]]
+            };
+            const pairs = tbl[cfg];
+            if (pairs) {
+              for (let pi = 0; pi < pairs.length; pi++) {
+                segs.push([pairs[pi][0](), pairs[pi][1]()]);
+              }
+            }
+          }
+        }
+        return segs;
+      }
+
+      function chainSegs(segs) {
+        if (!segs.length) return [];
+        const used = new Uint8Array(segs.length);
+        const chains = [];
+        const tol2 = 1e-4;
+        for (let si = 0; si < segs.length; si++) {
+          if (used[si]) continue;
+          used[si] = 1;
+          const ch = [segs[si][0], segs[si][1]];
+          let grew = true;
+          while (grew) {
+            grew = false;
+            const head = ch[0], tail = ch[ch.length - 1];
+            for (let j = 0; j < segs.length; j++) {
+              if (used[j]) continue;
+              const s = segs[j];
+              if ((s[0][0] - tail[0]) ** 2 + (s[0][1] - tail[1]) ** 2 <= tol2) {
+                ch.push(s[1]); used[j] = 1; grew = true; break;
+              }
+              if ((s[1][0] - tail[0]) ** 2 + (s[1][1] - tail[1]) ** 2 <= tol2) {
+                ch.push(s[0]); used[j] = 1; grew = true; break;
+              }
+              if ((s[1][0] - head[0]) ** 2 + (s[1][1] - head[1]) ** 2 <= tol2) {
+                ch.unshift(s[0]); used[j] = 1; grew = true; break;
+              }
+              if ((s[0][0] - head[0]) ** 2 + (s[0][1] - head[1]) ** 2 <= tol2) {
+                ch.unshift(s[1]); used[j] = 1; grew = true; break;
+              }
+            }
+          }
+          if (ch.length >= 2 && polyLength(ch, false) >= 0.3) chains.push(ch);
+        }
+        return chains;
+      }
+
+      // Collect isoline chains per distance level, then group into connected bands (no jumping between branches)
+      const levelChains = [];
+      for (let dIso = step * 0.5; dIso <= maxDist; dIso += step) {
+        const segs = extractIsolineSegs(dIso);
+        const chains = chainSegs(segs);
+        if (chains.length) levelChains.push(chains);
+      }
+
+      const bands = []; // each band = array of polylines along one connected region
+      const bandMaxGap2 = Math.pow(Math.max(step * 4.5, toolDia * 2.5), 2);
+      for (let li = 0; li < levelChains.length; li++) {
+        const chains = levelChains[li];
+        for (let ci = 0; ci < chains.length; ci++) {
+          const ch = chains[ci];
+          const cMid = ch[ch.length >> 1];
+          let bestBand = -1, bestD2 = bandMaxGap2;
+          for (let bi = bands.length - 1; bi >= 0; bi--) {
+            const lastCh = bands[bi][bands[bi].length - 1];
+            const lMid = lastCh[lastCh.length >> 1];
+            const d0 = (ch[0][0] - lastCh[0][0]) ** 2 + (ch[0][1] - lastCh[0][1]) ** 2;
+            const d1 = (ch[0][0] - lastCh[lastCh.length - 1][0]) ** 2 + (ch[0][1] - lastCh[lastCh.length - 1][1]) ** 2;
+            const d2 = (ch[ch.length - 1][0] - lastCh[0][0]) ** 2 + (ch[ch.length - 1][1] - lastCh[0][1]) ** 2;
+            const d3 = (ch[ch.length - 1][0] - lastCh[lastCh.length - 1][0]) ** 2 + (ch[ch.length - 1][1] - lastCh[lastCh.length - 1][1]) ** 2;
+            const dm = Math.min(d0, d1, d2, d3, (cMid[0] - lMid[0]) ** 2 + (cMid[1] - lMid[1]) ** 2);
+            if (dm < bestD2) { bestD2 = dm; bestBand = bi; }
+          }
+          if (bestBand >= 0) bands[bestBand].push(ch);
+          else bands.push([ch]);
+        }
+      }
+
+      for (let bi = 0; bi < bands.length; bi++) {
+        const band = bands[bi];
+        for (let wi = 0; wi < band.length; wi++) {
+          let ch = band[wi];
+          const wantRight = climb ? (wi % 2 === 0) : (wi % 2 === 1);
+          if ((ch[ch.length - 1][0] >= ch[0][0]) !== wantRight) ch = ch.slice().reverse();
+          result.push({ pts: ch, closed: false, isSlot: wi === 0 });
+        }
+      }
+    }
+
+    // 3. Append Outer Finish Contour(s) around exact pocket boundary (-toolR)
+    for (let si = 0; si < safePolys.length; si++) {
+      if (Math.abs(signedArea(safePolys[si])) > 1e-4) {
+        result.push({ pts: orientLoop(safePolys[si], true, !!climb), closed: true, isSlot: false });
+      }
+    }
+    return result;
+  }
+
   // ---- Blue Engrave Scanline Hatch (Even-Odd Polygon Clipping) -------------
+  function generateVCarvePaths(closedPolys, vAngleDeg, maxDepth, passDepth, cornerSharpen, ClipperLib, cornerAngleDeg) {
+    if (!closedPolys || !closedPolys.length) return [];
+    const halfRad = (Math.max(10, Math.min(160, Number(vAngleDeg) || 90)) * 0.5) * Math.PI / 180;
+    const tanHalf = Math.max(0.05, Math.tan(halfRad));
+    const maxD = Math.max(0.1, Number(maxDepth) || 5.0);
+    const stepD = Math.max(0.1, Number(passDepth) || maxD);
+    const maxCornerAng = Math.max(20, Math.min(145, Number(cornerAngleDeg) || 100));
+    const maxR = maxD * tanHalf;
+
+    const polys = [];
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (let pi = 0; pi < closedPolys.length; pi++) {
+      const p = closedPolys[pi];
+      if (!p || p.length < 3) continue;
+      polys.push(p);
+      for (let k = 0; k < p.length; k++) {
+        if (p[k][0] < minX) minX = p[k][0];
+        if (p[k][1] < minY) minY = p[k][1];
+        if (p[k][0] > maxX) maxX = p[k][0];
+        if (p[k][1] > maxY) maxY = p[k][1];
+      }
+    }
+    if (!polys.length) return [];
+
+    function pointInEvenOdd(px, py) {
+      let inside = false;
+      for (let pi = 0; pi < polys.length; pi++) {
+        const poly = polys[pi];
+        for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+          const xi = poly[i][0], yi = poly[i][1];
+          const xj = poly[j][0], yj = poly[j][1];
+          if (((yi > py) !== (yj > py)) && (px < (xj - xi) * (py - yi) / ((yj - yi) || 1e-12) + xi)) {
+            inside = !inside;
+          }
+        }
+      }
+      return inside;
+    }
+
+    function distToBoundary(px, py) {
+      let best2 = Infinity;
+      for (let pi = 0; pi < polys.length; pi++) {
+        const poly = polys[pi];
+        for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+          const ax = poly[j][0], ay = poly[j][1];
+          const bx = poly[i][0], by = poly[i][1];
+          const dx = bx - ax, dy = by - ay;
+          const len2 = dx * dx + dy * dy;
+          let t = len2 > 1e-12 ? ((px - ax) * dx + (py - ay) * dy) / len2 : 0;
+          if (t < 0) t = 0; else if (t > 1) t = 1;
+          const cx = ax + t * dx - px, cy = ay + t * dy - py;
+          const d2 = cx * cx + cy * cy;
+          if (d2 < best2) best2 = d2;
+        }
+      }
+      return Math.sqrt(best2);
+    }
+
+    // 1. Resample boundaries adaptively (preserving vertices & sharp corners)
+    let totalPerim = 0;
+    for (let pi = 0; pi < polys.length; pi++) totalPerim += polyLength(polys[pi], true);
+    const targetStep = Math.max(0.3, Math.min(1.2, Math.max(maxR * 0.35, totalPerim / 750)));
+
+    const pts = []; // { x, y, polyId, segIdx }
+    const sharpCorners = []; // { x, y }
+    const polyPtRanges = [];
+
+    function walkChordPoint(poly, startIdx, dir, minArmLen) {
+      const n = poly.length;
+      let acc = 0;
+      let cur = startIdx;
+      for (let step = 0; step < n - 1; step++) {
+        const nxt = (cur + dir + n) % n;
+        acc += Math.hypot(poly[nxt][0] - poly[cur][0], poly[nxt][1] - poly[cur][1]);
+        cur = nxt;
+        if (acc >= minArmLen) break;
+      }
+      return poly[cur];
+    }
+
+    for (let pi = 0; pi < polys.length; pi++) {
+      const poly = polys[pi];
+      const startIdx = pts.length;
+      const n = poly.length;
+      for (let i = 0; i < n; i++) {
+        const prev = poly[(i - 1 + n) % n];
+        const curr = poly[i];
+        const next = poly[(i + 1) % n];
+        if (cornerSharpen !== false) {
+          const ux = prev[0] - curr[0], uy = prev[1] - curr[1];
+          const vx = next[0] - curr[0], vy = next[1] - curr[1];
+          const lu = Math.hypot(ux, uy), lv = Math.hypot(vx, vy);
+          if (lu > 1e-4 && lv > 1e-4) {
+            const cosA = Math.max(-1, Math.min(1, (ux * vx + uy * vy) / (lu * lv)));
+            const angDeg = Math.acos(cosA) * 180 / Math.PI;
+            if (angDeg < maxCornerAng) {
+              const pBack = walkChordPoint(poly, i, -1, 0.6);
+              const pFwd = walkChordPoint(poly, i, 1, 0.6);
+              const bux = pBack[0] - curr[0], buy = pBack[1] - curr[1];
+              const bvx = pFwd[0] - curr[0], bvy = pFwd[1] - curr[1];
+              const blu = Math.hypot(bux, buy), blv = Math.hypot(bvx, bvy);
+              const chordCos = (blu > 1e-4 && blv > 1e-4)
+                ? Math.max(-1, Math.min(1, (bux * bvx + buy * bvy) / (blu * blv)))
+                : cosA;
+              const chordAng = Math.acos(chordCos) * 180 / Math.PI;
+              if (chordAng < maxCornerAng) {
+                const bx = ux / lu + vx / lv, by = uy / lu + vy / lv;
+                const bl = Math.hypot(bx, by);
+                if (bl > 1e-4) {
+                  const probe = Math.min(0.25, Math.min(lu, lv) * 0.25);
+                  if (pointInEvenOdd(curr[0] + (bx / bl) * probe, curr[1] + (by / bl) * probe)) {
+                    sharpCorners.push({ x: curr[0], y: curr[1] });
+                  }
+                }
+              }
+            }
+          }
+        }
+        const segLen = Math.hypot(next[0] - curr[0], next[1] - curr[1]);
+        const divs = Math.max(1, Math.min(80, Math.ceil(segLen / targetStep)));
+        for (let s = 0; s < divs; s++) {
+          const t = s / divs;
+          pts.push({
+            x: curr[0] + (next[0] - curr[0]) * t,
+            y: curr[1] + (next[1] - curr[1]) * t,
+            polyId: pi
+          });
+        }
+      }
+      polyPtRanges.push({ start: startIdx, count: pts.length - startIdx });
+    }
+    if (pts.length < 3) return [];
+
+    function isBoundaryEdge(ia, ib) {
+      if (ia >= pts.length || ib >= pts.length) return false;
+      const pa = pts[ia], pb = pts[ib];
+      if (pa.polyId !== pb.polyId) return false;
+      const rg = polyPtRanges[pa.polyId];
+      const d = Math.abs(ia - ib);
+      return d === 1 || d === rg.count - 1;
+    }
+
+    // 2. Bowyer-Watson 2D Delaunay Triangulation
+    const span = Math.max(maxX - minX, maxY - minY, 10);
+    const midX = (minX + maxX) * 0.5, midY = (minY + maxY) * 0.5;
+    const nPts = pts.length;
+    const allPts = pts.slice();
+    allPts.push({ x: midX - 20 * span, y: midY - 10 * span });
+    allPts.push({ x: midX, y: midY + 20 * span });
+    allPts.push({ x: midX + 20 * span, y: midY - 10 * span });
+
+    function makeTri(a, b, c) {
+      const ax = allPts[a].x, ay = allPts[a].y;
+      const bx = allPts[b].x, by = allPts[b].y;
+      const cx = allPts[c].x, cy = allPts[c].y;
+      const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+      if (Math.abs(d) < 1e-12) return null;
+      const a2 = ax * ax + ay * ay;
+      const b2 = bx * bx + by * by;
+      const c2 = cx * cx + cy * cy;
+      const ux = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d;
+      const uy = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d;
+      const r2 = (ux - ax) * (ux - ax) + (uy - ay) * (uy - ay);
+      return { a, b, c, cx: ux, cy: uy, r2 };
+    }
+
+    let tris = [makeTri(nPts, nPts + 1, nPts + 2)].filter(Boolean);
+    for (let pi = 0; pi < nPts; pi++) {
+      const p = allPts[pi];
+      const bad = [];
+      const good = [];
+      for (let ti = 0; ti < tris.length; ti++) {
+        const t = tris[ti];
+        const dx = p.x - t.cx, dy = p.y - t.cy;
+        if (dx * dx + dy * dy <= t.r2 + 1e-9) bad.push(t);
+        else good.push(t);
+      }
+      const edgeMap = new Map();
+      const addEdge = (u, v) => {
+        const key = u < v ? (u + ',' + v) : (v + ',' + u);
+        if (edgeMap.has(key)) edgeMap.delete(key);
+        else edgeMap.set(key, [u, v]);
+      };
+      for (let bi = 0; bi < bad.length; bi++) {
+        const t = bad[bi];
+        addEdge(t.a, t.b);
+        addEdge(t.b, t.c);
+        addEdge(t.c, t.a);
+      }
+      tris = good;
+      for (const [, e] of edgeMap) {
+        const nt = makeTri(e[0], e[1], pi);
+        if (nt) tris.push(nt);
+      }
+    }
+
+    // 3. Extract internal circumcenters -> 3D Medial Axis nodes
+    const nodes = []; // { x, y, z, r, adj: [] }
+    const triToNode = new Map();
+    const edgeOwners = new Map();
+    for (let ti = 0; ti < tris.length; ti++) {
+      const t = tris[ti];
+      if (t.a >= nPts || t.b >= nPts || t.c >= nPts) continue;
+      if (!pointInEvenOdd(t.cx, t.cy)) continue;
+      const r = distToBoundary(t.cx, t.cy);
+      const depth = Math.min(maxD, r / tanHalf);
+      if (depth < 0.01) continue;
+      const nid = nodes.length;
+      nodes.push({ x: t.cx, y: t.cy, z: -depth, r, adj: [] });
+      triToNode.set(ti, nid);
+      const edges = [[t.a, t.b], [t.b, t.c], [t.c, t.a]];
+      for (let ei = 0; ei < 3; ei++) {
+        const u = edges[ei][0], v = edges[ei][1];
+        if (isBoundaryEdge(u, v)) continue;
+        const key = u < v ? (u + ',' + v) : (v + ',' + u);
+        if (!edgeOwners.has(key)) edgeOwners.set(key, [nid]);
+        else edgeOwners.get(key).push(nid);
+      }
+    }
+
+    const edgeUsed = new Set();
+    const addGraphEdge = (u, v) => {
+      if (u === v) return;
+      const key = u < v ? (u + ',' + v) : (v + ',' + u);
+      if (edgeUsed.has(key)) return;
+      edgeUsed.add(key);
+      nodes[u].adj.push(v);
+      nodes[v].adj.push(u);
+    };
+
+    for (const [, list] of edgeOwners) {
+      if (list.length === 2) {
+        const na = nodes[list[0]], nb = nodes[list[1]];
+        if (pointInEvenOdd((na.x + nb.x) * 0.5, (na.y + nb.y) * 0.5)) {
+          addGraphEdge(list[0], list[1]);
+        }
+      }
+    }
+
+    // 3b. Prune redundant Voronoi boundary spurs whose V-cone is already covered by parent node
+    for (let pass = 0; pass < 12; pass++) {
+      let pruned = 0;
+      for (let ni = 0; ni < nodes.length; ni++) {
+        const u = nodes[ni];
+        if (u.adj.length !== 1) continue;
+        const vi = u.adj[0];
+        const v = nodes[vi];
+        if (v.adj.length < 2) continue;
+        const d = Math.hypot(v.x - u.x, v.y - u.y);
+        if (d + u.r <= v.r + 0.18) {
+          u.adj.length = 0;
+          v.adj = v.adj.filter(x => x !== ni);
+          pruned++;
+        }
+      }
+      if (!pruned) break;
+    }
+
+    // 4. 3D Corner Sharpening: connect sharp convex corners (Z=0) to nearest medial node
+    const medNodeCount = nodes.length;
+    if (cornerSharpen !== false && medNodeCount > 0) {
+      const maxSearch2 = Math.pow(Math.max(maxR * 4, 25), 2);
+      for (let ci = 0; ci < sharpCorners.length; ci++) {
+        const sc = sharpCorners[ci];
+        let bestNi = -1, bestD2 = maxSearch2;
+        for (let ni = 0; ni < medNodeCount; ni++) {
+          const nd = nodes[ni];
+          if (nd.adj.length === 0) continue;
+          const dx = nd.x - sc.x, dy = nd.y - sc.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < bestD2 && pointInEvenOdd((nd.x + sc.x) * 0.5, (nd.y + sc.y) * 0.5)) {
+            bestD2 = d2;
+            bestNi = ni;
+          }
+        }
+        if (bestNi >= 0) {
+          const cid = nodes.length;
+          nodes.push({ x: sc.x, y: sc.y, z: 0, r: 0, adj: [] });
+          addGraphEdge(cid, bestNi);
+        }
+      }
+    }
+
+    // 5. Trace connected 3D chains from Medial Axis graph
+    const visitedEdges = new Set();
+    const eKey = (u, v) => (u < v ? (u + ',' + v) : (v + ',' + u));
+    const rawChains = [];
+
+    function traceFrom(start) {
+      for (let ai = 0; ai < nodes[start].adj.length; ai++) {
+        const nxt = nodes[start].adj[ai];
+        const k0 = eKey(start, nxt);
+        if (visitedEdges.has(k0)) continue;
+        visitedEdges.add(k0);
+        const chain = [[nodes[start].x, nodes[start].y, nodes[start].z]];
+        let prev = start, cur = nxt;
+        chain.push([nodes[cur].x, nodes[cur].y, nodes[cur].z]);
+        while (true) {
+          const adj = nodes[cur].adj;
+          let bestCand = -1;
+          let bestDot = -2;
+          const dxIn = nodes[cur].x - nodes[prev].x;
+          const dyIn = nodes[cur].y - nodes[prev].y;
+          const lenIn = Math.hypot(dxIn, dyIn) || 1;
+          for (let j = 0; j < adj.length; j++) {
+            const cand = adj[j];
+            if (cand === prev) continue;
+            if (visitedEdges.has(eKey(cur, cand))) continue;
+            if (adj.length === 2) { bestCand = cand; break; }
+            const dxOut = nodes[cand].x - nodes[cur].x;
+            const dyOut = nodes[cand].y - nodes[cur].y;
+            const lenOut = Math.hypot(dxOut, dyOut) || 1;
+            const dot = (dxIn * dxOut + dyIn * dyOut) / (lenIn * lenOut);
+            if (dot > bestDot) {
+              bestDot = dot;
+              bestCand = cand;
+            }
+          }
+          if (bestCand < 0) break;
+          visitedEdges.add(eKey(cur, bestCand));
+          prev = cur;
+          cur = bestCand;
+          chain.push([nodes[cur].x, nodes[cur].y, nodes[cur].z]);
+          if (cur === start) break;
+        }
+        if (chain.length >= 2) rawChains.push(chain);
+      }
+    }
+
+    for (let ni = 0; ni < nodes.length; ni++) {
+      if (nodes[ni].adj.length === 1) traceFrom(ni);
+    }
+    for (let ni = 0; ni < nodes.length; ni++) {
+      if (nodes[ni].adj.length >= 3) traceFrom(ni);
+    }
+    for (let ni = 0; ni < nodes.length; ni++) {
+      traceFrom(ni);
+    }
+
+    // 6. Flat-bottom clearing for wide regions (r > maxR) via ClipperLib
+    if (ClipperLib) {
+      const clipperPolys = polys.map(p => p.map(pt => ({ X: Math.round(pt[0] * CLIPPER_SCALE), Y: Math.round(pt[1] * CLIPPER_SCALE) })));
+      const stepover = Math.max(0.25, maxR * 0.65);
+      let curDist = maxR;
+      for (let iter = 0; iter < 40; iter++) {
+        const co = new ClipperLib.ClipperOffset(2, 0.25 * CLIPPER_SCALE);
+        co.AddPaths(clipperPolys, ClipperLib.JoinType.jtRound, ClipperLib.EndType.etClosedPolygon);
+        const sol = new ClipperLib.Paths();
+        co.Execute(sol, -curDist * CLIPPER_SCALE);
+        if (!sol || !sol.length) break;
+        for (let si = 0; si < sol.length; si++) {
+          const ring = sol[si];
+          if (ring.length < 3) continue;
+          const ch3 = ring.map(p => [p.X / CLIPPER_SCALE, p.Y / CLIPPER_SCALE, -maxD]);
+          ch3.push([ch3[0][0], ch3[0][1], -maxD]);
+          rawChains.push(ch3);
+        }
+        curDist += stepover;
+      }
+    }
+
+    // 7. Apply multi-pass Z clamping (if passDepth < maxDepth) & nearest-neighbor chain sort
+    const finalChains = [];
+    const passes = Math.max(1, Math.ceil(maxD / stepD));
+    for (let pIdx = 1; pIdx <= passes; pIdx++) {
+      const passLimit = Math.min(maxD, pIdx * stepD);
+      const prevLimit = (pIdx - 1) * stepD;
+      const passChains = [];
+      for (let ci = 0; ci < rawChains.length; ci++) {
+        const ch = rawChains[ci];
+        if (pIdx === 1) {
+          passChains.push(ch.map(pt => [pt[0], pt[1], Math.max(-passLimit, pt[2])]));
+          continue;
+        }
+        // For subsequent passes (pIdx > 1), only emit sub-segments that actually cut deeper than prevLimit
+        let sub = [];
+        for (let k = 0; k < ch.length - 1; k++) {
+          const a = ch[k], b = ch[k + 1];
+          const needsCut = (-a[2] > prevLimit + 1e-4) || (-b[2] > prevLimit + 1e-4);
+          if (needsCut) {
+            if (!sub.length) sub.push([a[0], a[1], Math.max(-passLimit, a[2])]);
+            sub.push([b[0], b[1], Math.max(-passLimit, b[2])]);
+          } else if (sub.length >= 2) {
+            passChains.push(sub);
+            sub = [];
+          } else {
+            sub = [];
+          }
+        }
+        if (sub.length >= 2) passChains.push(sub);
+      }
+      // Nearest-neighbor ordering per pass
+      let curX = 0, curY = 0;
+      const used = new Uint8Array(passChains.length);
+      for (let cnt = 0; cnt < passChains.length; cnt++) {
+        let best = -1, bestRev = false, bestD2 = Infinity;
+        for (let i = 0; i < passChains.length; i++) {
+          if (used[i]) continue;
+          const ch = passChains[i];
+          const dStart = (ch[0][0] - curX) ** 2 + (ch[0][1] - curY) ** 2;
+          const dEnd = (ch[ch.length - 1][0] - curX) ** 2 + (ch[ch.length - 1][1] - curY) ** 2;
+          if (dStart < bestD2) { bestD2 = dStart; best = i; bestRev = false; }
+          if (dEnd < bestD2) { bestD2 = dEnd; best = i; bestRev = true; }
+        }
+        if (best < 0) break;
+        used[best] = 1;
+        const chosenRaw = bestRev ? passChains[best].slice().reverse() : passChains[best];
+        const chosen = [];
+        for (let k = 0; k < chosenRaw.length; k++) {
+          const p = chosenRaw[k];
+          if (!chosen.length) {
+            chosen.push(p);
+          } else {
+            const prev = chosen[chosen.length - 1];
+            if (Math.hypot(p[0] - prev[0], p[1] - prev[1], p[2] - prev[2]) > 1e-3) {
+              chosen.push(p);
+            }
+          }
+        }
+        if (chosen.length >= 2) {
+          const prevChain = finalChains.length ? finalChains[finalChains.length - 1] : null;
+          const prevEnd = prevChain ? prevChain[prevChain.length - 1] : null;
+          if (prevEnd && Math.hypot(chosen[0][0] - prevEnd[0], chosen[0][1] - prevEnd[1], chosen[0][2] - prevEnd[2]) < 0.05) {
+            for (let k = 1; k < chosen.length; k++) prevChain.push(chosen[k]);
+          } else {
+            finalChains.push(chosen);
+          }
+          curX = chosen[chosen.length - 1][0];
+          curY = chosen[chosen.length - 1][1];
+        }
+      }
+    }
+    function simplifyChain3D(ch, tol) {
+      if (ch.length <= 2) return ch;
+      const keep = new Uint8Array(ch.length);
+      keep[0] = 1;
+      keep[ch.length - 1] = 1;
+      const stack = [[0, ch.length - 1]];
+      while (stack.length) {
+        const [s, e] = stack.pop();
+        if (e - s <= 1) continue;
+        const a = ch[s], b = ch[e];
+        const vx = b[0] - a[0], vy = b[1] - a[1], vz = b[2] - a[2];
+        const len2 = vx * vx + vy * vy + vz * vz;
+        let maxD = 0, idx = -1;
+        for (let i = s + 1; i < e; i++) {
+          const p = ch[i];
+          const wx = p[0] - a[0], wy = p[1] - a[1], wz = p[2] - a[2];
+          let t = len2 > 1e-12 ? (wx * vx + wy * vy + wz * vz) / len2 : 0;
+          if (t < 0) t = 0; else if (t > 1) t = 1;
+          const dx = wx - t * vx, dy = wy - t * vy, dz = wz - t * vz;
+          const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+          if (d > maxD) { maxD = d; idx = i; }
+        }
+        if (maxD > tol && idx > s) {
+          keep[idx] = 1;
+          stack.push([s, idx], [idx, e]);
+        }
+      }
+      const out = [];
+      for (let i = 0; i < ch.length; i++) if (keep[i]) out.push(ch[i]);
+      return out;
+    }
+
+    const filtered = (finalChains.length > 1)
+      ? finalChains.filter(ch => {
+          let len = 0;
+          for (let k = 1; k < ch.length; k++) {
+            len += Math.hypot(ch[k][0] - ch[k - 1][0], ch[k][1] - ch[k - 1][1]);
+          }
+          return len >= 0.4;
+        })
+      : finalChains;
+    return filtered.map(ch => simplifyChain3D(ch, 0.03));
+  }
+
   function generateEngraveScanlines(closedPolys, lineSpacing, bidirectional, clipBounds) {
     if (!closedPolys.length) return [];
     const step = resolveEngraveStepMm(lineSpacing);
@@ -1399,7 +2225,7 @@
     let isRel = false;
     let curOp = 'cut';
     let cumTime = 0;
-    let rapidMm = 0, cutMm = 0, pocketMm = 0, engraveMm = 0, markMm = 0, drillMm = 0;
+    let rapidMm = 0, cutMm = 0, pocketMm = 0, engraveMm = 0, markMm = 0, drillMm = 0, vcarveMm = 0;
 
     for (let li = 0; li < lines.length; li++) {
       const raw = lines[li].trim();
@@ -1469,6 +2295,7 @@
         const opType = isRapid ? 'rapid' : curOp;
         if (isRapid) rapidMm += dist3;
         else if (curOp === 'pocket') pocketMm += dist3;
+        else if (curOp === 'vcarve') vcarveMm += dist3;
         else if (curOp === 'engrave') engraveMm += dist3;
         else if (curOp === 'mark') markMm += dist3;
         else if (curOp === 'drill') drillMm += dist3;
@@ -1497,6 +2324,7 @@
       rapidMm,
       cutMm,
       pocketMm,
+      vcarveMm,
       engraveMm,
       markMm,
       drillMm
@@ -1525,9 +2353,9 @@
         stats: {
           bbox: { minX: 0, minY: 0, maxX: 0, maxY: 0, width: 0, height: 0 },
           cutBbox: { minX: 0, minY: 0, maxX: 0, maxY: 0, width: 0, height: 0 },
-          cutMm: 0, pocketMm: 0, engraveMm: 0, markMm: 0, drillMm: 0, rapidMm: 0,
+          cutMm: 0, pocketMm: 0, vcarveMm: 0, engraveMm: 0, markMm: 0, drillMm: 0, rapidMm: 0,
           totalTimeSec: 0, lineCount: 0, rawBytes: 0, gxBytesLen: 4,
-          pathCountsByOp: { cut: 0, pocket: 0, engrave: 0, drill: 0, mark: 0 }
+          pathCountsByOp: { cut: 0, pocket: 0, vcarve: 0, engrave: 0, drill: 0, mark: 0 }
         },
         warnings: ['No vector paths in job JSON.'],
         params
@@ -1749,11 +2577,13 @@
       starts: normStartTabs.map(s => ({ x: (s[0][0] + s[1][0]) * 0.5, y: (s[0][1] + s[1][1]) * 0.5 }))
     };
 
-    const pathCountsByOp = { cut: 0, pocket: 0, engrave: 0, drill: 0, mark: 0 };
+    const pathCountsByOp = { cut: 0, pocket: 0, vcarve: 0, engrave: 0, drill: 0, mark: 0 };
     const machineOps = [];      // Cut, Pocket, Drill, Mark
     const blueClosedPolys = []; // Collected together for even-odd scanline engrave
     const blueOutlineItems = [];
     const blueOpenItems = [];
+    const vcarveClosedItems = []; // Collected with hierarchy for per-letter/part V-Carve
+    const vcarveOpenItems = [];
 
     // 4. Generate Compensated Geometry per Operation
     for (let i = 0; i < geomItems.length; i++) {
@@ -1762,6 +2592,17 @@
 
       // GREEN (#00ff00): Material / construction guide — NEVER converted to G-code
       if (it.op === 'guide') continue;
+
+      // ---- CYAN (#00ffff): V-Carve ----
+      if (it.op === 'vcarve') {
+        pathCountsByOp.vcarve++;
+        if (it.closed) {
+          vcarveClosedItems.push(it);
+        } else {
+          vcarveOpenItems.push(it);
+        }
+        continue;
+      }
 
       // ---- BLUE: Engrave ----
       if (it.op === 'engrave') {
@@ -1815,36 +2656,58 @@
           warnings.push('Skipped open purple path (pocket requires a closed loop).');
           continue;
         }
+        // Even-odd compound path rule: odd-depth purple loops are holes/islands inside
+        // an enclosing purple pocket (already subtracted via holePolys), not pockets themselves.
+        let pocketAncestors = 0;
+        let pIdxWalk = it.parent;
+        while (pIdxWalk >= 0 && geomItems[pIdxWalk]) {
+          if (geomItems[pIdxWalk].op === 'pocket' && geomItems[pIdxWalk].closed) pocketAncestors++;
+          pIdxWalk = geomItems[pIdxWalk].parent;
+        }
+        if (pocketAncestors % 2 === 1) continue;
+
         pathCountsByOp.pocket++;
         const pocketDia = Math.max(0.2, params.machine.toolDiameter || 1.0);
         const holePolys = it.children
           .map(ci => geomItems[ci])
           .filter(ch => ch && ch.closed)
           .map(ch => ch.pts);
-        const rings = generatePocketPaths(it.pts, holePolys, pocketDia, params.pocket.stepoverPct, params.pocket.spiralIn, ClipperLib);
+        const strat = params.pocket.strategy === 'adaptive' ? 'adaptive' : 'wave';
+        const ringObjs = strat === 'wave'
+          ? generateWavePocketPaths(it.pts, holePolys, pocketDia, params.pocket.stepoverPct, !!params.pocket.climb, ClipperLib)
+          : generateAdaptivePocketPaths(it.pts, holePolys, pocketDia, params.pocket.stepoverPct, params.pocket.spiralIn, ClipperLib);
         const pDepth = it.depthOverride > 0 ? it.depthOverride : params.pocket.depth;
-        const pPasses = isLaser ? 1 : Math.max(1, Math.ceil(pDepth / Math.max(0.2, (params.cut.zDown / params.cut.repeat) || pDepth)));
-        for (const ring of rings) {
-          const orderedRing = orientLoop(ring, true, params.cut.climb);
-          const rb = polyBounds(orderedRing);
+        const pStep = Math.max(0.1, params.pocket.passDepth || pDepth);
+        const pPasses = isLaser ? 1 : Math.max(1, Math.ceil(pDepth / pStep));
+        const orderedRings = ringObjs.map(ro => ({
+          pts: ro.closed === false ? ro.pts : orientLoop(ro.pts, true, !!params.pocket.climb),
+          closed: ro.closed !== false,
+          isSlot: !!ro.isSlot
+        }));
+        if (orderedRings.length) {
           machineOps.push({
             op: 'pocket',
+            strategy: strat,
             sourceId: it.id,
             childSourceIds: childIds,
             partId: it.rootId,
-            depth: it.depth + 1,
+            depth: it.depth,
             weight: it.weight,
             closed: true,
-            pts: orderedRing,
+            pts: it.pts,
+            holePolys,
+            rings: orderedRings,
+            pocketDia,
             tabs: [],
             targetDepth: pDepth,
+            passDepth: pStep,
             feed: params.pocket.feed,
             powerPct: params.pocket.powerPct,
             repeat: pPasses,
-            bounds: rb,
-            perimeter: polyLength(orderedRing, true),
-            startPt: orderedRing[0],
-            endPt: orderedRing[0]
+            bounds: it.bounds,
+            perimeter: it.perimeter,
+            startPt: orderedRings[0].pts[0],
+            endPt: orderedRings[0].pts[0]
           });
         }
         continue;
@@ -1967,8 +2830,10 @@
       (minY - originY) + jobH * 0.5
     ];
     const markOps = machineOps.filter(o => o.op === 'mark');
-    const cutOps = machineOps.filter(o => o.op !== 'mark');
+    const pocketOps = machineOps.filter(o => o.op === 'pocket');
+    const cutOps = machineOps.filter(o => o.op !== 'mark' && o.op !== 'pocket');
     const sortedOps = sortMachineOps(markOps, params.sort, jobCenter)
+      .concat(sortMachineOps(pocketOps, params.sort, jobCenter))
       .concat(sortMachineOps(cutOps, params.sort, jobCenter));
 
     // 6. Emit Cut/Pocket/Drill/Mark G-code
@@ -2030,6 +2895,116 @@
       if (!isLaser && sVal !== activeCncS) {
         cutLines.push('M3 S' + sVal);
         activeCncS = sVal;
+      }
+
+      // ---- OPTIMAL POCKET CLEARING CYCLE (Stay-down stepover + Multi-pass) ----
+      if (op.op === 'pocket') {
+        const rings = op.rings || [];
+        const passes = Math.max(1, op.repeat || 1);
+        const totalDepth = Math.max(0, op.targetDepth || 0);
+        const stepD = Math.max(0.1, op.passDepth || totalDepth || 1);
+        const maxStayDist = Math.max(1.0, (op.pocketDia || 2) * 3.5);
+
+        const segInsidePocket = (ax, ay, bx, by) => {
+          for (let f = 0.25; f <= 0.75; f += 0.25) {
+            if (!pointInPocketRegion(ax + (bx - ax) * f, ay + (by - ay) * f)) return false;
+          }
+          return true;
+        };
+
+        const pointInPocketRegion = (px, py) => {
+          if (!pointInPoly([px, py], op.pts)) return false;
+          if (op.holePolys && op.holePolys.length) {
+            for (let hi = 0; hi < op.holePolys.length; hi++) {
+              if (pointInPoly([px, py], op.holePolys[hi])) return false;
+            }
+          }
+          return true;
+        };
+
+        for (let pIdx = 1; pIdx <= passes; pIdx++) {
+          const prevZ = isLaser ? 0 : -Math.min(totalDepth, (pIdx - 1) * stepD);
+          const passZ = isLaser ? 0 : -Math.min(totalDepth, pIdx * stepD);
+          let curPos = null;
+          let toolDown = false;
+          for (let ri = 0; ri < rings.length; ri++) {
+            const ringObj = rings[ri];
+            const ring = ringObj && ringObj.pts ? ringObj.pts : ringObj;
+            const isClosedRing = !ringObj || ringObj.closed !== false;
+            if (!ring || ring.length < 2) continue;
+            let rot = ring;
+            if (isClosedRing && curPos) {
+              let startIdx = 0;
+              let bestD2 = Infinity;
+              for (let k = 0; k < ring.length; k++) {
+                const dx = ring[k][0] - curPos[0], dy = ring[k][1] - curPos[1];
+                const d2 = dx * dx + dy * dy;
+                if (d2 < bestD2) { bestD2 = d2; startIdx = k; }
+              }
+              rot = startIdx === 0 ? ring : ring.slice(startIdx).concat(ring.slice(0, startIdx));
+            } else if (!isClosedRing && curPos) {
+              const dStart = (ring[0][0] - curPos[0]) ** 2 + (ring[0][1] - curPos[1]) ** 2;
+              const dEnd = (ring[ring.length - 1][0] - curPos[0]) ** 2 + (ring[ring.length - 1][1] - curPos[1]) ** 2;
+              if (dEnd < dStart) rot = ring.slice().reverse();
+            }
+            const sPt = rot[0];
+            const ePt = isClosedRing ? sPt : rot[rot.length - 1];
+            const gap = curPos ? Math.hypot(sPt[0] - curPos[0], sPt[1] - curPos[1]) : Infinity;
+            const canStayDown = !isLaser && toolDown && curPos && gap <= maxStayDist &&
+              segInsidePocket(curPos[0], curPos[1], sPt[0], sPt[1]);
+
+            // Heavy full-width slot rings use 2 half-depth sub-passes
+            const slotSubDepths = (!isLaser && ringObj && ringObj.isSlot && (prevZ - passZ) > 0.25)
+              ? [(prevZ + passZ) * 0.5, passZ]
+              : [passZ];
+
+            for (let si = 0; si < slotSubDepths.length; si++) {
+              const targetZ = slotSubDepths[si];
+              if (si === 0 && canStayDown) {
+                cutLines.push('G1 F' + baseFeed + ' X' + r3(sPt[0]) + ' Y' + r3(sPt[1]));
+                if (Math.abs(targetZ - passZ) > 1e-3) {
+                  cutLines.push('G1 F' + Math.round(baseFeed * 0.75) + ' Z' + r2(targetZ));
+                }
+              } else if (si > 0) {
+                const nPt = rot[1];
+                const segL = Math.hypot(nPt[0] - sPt[0], nPt[1] - sPt[1]);
+                const rampL = Math.min(segL, Math.max(2, (op.pocketDia || 3) * 2));
+                const tRamp = segL > 1e-4 ? (rampL / segL) : 0;
+                const rx = sPt[0] + (nPt[0] - sPt[0]) * tRamp;
+                const ry = sPt[1] + (nPt[1] - sPt[1]) * tRamp;
+                cutLines.push('G1 F' + Math.round(baseFeed * 0.75) + ' X' + r3(rx) + ' Y' + r3(ry) + ' Z' + r2(targetZ));
+                cutLines.push('G1 F' + baseFeed + ' X' + r3(sPt[0]) + ' Y' + r3(sPt[1]));
+              } else {
+                emitToolUp(cutLines);
+                cutLines.push('G0 F' + travF + ' X' + r3(sPt[0]) + ' Y' + r3(sPt[1]));
+                if (!isLaser && rot.length >= 2) {
+                  const nPt = rot[1];
+                  const segL = Math.hypot(nPt[0] - sPt[0], nPt[1] - sPt[1]);
+                  const rampL = Math.min(segL, Math.max(2, (op.pocketDia || 3) * 2));
+                  const tRamp = segL > 1e-4 ? (rampL / segL) : 0;
+                  const rx = sPt[0] + (nPt[0] - sPt[0]) * tRamp;
+                  const ry = sPt[1] + (nPt[1] - sPt[1]) * tRamp;
+                  const zEntry = pIdx === 1 ? 0.2 : Math.min(0.2, prevZ + 0.2);
+                  cutLines.push('G0 F' + travF + ' Z' + r2(zEntry));
+                  cutLines.push('G1 F' + Math.round(baseFeed * 0.75) + ' X' + r3(rx) + ' Y' + r3(ry) + ' Z' + r2(targetZ));
+                  cutLines.push('G1 F' + baseFeed + ' X' + r3(sPt[0]) + ' Y' + r3(sPt[1]));
+                } else {
+                  emitToolDown(cutLines, targetZ, sVal);
+                }
+                toolDown = true;
+              }
+              for (let k = 1; k < rot.length; k++) {
+                cutLines.push('G1 F' + baseFeed + ' X' + r3(rot[k][0]) + ' Y' + r3(rot[k][1]));
+              }
+              if (isClosedRing) {
+                cutLines.push('G1 F' + baseFeed + ' X' + r3(sPt[0]) + ' Y' + r3(sPt[1]));
+              }
+            }
+            curPos = ePt;
+          }
+          emitToolUp(cutLines);
+        }
+        continue;
       }
 
       // ---- DRILL POINT CYCLE ----
@@ -2241,6 +3216,121 @@
       }
     }
 
+    // 7c. Cyan (#00ffff) V-Carve 3D Toolpath (per-part/letter, always before Cut)
+    const vcarveLines = [];
+    if (vcarveClosedItems.length || vcarveOpenItems.length) {
+      const vcP = params.vcarve || DEFAULT_PARAMS.vcarve;
+      const vcFeed = Math.round((vcP.feed || 20) * 60);
+      const vcS = powerS(vcP.powerPct);
+
+      // Group closed V-Carve shapes by outer contour + its enclosed V-Carve holes
+      const vcById = new Map();
+      for (let i = 0; i < vcarveClosedItems.length; i++) vcById.set(vcarveClosedItems[i].id, vcarveClosedItems[i]);
+      const vcGroupsMap = new Map();
+      for (let i = 0; i < vcarveClosedItems.length; i++) {
+        const it = vcarveClosedItems[i];
+        // Walk up parent chain while parent is also a closed vcarve shape
+        let root = it;
+        let curP = it.parent >= 0 ? geomItems[it.parent] : null;
+        while (curP && curP.op === 'vcarve' && curP.closed) {
+          root = curP;
+          curP = curP.parent >= 0 ? geomItems[curP.parent] : null;
+        }
+        let g = vcGroupsMap.get(root.id);
+        if (!g) {
+          g = { polys: [], cx: root.bounds.cx, cy: root.bounds.cy };
+          vcGroupsMap.set(root.id, g);
+        }
+        g.polys.push(it.pts);
+      }
+
+      // Order V-Carve groups by nearest-neighbor from (0,0)
+      const rawGroups = Array.from(vcGroupsMap.values());
+      const orderedGroups = [];
+      const gUsed = new Uint8Array(rawGroups.length);
+      let gCurX = 0, gCurY = 0;
+      for (let cnt = 0; cnt < rawGroups.length; cnt++) {
+        let best = -1, bestD2 = Infinity;
+        for (let gi = 0; gi < rawGroups.length; gi++) {
+          if (gUsed[gi]) continue;
+          const d2 = (rawGroups[gi].cx - gCurX) ** 2 + (rawGroups[gi].cy - gCurY) ** 2;
+          if (d2 < bestD2) { bestD2 = d2; best = gi; }
+        }
+        if (best < 0) break;
+        gUsed[best] = 1;
+        orderedGroups.push(rawGroups[best]);
+        gCurX = rawGroups[best].cx;
+        gCurY = rawGroups[best].cy;
+      }
+
+      const vcChains = [];
+      for (let gi = 0; gi < orderedGroups.length; gi++) {
+        const partChains = generateVCarvePaths(
+          orderedGroups[gi].polys,
+          vcP.vAngleDeg,
+          vcP.maxDepth,
+          vcP.passDepth,
+          vcP.cornerSharpen,
+          ClipperLib,
+          vcP.cornerAngleDeg
+        );
+        for (let ci = 0; ci < partChains.length; ci++) vcChains.push(partChains[ci]);
+      }
+      if (vcChains.length || vcarveOpenItems.length) {
+        vcarveLines.push('; op:vcarve (v2.4 V=' + r2(vcP.vAngleDeg) + 'deg maxZ=' + r2(vcP.maxDepth) + 'mm corner<=' + r2(vcP.cornerAngleDeg) + 'deg)');
+        vcarveLines.push('M3 S' + vcS);
+        emitToolUp(vcarveLines);
+        const stayDown = Math.max(0, Number(vcP.stayDownMm) || 0);
+        const skimLimit = Math.max(stayDown + 0.8, stayDown * 2);
+        let prevEnd = null;
+        for (let ci = 0; ci < vcChains.length; ci++) {
+          const ch = vcChains[ci];
+          if (!ch || ch.length < 2) continue;
+          const gap = prevEnd ? Math.hypot(ch[0][0] - prevEnd[0], ch[0][1] - prevEnd[1]) : Infinity;
+          if (prevEnd && gap <= stayDown) {
+            if (!isLaser) {
+              vcarveLines.push('G1 F' + vcFeed + ' X' + r3(ch[0][0]) + ' Y' + r3(ch[0][1]) + ' Z' + r3(ch[0][2]));
+            } else {
+              vcarveLines.push('G1 F' + vcFeed + ' X' + r3(ch[0][0]) + ' Y' + r3(ch[0][1]));
+            }
+          } else {
+            if (prevEnd) {
+              if (!isLaser && gap <= skimLimit) vcarveLines.push('G0 F' + travF + ' Z0.2');
+              else emitToolUp(vcarveLines);
+            }
+            vcarveLines.push('G0 F' + travF + ' X' + r3(ch[0][0]) + ' Y' + r3(ch[0][1]));
+            if (!isLaser) vcarveLines.push('G1 F700 Z' + r3(ch[0][2]));
+          }
+          for (let k = 1; k < ch.length; k++) {
+            const pt = ch[k];
+            if (isLaser) {
+              vcarveLines.push('G1 F' + vcFeed + ' X' + r3(pt[0]) + ' Y' + r3(pt[1]));
+            } else {
+              vcarveLines.push('G1 F' + vcFeed + ' X' + r3(pt[0]) + ' Y' + r3(pt[1]) + ' Z' + r3(pt[2]));
+            }
+          }
+          prevEnd = ch[ch.length - 1];
+        }
+        if (prevEnd) emitToolUp(vcarveLines);
+        for (let oi = 0; oi < vcarveOpenItems.length; oi++) {
+          const it = vcarveOpenItems[oi];
+          if (!it.pts || it.pts.length < 2) continue;
+          const targetD = Math.max(0.1, vcP.maxDepth || 2);
+          const stepD = Math.max(0.1, vcP.passDepth || targetD);
+          const passes = isLaser ? 1 : Math.max(1, Math.ceil(targetD / stepD));
+          for (let pIdx = 1; pIdx <= passes; pIdx++) {
+            const zPass = isLaser ? 0 : -Math.min(targetD, pIdx * stepD);
+            vcarveLines.push('G0 F' + travF + ' X' + r3(it.pts[0][0]) + ' Y' + r3(it.pts[0][1]));
+            emitToolDown(vcarveLines, zPass, vcS);
+            for (let k = 1; k < it.pts.length; k++) {
+              vcarveLines.push('G1 F' + vcFeed + ' X' + r3(it.pts[k][0]) + ' Y' + r3(it.pts[k][1]));
+            }
+            emitToolUp(vcarveLines);
+          }
+        }
+      }
+    }
+
     // 8. Assemble Combined G-code
     const headerLines = [
       '; Generated by MiniKarya KaryaCNC CAM',
@@ -2270,9 +3360,10 @@
 
     const gcode = cutLines.join('\n');
     const engraveGcode = engraveLines.join('\n');
+    const vcarveGcode = vcarveLines.join('\n');
     const bodyParts = params.engrave.engraveFirst
-      ? [engraveGcode, gcode]
-      : [gcode, engraveGcode];
+      ? [engraveGcode, vcarveGcode, gcode]
+      : [vcarveGcode, gcode, engraveGcode];
 
     const combinedGcode = []
       .concat(headerLines)
@@ -2319,6 +3410,7 @@
         },
         cutMm: parsed.cutMm,
         pocketMm: parsed.pocketMm,
+        vcarveMm: parsed.vcarveMm,
         engraveMm: parsed.engraveMm,
         markMm: parsed.markMm,
         drillMm: parsed.drillMm,
@@ -2466,10 +3558,13 @@
     const emitGcode = Array.isArray(engraveLines);
     const scanSegs = [];
 
+    let lastLaserS = -1;
+    let pendingEnd = null;
     if (emitGcode) {
       engraveLines.push('; op:engrave (bitmap ' + bmP.dither + ' ' + cw + 'x' + ch + ')');
-      if (!isLaser) {
+      if (!isLaser || metode !== 0) {
         engraveLines.push('M3 S' + engS);
+        lastLaserS = engS;
       }
     }
 
@@ -2541,14 +3636,10 @@
         let lv = 'a';
         let burnStartX = null;
 
-        if (emitGcode) {
-          if (isLaser) {
-            engraveLines.push('M5');
-            engraveLines.push('G0 F' + travF + ' X' + r3(xStart) + ' Y' + r3(wy));
-          } else {
-            engraveLines.push('G0 F' + travF + ' Z' + r2(params.machine.safeZ));
-            engraveLines.push('G0 F' + travF + ' X' + r3(xStart) + ' Y' + r3(wy));
-          }
+        let needY = true;
+        if (emitGcode && !isLaser) {
+          engraveLines.push('G0 F' + travF + ' Z' + r2(params.machine.safeZ));
+          engraveLines.push('G0 F' + travF + ' X' + r3(xStart) + ' Y' + r3(wy));
         }
 
         for (let k = ipxstart; k <= ipxstop; k++) {
@@ -2559,16 +3650,41 @@
               burnStartX = wx;
               if (emitGcode) {
                 if (isLaser) {
-                  if (overshot > 0 && burnStartX !== null) {
-                    engraveLines.push('G1 F' + engFeed + ' X' + r3(wx));
-                  } else {
+                  if (needY && overshot > 0) {
+                    let turnX;
+                    if (pendingEnd && pendingEnd.dir !== dir) {
+                      turnX = pendingEnd.dir === 1
+                        ? Math.max(pendingEnd.endX + overshot, wx + overshot)
+                        : Math.min(pendingEnd.endX - overshot, wx - overshot);
+                    } else {
+                      turnX = wx - dir * overshot;
+                    }
+                    engraveLines.push('G0 F' + travF + ' X' + r3(turnX) + ' Y' + r3(wy));
                     engraveLines.push('G0 F' + travF + ' X' + r3(wx));
+                    pendingEnd = null;
+                  } else {
+                    engraveLines.push('G0 F' + travF + ' X' + r3(wx) + (needY ? ' Y' + r3(wy) : ''));
                   }
-                  const sVal = metode === 0 ? Math.round(((v.charCodeAt(0) - 97) / 25) * engS) : engS;
-                  engraveLines.push('M3 S' + sVal);
+                  needY = false;
+                  if (metode === 0) {
+                    const sVal = Math.round(((v.charCodeAt(0) - 97) / 25) * engS);
+                    if (sVal !== lastLaserS) {
+                      engraveLines.push('M3 S' + sVal);
+                      lastLaserS = sVal;
+                    }
+                  }
                 } else {
                   engraveLines.push('G0 F' + travF + ' X' + r3(wx));
                   engraveLines.push('G1 F' + engFeed + ' Z' + r3(engZ));
+                }
+              }
+            } else if (isLaser && metode === 0 && v !== 'a') {
+              if (emitGcode) {
+                engraveLines.push('G1 F' + engFeed + ' X' + r3(wx));
+                const sVal = Math.round(((v.charCodeAt(0) - 97) / 25) * engS);
+                if (sVal !== lastLaserS) {
+                  engraveLines.push('M3 S' + sVal);
+                  lastLaserS = sVal;
                 }
               }
             } else {
@@ -2576,8 +3692,7 @@
               burnStartX = null;
               if (emitGcode) {
                 engraveLines.push('G1 F' + engFeed + ' X' + r3(wx));
-                if (isLaser) engraveLines.push('M5');
-                else engraveLines.push('G0 F' + travF + ' Z' + r2(params.machine.safeZ));
+                if (!isLaser) engraveLines.push('G0 F' + travF + ' Z' + r2(params.machine.safeZ));
               }
             }
             lv = v;
@@ -2590,17 +3705,19 @@
           if (emitGcode) {
             engraveLines.push('G1 F' + engFeed + ' X' + r3(endX));
             if (isLaser) {
-              engraveLines.push('M5');
-              if (overshot > 0) engraveLines.push('G1 F' + engFeed + ' X' + r3(endX + dir * overshot));
+              if (overshot > 0) pendingEnd = { endX, dir };
             } else {
               engraveLines.push('G0 F' + travF + ' Z' + r2(params.machine.safeZ));
             }
           }
         } else if (emitGcode && isLaser && overshot > 0 && scanSegs.length) {
           const lastSeg = scanSegs[scanSegs.length - 1];
-          engraveLines.push('G1 F' + engFeed + ' X' + r3(lastSeg[1][0] + dir * overshot));
+          pendingEnd = { endX: lastSeg[1][0], dir };
         }
       }
+    }
+    if (emitGcode && isLaser && overshot > 0 && pendingEnd) {
+      engraveLines.push('G0 F' + travF + ' X' + r3(pendingEnd.endX + pendingEnd.dir * overshot));
     }
     if (emitGcode && isLaser && scanSegs.length) engraveLines.push('M5');
     return scanSegs;
@@ -2746,6 +3863,10 @@
     const n = Math.round(Number(v) || 0);
     const sign = n < 0 ? '-' : '';
     return sign + 'Rp ' + String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  }
+
+  if (typeof window !== 'undefined' && typeof console !== 'undefined' && console.info) {
+    console.info('[KaryaCNC] V-Carve engine v2.4 loaded');
   }
 
   return {
