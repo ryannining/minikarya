@@ -6095,7 +6095,6 @@ body.touch-mode .ctx-bar {
   list-style: none;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 6px;
   padding: 8px 10px;
   font-size: 11.5px;
@@ -6117,13 +6116,17 @@ body.touch-mode .ctx-bar {
 }
 
 .cam-sec.is-used > .cam-sec-title {
-  background: rgba(56, 189, 248, 0.22);
+  background: rgba(56, 189, 248, 0.20);
   border-left: 3px solid #38bdf8;
-  color: #f8fafc;
+  color: #38bdf8;
+}
+
+.cam-sec.is-used > .cam-sec-title::before {
+  color: #38bdf8;
 }
 
 .cam-sec.is-used[open] > .cam-sec-title {
-  background: rgba(56, 189, 248, 0.30);
+  background: rgba(56, 189, 248, 0.28);
 }
 
 .cam-sec.is-used > .cam-sec-title .cam-sec-hint {
@@ -6131,17 +6134,21 @@ body.touch-mode .ctx-bar {
 }
 
 :root[data-theme="light"] .cam-sec.is-used > .cam-sec-title {
-  background: rgba(14, 165, 233, 0.18);
+  background: rgba(14, 165, 233, 0.16);
   border-left: 3px solid #0284c7;
-  color: #0f172a;
+  color: #0369a1;
+}
+
+:root[data-theme="light"] .cam-sec.is-used > .cam-sec-title::before {
+  color: #0284c7;
 }
 
 :root[data-theme="light"] .cam-sec.is-used[open] > .cam-sec-title {
-  background: rgba(14, 165, 233, 0.26);
+  background: rgba(14, 165, 233, 0.24);
 }
 
 :root[data-theme="light"] .cam-sec.is-used > .cam-sec-title .cam-sec-hint {
-  color: #0369a1;
+  color: #0284c7;
 }
 
 .cam-sec-title::-webkit-details-marker {

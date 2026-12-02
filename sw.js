@@ -3,7 +3,7 @@
 // Caches core shell + all lazy bundles (KaryaCNC CAM, Nesting, Boolean, Trace, Fonts, Docs)
 // so desktop and mobile PWA installations work 100% offline.
 
-const CACHE_VERSION = 'minikarya-v2';
+const CACHE_VERSION = 'minikarya-v3';
 const CACHE_NAME = 'minikarya-cache-' + CACHE_VERSION;
 
 const CORE_ASSETS = [

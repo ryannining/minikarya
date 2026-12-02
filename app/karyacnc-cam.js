@@ -269,8 +269,9 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
           </details>
 
           <details class="cam-sec" data-cam-sec="tabs">
-            <summary class="cam-sec-title">Cutting Tabs <span class="cam-sec-hint" id="cam-tab-mode-hint">CNC Z-lift · Maroon</span></summary>
+            <summary class="cam-sec-title">Cutting Tabs &amp; Dogbone <span class="cam-sec-hint" id="cam-tab-mode-hint">CNC Z-lift · Maroon</span></summary>
             <div class="cam-sec-body">
+              <div class="cam-subhead">Cutting Tabs (Maroon #800000)</div>
               <div class="cam-chk-row">
                 <label class="cam-chk"><input type="checkbox" data-param="tabs.enabled"><span>Enable tabs</span></label>
                 <label class="cam-chk"><input type="checkbox" data-param="tabs.insideTabs"><span>Inside holes</span></label>
@@ -283,13 +284,9 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
                 <label class="cam-field"><span>Offset (mm)</span><input type="text" inputmode="decimal" spellcheck="false" data-num="1" data-step="1" data-min="-500" data-max="500" data-param="tabs.offset"></label>
               </div>
               <div class="cam-note cam-only-laser">Laser mode turns laser OFF (M5) across every tab gap to leave micro-joints.</div>
-            </div>
-          </details>
 
-          <details class="cam-sec cam-only-cnc">
-            <summary class="cam-sec-title">Dogbone / Overcut</summary>
-            <div class="cam-sec-body">
-              <div class="cam-grid-2">
+              <div class="cam-subhead cam-only-cnc">Dogbone / Overcut</div>
+              <div class="cam-grid-2 cam-only-cnc">
                 <label class="cam-field"><span>Style</span>
                   <select data-param="dogbone.mode">
                     <option value="none">None</option>
@@ -780,6 +777,7 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     if (gList) gList.innerHTML = '<div class="cam-gcode-empty">Generate G-code to inspect commands here.</div>';
     updatePricingDisplay();
     setActionButtonsEnabled(false);
+    syncUsedSections(false);
     renderCanvas(false);
   }
 
@@ -842,16 +840,23 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
 
   function syncUsedSections(autoOpen) {
     const res = cam.result;
-    const c = (res && res.stats && res.stats.pathCountsByOp) || {};
-    const imgs = (res && res.stats && res.stats.imageCount) || 0;
-    const hasTabs = c.cut > 0 && ((res && res.stats && res.stats.tabCount > 0) || !!(cam.params && cam.params.tabs && cam.params.tabs.enabled));
+    const s = (res && res.stats) || {};
+    const c = s.pathCountsByOp || {};
+    const imgs = s.imageCount || 0;
+    const hasCut = (c.cut || 0) > 0 || (s.cutMm || 0) > 0;
+    const hasTabs = hasCut && (
+      (s.tabCount || 0) > 0 ||
+      (s.dogboneCount || 0) > 0 ||
+      !!(cam.params && cam.params.tabs && cam.params.tabs.enabled) ||
+      !!(cam.params && cam.params.dogbone && cam.params.dogbone.mode && cam.params.dogbone.mode !== 'none')
+    );
     const usedMap = {
       pricing: false,
-      cut: (c.cut || 0) > 0,
+      cut: hasCut,
       tabs: hasTabs,
-      pocket: (c.pocket || 0) > 0 || (c.drill || 0) > 0,
-      vcarve: (c.vcarve || 0) > 0,
-      engrave: (c.engrave || 0) > 0 || (c.mark || 0) > 0 || imgs > 0,
+      pocket: (c.pocket || 0) > 0 || (c.drill || 0) > 0 || (s.pocketMm || 0) > 0 || (s.drillMm || 0) > 0,
+      vcarve: (c.vcarve || 0) > 0 || (s.vcarveMm || 0) > 0,
+      engrave: (c.engrave || 0) > 0 || (c.mark || 0) > 0 || (s.engraveMm || 0) > 0 || (s.markMm || 0) > 0 || imgs > 0,
       sort: false
     };
     document.querySelectorAll('.cam-sec[data-cam-sec]').forEach(det => {

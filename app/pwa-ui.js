@@ -184,8 +184,12 @@
     const reloadBtn = bar.querySelector('#sw-update-reload');
     if (reloadBtn) {
       reloadBtn.onclick = () => {
-        if (worker) worker.postMessage({ type: 'SKIP_WAITING' });
-        else location.reload();
+        if (worker && worker.state === 'installed') {
+          worker.postMessage({ type: 'SKIP_WAITING' });
+          setTimeout(() => location.reload(), 300);
+        } else {
+          location.reload();
+        }
       };
     }
   }

@@ -283,6 +283,30 @@ window.MiniKaryaModules["pdf-cdr"] = function init_pdf_cdr(_H) {
     // set after the loop is import output, and the whole output takes the
     // focus (selected + fit view) when the import lands
     const hadIds = new Set(Object.keys(_H.state.entities));
+    const normFontKey = (s) => String(s || '')
+      .replace(/^[A-Z]{6}\+/, '')
+      .replace(/(?:PSMT|MT|PS|Std|Pro|Regular|Bold|Italic|Oblique|Medium|Light|SemiBold|Black)+$/gi, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '');
+    const availableFonts = new Map();
+    if (window.MiniKaryaFonts) {
+      const regList = []
+        .concat(typeof window.MiniKaryaFonts.index === 'function' ? window.MiniKaryaFonts.index() : [])
+        .concat(typeof window.MiniKaryaFonts.imported === 'function' ? window.MiniKaryaFonts.imported() : [])
+        .concat(typeof window.MiniKaryaFonts.systemList === 'function' ? window.MiniKaryaFonts.systemList() : []);
+      for (const item of regList) {
+        const fam = typeof item === 'string' ? item : (item && (item.family || item.name));
+        if (!fam) continue;
+        const k = normFontKey(fam);
+        if (k && !availableFonts.has(k)) availableFonts.set(k, fam);
+      }
+    }
+    const resolvePdfFont = (rawName) => {
+      if (!rawName) return null;
+      const k = normFontKey(rawName);
+      return (k && availableFonts.get(k)) || null;
+    };
+
     for (const pr of prims) {
       if (pr.kind === 'note') {
         // page markers ("=== Page N ===") are importer annotation, not page
@@ -298,7 +322,27 @@ window.MiniKaryaModules["pdf-cdr"] = function init_pdf_cdr(_H) {
           const vx = isFinite(pr.vx) ? pr.vx : 0;
           const vy = isFinite(pr.vy) ? -pr.vy : -1;
           const sizeMm = (isFinite(pr.size) && pr.size > 0 ? pr.size : 10) * scale;
-          addImportedTextObject(pr.x * scale + cl.dx, pr.y * scale * sy + cl.dy, text, sizeMm, { ux, uy, vx, vy });
+          const tx = pr.x * scale + cl.dx;
+          const ty = pr.y * scale * sy + cl.dy;
+          const tid = addImportedTextObject(tx, ty, text, sizeMm, { ux, uy, vx, vy });
+          const matchedFont = resolvePdfFont(pr.fontName);
+          const ent = tid && _H.state.entities[tid];
+          if (matchedFont && ent) {
+            ent.font = matchedFont;
+            if (window.MiniKaryaFonts && window.MiniKaryaFonts.load) {
+              window.MiniKaryaFonts.load(matchedFont, ent.weight || 400, ent.italic ? 'italic' : 'normal').catch(() => {});
+            }
+          } else if (pr.fontName && ent) {
+            // Original font missing in MiniKarya: drop a Note at the center of the text
+            const pwPt = _H.state.points[ent.pw];
+            const phPt = _H.state.points[ent.ph];
+            const cx = (pwPt && phPt) ? (pwPt.x + phPt.x) * 0.5 : tx;
+            const cy = (pwPt && phPt) ? (pwPt.y + phPt.y) * 0.5 : ty;
+            const noteId = newId();
+            const notePid = newId();
+            _H.state.points[notePid] = { id: notePid, x: cx, y: cy };
+            _H.state.entities[noteId] = { id: noteId, type: 'note', p: notePid, text: 'Font: ' + pr.fontName, layer: ui.activeLayer };
+          }
           made++;
           continue;
         }

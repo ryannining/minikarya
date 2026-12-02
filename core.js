@@ -734,11 +734,23 @@ function curveBezierFor(pts, first, last, u, t1, t2) {
       P2: { x: P3.x + t2.x * third, y: P3.y + t2.y * third }
     };
   }
-  // A handle running far past the chord means the fit is diverging; clamp so a
-  // bad least-squares step cannot invent a wild loop.
-  const cap = segLen * 1.5;
-  if (alphaL > cap) alphaL = cap;
-  if (alphaR > cap) alphaR = cap;
+  // Prevent wild loops / Z-folds: cap handle length and its projection along the chord.
+  const ux = segLen > 1e-12 ? (P3.x - P0.x) / segLen : 1;
+  const uy = segLen > 1e-12 ? (P3.y - P0.y) / segLen : 0;
+  const proj1 = t1.x * ux + t1.y * uy;
+  const proj2 = -(t2.x * ux + t2.y * uy);
+  if (proj1 <= 0.05 || proj2 <= 0.05) {
+    const third = segLen / 3;
+    return {
+      P0, P3,
+      P1: { x: P0.x + ux * third, y: P0.y + uy * third },
+      P2: { x: P3.x - ux * third, y: P3.y - uy * third }
+    };
+  }
+  const capL = Math.min(segLen * 0.72, (segLen * 0.65) / proj1);
+  const capR = Math.min(segLen * 0.72, (segLen * 0.65) / proj2);
+  if (alphaL > capL) alphaL = capL;
+  if (alphaR > capR) alphaR = capR;
   return {
     P0, P3,
     P1: { x: P0.x + t1.x * alphaL, y: P0.y + t1.y * alphaL },
@@ -816,6 +828,16 @@ function curveFitRun(pts, first, last, t1, t2, tol, depth, out) {
     });
     return;
   }
+  if (curveIsStraight(pts, first, last, tol * 0.35)) {
+    const thirdX = (pts[last].x - pts[first].x) / 3;
+    const thirdY = (pts[last].y - pts[first].y) / 3;
+    out.push({
+      P0: pts[first], P3: pts[last],
+      P1: { x: pts[first].x + thirdX, y: pts[first].y + thirdY },
+      P2: { x: pts[last].x - thirdX, y: pts[last].y - thirdY }
+    });
+    return;
+  }
   let u = curveChordParams(pts, first, last);
   let bez = curveBezierFor(pts, first, last, u, t1, t2);
   let { error, split } = curveMaxError(pts, first, last, bez, u);
@@ -848,12 +870,18 @@ function curveFitRun(pts, first, last, t1, t2, tol, depth, out) {
     out.push(bez);
     return;
   }
-  // Split, and give each half the tangent the polyline actually has there so
-  // the joint is smooth (the halves share the centre tangent).
-  const centre = curveUnit({
+  // Split, and give each half a smooth tangent that agrees with both halves' chords
+  // so a local stairstep at `split` can never flip a tangent backwards into a Z-fold.
+  const chL = curveUnit({ x: pts[split].x - pts[first].x, y: pts[split].y - pts[first].y });
+  const chR = curveUnit({ x: pts[last].x - pts[split].x, y: pts[last].y - pts[split].y });
+  const chordDir = (chL && chR) ? curveUnit({ x: chL.x + chR.x, y: chL.y + chR.y }) : (chL || chR);
+  let centre = curveUnit({
     x: pts[split - 1].x - pts[split + 1].x,
     y: pts[split - 1].y - pts[split + 1].y
   }) || curveUnit({ x: pts[split].x - pts[split - 1].x, y: pts[split].y - pts[split - 1].y }) || { x: 1, y: 0 };
+  if (chordDir && (-centre.x * chordDir.x - centre.y * chordDir.y) <= 0.15) {
+    centre = { x: -chordDir.x, y: -chordDir.y };
+  }
   curveFitRun(pts, first, split, t1, centre, tol, depth + 1, out);
   curveFitRun(pts, split, last, { x: -centre.x, y: -centre.y }, t2, tol, depth + 1, out);
 }
@@ -915,11 +943,14 @@ function curveStraightSpans(pts, first, last, tol, minLen) {
   }
   const rateRef = totalLen > 1e-9 ? totalTurn / totalLen : 0;
 
+  const minSingleLen = Math.max(8 * tol, 2.5);
   const spans = [];
   let i = first;
   while (i < last) {
     let end = -1;
     let acc = 0;
+    const singleLen = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+    if (singleLen >= minSingleLen) end = i + 1;
     let j = i + 2;
     while (j <= last && curveIsStraight(pts, i, j, tol)) {
       acc += turnAt(j - 1);
@@ -992,7 +1023,7 @@ function fitPolylineCurve(input, opts) {
     // real corners (a corner moves a point much further than the noise does,
     // so a corner-shaped displacement makes the window back off by itself).
     const before = pts;
-    const noiseCap = 0.6 * Math.max(avgSpacing(before, closed), 1e-9);
+    const noiseCap = Math.min(tol * 0.45, 0.5 * Math.max(avgSpacing(before, closed), 1e-9));
     let radius = Math.max(1, Math.round(3 * tol / 0.2));
     let smoothed = before;
     while (radius > 0) {
@@ -2545,7 +2576,7 @@ function decodePdfString(s) {
 // Parse one PDF content stream into primitives:
 //   { color, closed, nodes: [{ p:[x,y], o:[x,y]|null, i:[x,y]|null }] }
 // and note primitives for text: { kind:'note', x, y, text }
-function pdfContentPrims(content, uniMap, fonts, ocg, xres) {
+function pdfContentPrims(content, uniMap, fonts, ocg, xres, fontNames) {
   // Frame stack: the page's content tokens at the bottom, one frame per form
   // XObject entered by a `Do` (the only recursion a content stream can ask
   // for). Frames carry their own resource map and token cursor; the whole
@@ -2647,7 +2678,9 @@ function pdfContentPrims(content, uniMap, fonts, ocg, xres) {
     const al = Math.hypot(ax, ay) || 1;
     const bx = TT(0, 1).x - TT(0, 0).x, by = TT(0, 1).y - TT(0, 0).y;
     const bl = Math.hypot(bx, by) || 1;
+    const fName = (fontNames && curFont && fontNames.get(curFont)) || null;
     out.push({ kind: 'note', x: p.x, y: p.y, text: s, size: h, w,
+      fontName: fName,
       ux: ax / al, uy: ay / al, vx: bx / bl, vy: by / bl,
       color: null, closed: false, nodes: [],
       ocg: ocgCur() ? ocgCur().name : null, ocgOff: ocgCur() ? ocgCur().off : false });
@@ -2835,7 +2868,7 @@ function pdfContentPrims(content, uniMap, fonts, ocg, xres) {
               const s1 = Math.max(0, Math.min(1, proj(box.x1, box.y1, u[0], u[1], ul)));
               const t0 = Math.max(0, Math.min(1, proj(box.x0, box.y0, v[0], v[1], vl)));
               const t1 = Math.max(0, Math.min(1, proj(box.x1, box.y1, v[0], v[1], vl)));
-              if (s1 - s0 < 0.999 || t1 - t0 < 0.999) {
+              if (Math.abs(s1 - s0) < 0.999 || Math.abs(t1 - t0) < 0.999) {
                 crop = { s0: Math.min(s0, s1), s1: Math.max(s0, s1), t0: Math.min(t0, t1), t1: Math.max(t0, t1) };
               }
             }
@@ -3100,13 +3133,46 @@ async function pdfFinishImagePrim(pr) {
     pr.ih = im.ih;
     return !!pr.src;
   }
-  if (!im.rgba) return false;   // a JPEG cannot be cropped here: drop rather than misplace
   const c0 = Math.max(0, Math.min(im.iw, Math.round(crop.s0 * im.iw)));
   const c1 = Math.max(0, Math.min(im.iw, Math.round(crop.s1 * im.iw)));
   const r0 = Math.max(0, Math.min(im.ih, Math.round(crop.t0 * im.ih)));
   const r1 = Math.max(0, Math.min(im.ih, Math.round(crop.t1 * im.ih)));
   const cw = c1 - c0, ch = r1 - r0;
   if (cw < 1 || ch < 1) return false;
+  if (!im.rgba) {
+    if (im.jpeg && typeof createImageBitmap === 'function' && typeof document !== 'undefined') {
+      try {
+        const bmp = await createImageBitmap(new Blob([im.jpeg], { type: 'image/jpeg' }));
+        const cv = document.createElement('canvas');
+        cv.width = cw;
+        cv.height = ch;
+        const c2 = cv.getContext('2d');
+        c2.drawImage(bmp, c0, r0, cw, ch, 0, 0, cw, ch);
+        if (bmp.close) bmp.close();
+        if (im.alphaImg && im.alphaImg.gray) {
+          const ag = im.alphaImg.gray, aw = im.alphaImg.iw, ah = im.alphaImg.ih;
+          const id = c2.getImageData(0, 0, cw, ch);
+          const d = id.data;
+          for (let y = 0; y < ch; y++) {
+            const sy = ah === im.ih ? (r0 + y) : Math.min(ah - 1, Math.floor((r0 + y) * ah / im.ih));
+            for (let x = 0; x < cw; x++) {
+              const sx = aw === im.iw ? (c0 + x) : Math.min(aw - 1, Math.floor((c0 + x) * aw / im.iw));
+              d[(y * cw + x) * 4 + 3] = ag[sy * aw + sx];
+            }
+          }
+          c2.putImageData(id, 0, 0);
+        }
+        pr.src = cv.toDataURL('image/png');
+        pr.iw = cw;
+        pr.ih = ch;
+        return !!pr.src;
+      } catch (err) { /* fall through */ }
+    }
+    pr.src = await pdfImgUrl(im);
+    pr.iw = im.iw;
+    pr.ih = im.ih;
+    return !!pr.src;
+  }
   const sub = new Uint8Array(cw * ch * 4);
   for (let y = 0; y < ch; y++) {
     sub.set(im.rgba.subarray(((r0 + y) * im.iw + c0) * 4, ((r0 + y) * im.iw + c0 + cw) * 4), y * cw * 4);
@@ -3122,6 +3188,34 @@ async function pdfFinishImagePrim(pr) {
 async function pdfImgUrl(im) {
   if (im.src) return im.src;
   try {
+    if (im.jpeg && im.alphaImg && im.alphaImg.gray &&
+        typeof createImageBitmap === 'function' && typeof document !== 'undefined') {
+      const bmp = await createImageBitmap(new Blob([im.jpeg], { type: 'image/jpeg' }));
+      const cv = document.createElement('canvas');
+      cv.width = im.iw;
+      cv.height = im.ih;
+      const c2 = cv.getContext('2d');
+      c2.drawImage(bmp, 0, 0, im.iw, im.ih);
+      if (bmp.close) bmp.close();
+      const id = c2.getImageData(0, 0, im.iw, im.ih);
+      const d = id.data;
+      const ag = im.alphaImg.gray, aw = im.alphaImg.iw, ah = im.alphaImg.ih;
+      if (aw === im.iw && ah === im.ih) {
+        for (let i = 0, n = im.iw * im.ih; i < n; i++) d[i * 4 + 3] = ag[i];
+      } else {
+        for (let y = 0; y < im.ih; y++) {
+          const sy = Math.min(ah - 1, Math.floor(y * ah / im.ih));
+          for (let x = 0; x < im.iw; x++) {
+            const sx = Math.min(aw - 1, Math.floor(x * aw / im.iw));
+            d[(y * im.iw + x) * 4 + 3] = ag[sy * aw + sx];
+          }
+        }
+      }
+      c2.putImageData(id, 0, 0);
+      im.src = cv.toDataURL('image/png');
+      im.alphaImg = null;
+      return im.src;
+    }
     im.src = im.jpeg
       ? 'data:image/jpeg;base64,' + pdfBase64(im.jpeg)
       : 'data:image/png;base64,' + pdfBase64(await pdfImagePng(im.iw, im.ih, im.rgba));
@@ -3669,9 +3763,12 @@ async function parsePdf(bytes) {
       r = await pdfFilterChain(sl.bytes, pdfFilterNames(sl.dict), pdfFilterParms(sl.dict), sl);
     } catch (err) { return null; }
     if (r.terminal === 'DCTDecode' || r.terminal === 'DCT') {
-      // JPEG stays JPEG — the browser decodes it. An SMask on a JPEG is lost
-      // (alpha would need a full JPEG decoder here); rare and non-fatal.
-      return { iw, ih, jpeg: r.data, gray: null, src: null };
+      let alphaImg = null;
+      const smk = (pdfDictValue(sl.dict, 'SMask') || '').trim();
+      if (/^\d+\s+\d+\s+R$/.test(smk)) {
+        alphaImg = await decodeImageObj(parseInt(smk, 10), depth + 1);
+      }
+      return { iw, ih, jpeg: r.data, alphaImg, gray: null, src: null };
     }
     if (r.terminal) return null;
     const data = r.data;
@@ -3911,6 +4008,18 @@ async function parsePdf(bytes) {
     const tu = /\/ToUnicode\s+(\d+)\s+\d+\s+R/.exec(seg);
     if (tu) fontCmapNum.set(objs[i].num, +tu[1]);
   }
+  const fontBaseName = (fontObjNum) => {
+    const idx = objs.findIndex(o => o.num === fontObjNum);
+    if (idx < 0) return null;
+    const body = bodyOf(idx);
+    const si = body.indexOf('stream');
+    const seg = si >= 0 ? body.slice(0, si) : body;
+    const bm = /\/BaseFont\s*\/([^\s/<>\[\]()]+)/.exec(seg);
+    if (!bm) return null;
+    // Strip 6-letter PDF subset prefix like "ABCDEF+TimesNewRoman"
+    return bm[1].replace(/^[A-Z]{6}\+/, '');
+  };
+
   const fontUniCache = new Map();   // CMap object number -> Map|null
   const fontUni = async (fontObjNum) => {
     const cmapNum = fontCmapNum.get(fontObjNum);
@@ -3972,6 +4081,7 @@ async function parsePdf(bytes) {
     // page font resources: /F1 -> font object -> its ToUnicode map. Resources
     // may sit in an indirect object; inherited resources are not followed.
     const fonts = new Map();
+    const fontNames = new Map();
     let resSeg = dict;
     const rr = /\/Resources\s+(\d+)\s+\d+\s+R/.exec(dict);
     if (rr) {
@@ -3983,6 +4093,8 @@ async function parsePdf(bytes) {
       for (const fm of fd[1].matchAll(/\/([^\s/<>\[\]()]+)\s+(\d+)\s+\d+\s+R/g)) {
         const m = await fontUni(+fm[2]);
         if (m) fonts.set(fm[1], m);
+        const bn = fontBaseName(+fm[2]);
+        if (bn) fontNames.set(fm[1], bn);
       }
     }
     // page layer resources: /oc1 -> OCG object -> name + default visibility
@@ -3999,7 +4111,7 @@ async function parsePdf(bytes) {
     const rotm = /\/Rotate\s+(-?\d+)/.exec(dict);
     const rot = rotm ? ((+rotm[1] % 360) + 360) % 360 : 0;
     const xres = await resolveXRes(resSeg, 0);
-    pages.push({ box, refs, fonts, ocg, xres, rot });
+    pages.push({ box, refs, fonts, fontNames, ocg, xres, rot });
   }
 
   const out = [];
@@ -4068,7 +4180,7 @@ async function parsePdf(bytes) {
       if (content) {
         const pagePrims = [];
         try {
-          for (const pr of pdfContentPrims(content, uniMap, pg.fonts, pg.ocg, pg.xres)) pagePrims.push(pr);
+          for (const pr of pdfContentPrims(content, uniMap, pg.fonts, pg.ocg, pg.xres, pg.fontNames)) pagePrims.push(pr);
         } catch (err) { pagePrims.length = 0; }
         // pictures: crop to their W n clip and encode (async work the sync
         // token loop could not do); a dropped picture just leaves the vectors

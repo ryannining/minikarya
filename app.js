@@ -12248,6 +12248,59 @@
     return entityCount() >= BULK_ENTITIES;
   }
 
+  function appendSplineToPath(e, target, z, ox, oy) {
+    const ids = e.pts || [];
+    if (ids.length < 2) return false;
+    if (e.hs && Array.isArray(e.hs.o) && Array.isArray(e.hs.i)) {
+      const p0 = P(ids[0]);
+      if (!p0) return false;
+      target.moveTo(p0.x * z + ox, p0.y * z + oy);
+      const nsegs = e.closed ? ids.length : ids.length - 1;
+      for (let seg = 0; seg < nsegs; seg++) {
+        const nxt = (seg + 1) % ids.length;
+        const P0 = P(ids[seg]);
+        const P3 = P(ids[nxt]);
+        if (!P0 || !P3) continue;
+        if (!e.hs.o[seg] && !e.hs.i[nxt]) {
+          target.lineTo(P3.x * z + ox, P3.y * z + oy);
+        } else {
+          const P1 = e.hs.o[seg] || P0;
+          const P2 = e.hs.i[nxt] || P3;
+          target.bezierCurveTo(
+            P1.x * z + ox, P1.y * z + oy,
+            P2.x * z + ox, P2.y * z + oy,
+            P3.x * z + ox, P3.y * z + oy
+          );
+        }
+      }
+      if (e.closed) target.closePath();
+      return true;
+    }
+    const xy = splineRenderXYOf(e);
+    const n2 = xy.length;
+    if (n2 < 4) return false;
+    const tol = isMotionSimplified() ? 2.25 : 0.75;
+    const tol2 = tol * tol;
+    let lx = xy[0] * z + ox, ly = xy[1] * z + oy;
+    target.moveTo(lx, ly);
+    const last = n2 - 2;
+    for (let i = 2; i < last; i += 2) {
+      const qx = xy[i] * z + ox, qy = xy[i + 1] * z + oy;
+      const dx = qx - lx, dy = qy - ly;
+      if (dx * dx + dy * dy < tol2) continue;
+      target.lineTo(qx, qy);
+      lx = qx; ly = qy;
+    }
+    const ex = xy[last] * z + ox, ey = xy[last + 1] * z + oy;
+    if (e.closed) {
+      if ((ex - lx) * (ex - lx) + (ey - ly) * (ey - ly) >= 0.01) target.lineTo(ex, ey);
+      target.closePath();
+    } else {
+      target.lineTo(ex, ey);
+    }
+    return true;
+  }
+
   function traceEntityPath(e, path) {
     const z = view.zoom, ox = view.ox, oy = view.oy;
     if (e.type === 'line') {
@@ -12263,29 +12316,7 @@
       path.moveTo(cx + r, cy);
       path.arc(cx, cy, r, 0, TAU);
     } else if (e.type === 'spline') {
-      const xy = splineRenderXYOf(e);
-      const n2 = xy.length;
-      if (n2 < 4) return;
-      // Adaptive screen-space LOD: relax while moving, crisp 0.75px when settled.
-      const tol = isMotionSimplified() ? 2.25 : 0.75;
-      const tol2 = tol * tol;
-      let lx = xy[0] * z + ox, ly = xy[1] * z + oy;
-      path.moveTo(lx, ly);
-      const last = n2 - 2;
-      for (let i = 2; i < last; i += 2) {
-        const qx = xy[i] * z + ox, qy = xy[i + 1] * z + oy;
-        const dx = qx - lx, dy = qy - ly;
-        if (dx * dx + dy * dy < tol2) continue;
-        path.lineTo(qx, qy);
-        lx = qx; ly = qy;
-      }
-      const ex = xy[last] * z + ox, ey = xy[last + 1] * z + oy;
-      if (e.closed) {
-        if ((ex - lx) * (ex - lx) + (ey - ly) * (ey - ly) >= 0.01) path.lineTo(ex, ey);
-        path.closePath();
-      } else {
-        path.lineTo(ex, ey);
-      }
+      appendSplineToPath(e, path, z, ox, oy);
     } else if (e.type === 'arc') {
       const ad = arcData(e);
       if (!ad || ad.sweep < 1e-6) return;
@@ -12312,30 +12343,8 @@
       ctx.arc(c.x * z + ox, c.y * z + oy, Math.max(0.01, e.r) * z, 0, TAU);
       ctx.stroke();
     } else if (e.type === 'spline') {
-      const xy = splineRenderXYOf(e);
-      const n2 = xy.length;
-      if (n2 < 4) return;
       ctx.beginPath();
-      const tol = isMotionSimplified() ? 2.25 : 0.75;
-      const tol2 = tol * tol;
-      let lx = xy[0] * z + ox, ly = xy[1] * z + oy;
-      ctx.moveTo(lx, ly);
-      const last = n2 - 2;
-      for (let i = 2; i < last; i += 2) {
-        const qx = xy[i] * z + ox, qy = xy[i + 1] * z + oy;
-        const dx = qx - lx, dy = qy - ly;
-        if (dx * dx + dy * dy < tol2) continue;
-        ctx.lineTo(qx, qy);
-        lx = qx; ly = qy;
-      }
-      const ex = xy[last] * z + ox, ey = xy[last + 1] * z + oy;
-      if (e.closed) {
-        if ((ex - lx) * (ex - lx) + (ey - ly) * (ey - ly) >= 0.01) ctx.lineTo(ex, ey);
-        ctx.closePath();
-      } else {
-        ctx.lineTo(ex, ey);
-      }
-      ctx.stroke();
+      if (appendSplineToPath(e, ctx, z, ox, oy)) ctx.stroke();
     } else if (e.type === 'arc') {
       const ad = arcData(e);
       if (!ad || ad.sweep < 1e-6) return;
@@ -13811,17 +13820,11 @@
       const closed = flags[li] !== false;
       const world = loop.map(([u, v]) => [gg.p0.x + u * gg.A.x + v * gg.B.x,
         gg.p0.y + u * gg.A.y + v * gg.B.y]);
-      // Generated groups (e.gen: slot, wall, hinge, gear, box) and clean
-      // hand-drawn geometry have already-exact vertices — never run RDP on
-      // them, or gentle bends and subtle offsets get cut across! Only dense
-      // bitmap traces (potrace, > 300 points) benefit from RDP simplification.
-      const isTrace = !e.gen && world.length > 300;
-      let pts = world;
-      if (isTrace) {
-        let simp = rdpSimplify(closed ? world.concat([world[0]]) : world.slice(), tolMm);
-        if (closed && simp.length > 3) simp.pop();
-        if (simp.length >= 2) pts = simp;
-      }
+      // Contours are already at their exact stored resolution (image traces were
+      // already simplified in artFromBlob with the user's dialog tolerance).
+      // Never re-run RDP here, otherwise ungrouping drops points and introduces
+      // jaggies compared to what drawArtEntity renders.
+      const pts = world;
       if (pts.length < 2) return;
       out.push({
         pts: pts.map(([x, y]) => ({ x, y })), closed,
@@ -20399,7 +20402,7 @@
         if (ev.key === 'Escape') {
           ev.preventDefault();
           ev.stopPropagation();
-          commitInlineNote({ cancel: true });
+          commitInlineNote();
           return;
         }
       });
@@ -28081,14 +28084,14 @@ function cmdSplitCurve() {
       // Single-line fonts (Hershey) are stroke geometry and must never take
       // this closed-loop path — they fall through to the dedicated open-stroke
       // branch below.
-      if ((e.type === 'text' || e.type === 'art') && e.fitCurve && !artCurveSource(e) &&
-        !(e.type === 'text' && isSingleLineFont(e))) {
+      if (e.type === 'text' && e.fitCurve && !artCurveSource(e) &&
+        !isSingleLineFont(e)) {
         const loops = framedLoopsWorld(e);
-        const tol = framedFitTol(e);
+        const tol = Math.min(framedFitTol(e), 0.05);
         const ids = [];
         for (const loop of loops) {
           const nid = addFittedSpline(loop, colorOf(e), {
-            tol, sharpAngle, closed: true, fill: e.fill, denoise: true
+            tol, sharpAngle, closed: true, fill: e.fill, denoise: false
           });
           if (nid) ids.push(nid);
         }
@@ -31235,7 +31238,7 @@ function cmdSplitCurve() {
         commitInlineNote();
       } else if (key === 'Escape') {
         ev.preventDefault();
-        commitInlineNote({ cancel: true });
+        commitInlineNote();
       }
       return;
     }

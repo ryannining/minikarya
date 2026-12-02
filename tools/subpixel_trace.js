@@ -46,40 +46,57 @@
     return Math.abs((p.x - a.x) * dy - (p.y - a.y) * dx) / len;
   }
 
-  // Fast separable 2-pass box blur on a Float32Array grayscale field (w x h).
+  // Edge-preserving Bilateral Filter on a Float32Array grayscale field (w x h).
+  // Smooths JPEG ringing and scanner grain in flat regions while keeping sharp
+  // shape boundaries and corners crisp (unlike box/Gaussian blur).
   function blurGray(src, w, h, radius) {
     const r = Math.max(0, Math.min(5, Math.round(radius || 0)));
     if (r <= 0) return src;
-    let cur = new Float32Array(src);
-    let tmp = new Float32Array(w * h);
-    const span = r * 2 + 1;
+    const sigS = Math.max(0.85, r * 0.85);
+    const inv2SigS2 = 1 / (2 * sigS * sigS);
+    const sigR = 26;
+    const inv2SigR2 = 1 / (2 * sigR * sigR);
 
-    for (let pass = 0; pass < 2; pass++) {
-      // Horizontal pass
-      for (let y = 0; y < h; y++) {
-        const row = y * w;
-        let sum = 0;
-        for (let dx = -r; dx <= r; dx++) sum += cur[row + clamp(dx, 0, w - 1)];
-        for (let x = 0; x < w; x++) {
-          tmp[row + x] = sum / span;
-          const xOut = clamp(x - r, 0, w - 1);
-          const xIn = clamp(x + r + 1, 0, w - 1);
-          sum += cur[row + xIn] - cur[row + xOut];
-        }
-      }
-      // Vertical pass
-      for (let x = 0; x < w; x++) {
-        let sum = 0;
-        for (let dy = -r; dy <= r; dy++) sum += tmp[clamp(dy, 0, h - 1) * w + x];
-        for (let y = 0; y < h; y++) {
-          cur[y * w + x] = sum / span;
-          const yOut = clamp(y - r, 0, h - 1);
-          const yIn = clamp(y + r + 1, 0, h - 1);
-          sum += tmp[yIn * w + x] - tmp[yOut * w + x];
-        }
+    const rangeLut = new Float32Array(256);
+    for (let d = 0; d < 256; d++) {
+      rangeLut[d] = Math.exp(-(d * d) * inv2SigR2);
+    }
+
+    // Circular spatial kernel offsets & weights
+    const kdx = [], kdy = [], ksw = [];
+    const r2 = r * r;
+    for (let dy = -r; dy <= r; dy++) {
+      for (let dx = -r; dx <= r; dx++) {
+        const d2 = dx * dx + dy * dy;
+        if (d2 > r2) continue;
+        kdx.push(dx);
+        kdy.push(dy);
+        ksw.push(Math.exp(-d2 * inv2SigS2));
       }
     }
-    return cur;
+    const kLen = kdx.length;
+    const out = new Float32Array(w * h);
+
+    for (let y = 0; y < h; y++) {
+      const row = y * w;
+      for (let x = 0; x < w; x++) {
+        const c = src[row + x];
+        let wSum = 0;
+        let vSum = 0;
+        for (let k = 0; k < kLen; k++) {
+          const nx = clamp(x + kdx[k], 0, w - 1);
+          const ny = clamp(y + kdy[k], 0, h - 1);
+          const nv = src[ny * w + nx];
+          const diff = nv > c ? nv - c : c - nv;
+          const di = diff >= 255 ? 255 : (diff + 0.5) | 0;
+          const wt = ksw[k] * rangeLut[di];
+          wSum += wt;
+          vSum += wt * nv;
+        }
+        out[row + x] = wSum > 1e-6 ? vSum / wSum : c;
+      }
+    }
+    return out;
   }
 
   // Convert RGBA ImageData (composited over white) into a 1px white-padded
@@ -506,6 +523,67 @@
     }
   }
 
+  // Gentle 1-pass smoothing of interior chain vertices between sharp corners
+  // (endpoints remain fixed so corners stay razor-sharp). Suppresses sub-pixel
+  // Marching Squares quantization jitter on diagonals and gentle curves.
+  function smoothChainInterior(chain) {
+    const m = chain.length;
+    if (m < 5) return chain;
+    const out = [chain[0]];
+    for (let i = 1; i < m - 1; i++) {
+      const p0 = chain[i - 1], p1 = chain[i], p2 = chain[i + 1];
+      let nx = 0.22 * p0.x + 0.56 * p1.x + 0.22 * p2.x;
+      let ny = 0.22 * p0.y + 0.56 * p1.y + 0.22 * p2.y;
+      const dx = nx - p1.x, dy = ny - p1.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 0.22) {
+        const s = 0.22 / d;
+        nx = p1.x + dx * s;
+        ny = p1.y + dy * s;
+      }
+      out.push({ x: nx, y: ny });
+    }
+    out.push(chain[m - 1]);
+    return out;
+  }
+
+  // Merge consecutive nearly-collinear 'L' segments (e.g. across extremum anchors).
+  function mergeCollinearLines(start, segs, maxDev) {
+    if (segs.length < 2) return;
+    const segEnd = (s) => (s[0] === 'L' ? { x: s[1], y: s[2] } : { x: s[3], y: s[4] });
+    let changed = true;
+    while (changed && segs.length >= 2) {
+      changed = false;
+      for (let i = 0; i < segs.length; i++) {
+        const nextIdx = (i + 1) % segs.length;
+        const s1 = segs[i], s2 = segs[nextIdx];
+        if (s1[0] !== 'L' || s2[0] !== 'L') continue;
+        const prevIdx = (i - 1 + segs.length) % segs.length;
+        const a = segEnd(segs[prevIdx]);
+        const b = { x: s1[1], y: s1[2] };
+        const c = { x: s2[1], y: s2[2] };
+        if (ptLineDist(b, a, c) <= maxDev) {
+          const abx = b.x - a.x, aby = b.y - a.y;
+          const bcx = c.x - b.x, bcy = c.y - b.y;
+          if (abx * bcx + aby * bcy > 0) {
+            if (nextIdx === 0) {
+              // Wrap-around merge: drop s1, keep s2, and move start to a
+              start.x = a.x;
+              start.y = a.y;
+              segs.splice(i, 1);
+            } else {
+              s1[1] = c.x;
+              s1[2] = c.y;
+              segs.splice(nextIdx, 1);
+            }
+            changed = true;
+            break;
+          }
+        }
+      }
+    }
+  }
+
   function vectorizeLoop(pts, opts) {
     const n = pts.length;
     const cumS = computeArcLengths(pts);
@@ -567,12 +645,14 @@
           chain.splice(chain.length - 2, 1);
         }
       }
-      const fitted = fitChain(chain, opts, 0);
+      const cleanChain = opts.smooth ? smoothChainInterior(chain) : chain;
+      const fitted = fitChain(cleanChain, opts, 0);
       for (let f = 0; f < fitted.length; f++) segs.push(fitted[f]);
     }
 
     if (opts.smooth) {
       snapAxisAlignedLines(start, segs, 1.4 * Math.PI / 180);
+      mergeCollinearLines(start, segs, Math.min(0.25, opts.lineTol * 0.5));
     }
     return { start, segs };
   }
