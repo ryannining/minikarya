@@ -168,7 +168,9 @@ Teks ditempatkan dalam frame 3 titik: `p0` (sudut kiri-atas), `pw` (sudut kanan-
 * `guide` (array of entity IDs, opsional): daftar ID `line` pembentuk frame pembatas.
 * `leading`: jarak baris dalam persen (`50`–`400`, default `125`).
 * `align`: `"left"`, `"center"`, atau `"right"`.
-* `single`: `true` untuk font single-line (seperti Hershey).
+* `single`: `true` untuk font single-line (seperti Hershey). Otomatis `true` bila `font` adalah keluarga Hershey.
+* `tol` (number, opsional): toleransi "fit real curves" (`> 0`). Menentukan hasil konversi → Curve.
+* `fitCurve` (boolean, opsional): `true` menandai objek memakai "fit real curves"; selamat lewat save+load.
 
 ### F. `art` (Grup Vektor / Hasil Import SVG/DXF/Generator)
 Sama seperti `text`, menggunakan frame 3 titik (`p0`, `pw`, `ph`) dan koordinat kontur **ternormalisasi** `[u, v]` (rentang `0.0` sampai `1.0` di dalam frame, 6 desimal).
@@ -193,6 +195,10 @@ Sama seperti `text`, menggunakan frame 3 titik (`p0`, `pw`, `ph`) dan koordinat 
 * `closed`: array boolean sejajar dengan `contours`.
 * `contourColors` & `contourFills` (opsional): array sejajar dengan `contours` untuk warna/fill per kontur.
 * `curveSrc` (opsional): menyimpan node Bézier asli (`{ closed, curved, n: [{ p: [u,v], o: [u,v]|null, i: [u,v]|null }] }`). Jika `curveSrc` ada dan `curved: true`, `contours` boleh dihilangkan karena akan diregenerasi otomatis saat file dibuka.
+* `notes` (array, opsional): komentar di dalam grup — tiap item `{ t, u, v }` (teks + posisi ternormalisasi). Selamat lewat save+load dan dikembalikan sebagai entity `note` saat ungroup.
+* `gen` (object, opsional): identitas generator (mis. box maker, gear) — `{ kind, params }`. Membuat objek bisa di-edit ulang setelah reload.
+* `tol` (number, opsional): toleransi "fit real curves" (`> 0`).
+* `fitCurve` (boolean, opsional): `true` menandai objek memakai "fit real curves".
 
 ### G. `part` (Komponen / Frozen Master)
 Objek mandiri yang tidak bergantung pada `state.points`. Koordinat `polylines` menggunakan **mm lokal**.
@@ -206,11 +212,18 @@ Objek mandiri yang tidak bergantung pada `state.points`. Koordinat `polylines` m
   "pose": { "tx": 100, "ty": 50, "rot": 0 },
   "grounded": false,
   "fixed": false,
+  "groundAt": { "u": 0, "v": 0, "wx": null, "wy": null },
+  "width": null,
   "color": "#000000",
   "name": "Bracket A",
   "layer": 1
 }
 ```
+* `pose` (object): transformasi pose part — `tx`, `ty` (translasi mm) dan `rot` (rotasi). Ketiganya default `0`.
+* `grounded` (boolean): `true` jika part di-ground (jangkar perakitan).
+* `fixed` (boolean): `true` jika part terkunci posisinya (tidak bisa digerakkan).
+* `groundAt` (object/null): penanda jangkar ground dalam koordinat lokal — `u`, `v` (titik referensi) dan `wx`, `wy` (opsional, titik dunia). Hanya relevan saat `grounded: true`.
+* `width` (number/null): lebar part (`> 0`), dipakai generator/preview tertentu. `null` jika tidak dipakai.
 
 ### H. `note` (Catatan)
 Menempel pada satu point `p`.
@@ -226,20 +239,111 @@ Menempel pada satu point `p`.
 
 ### I. `image` (Gambar Referensi)
 Menempel pada frame 3 titik (`p0`, `pw`, `ph`) dengan `src` berupa Data URL / path gambar, `iw` (lebar asli px), `ih` (tinggi asli px), `ratio`.
+```json
+{
+  "id": 11,
+  "type": "image",
+  "p0": 1,
+  "pw": 2,
+  "ph": 3,
+  "guide": [],
+  "src": "data:image/png;base64,...",
+  "iw": 800,
+  "ih": 600,
+  "ratio": 1.3333,
+  "color": "#000000",
+  "layer": 1
+}
+```
+* `src` (string, wajib): Data URL atau path gambar. Jika bukan string / kosong, entity diabaikan saat dimuat.
+* `iw`, `ih` (number): dimensi asli gambar dalam piksel (default `0`).
+* `ratio` (number): rasio aspek (default `1`).
+* `guide` (array of entity IDs, opsional): garis guide pembingkai.
+* `color`, `layer`: sama seperti entity umum.
 
 ### J. `array` (Pola Array / Clone)
-Menyimpan `kind` (`"grid"`, `"polar"`, `"guide"`, atau `"clone"`), `params`, `masters` (array ID entity master), dan `shapes` (hasil snapshot polyline).
+Menyimpan `kind` (`"grid"`, `"polar"`, `"guide"`, atau `"clone"`), `params`, `masters` (array ID entity master), dan `shapes` (hasil snapshot polyline). Contoh array grid:
+```json
+{
+  "id": 12,
+  "type": "array",
+  "kind": "grid",
+  "params": { "cols": 3, "rows": 2, "dx": 20, "dy": 20 },
+  "masters": [5],
+  "shapes": [
+    { "color": "#000000", "fill": null, "closed": true, "pts": [[0, 0], [10, 0], [10, 10], [0, 10]] }
+  ],
+  "color": "#000000",
+  "layer": 1
+}
+```
+* `kind`: `"grid"` (default), `"polar"`, `"guide"`, atau `"clone"`. Nilai lain dibaca sebagai `"grid"`.
+* `params` (object): parameter pola, isinya bergantung pada `kind` (mis. `cols`/`rows`/`dx`/`dy` untuk grid; `count`/`radius`/`angle` untuk polar).
+* `masters` (array of entity IDs): entity master yang dikloning. Boleh kosong jika array membawa snapshot sendiri.
+* `shapes` (array, opsional): snapshot polyline hasil array. Tiap item: `color`, `fill` (`gray`/`yellow`/null), `closed` (boolean), dan `pts` (array `[x, y]` mm, minimal 2 titik).
+* `curveSrc` (array, opsional): node Bézier sumber untuk array yang dibuat dari kurva (format sama dengan `curveSrc` pada `art`). Disimpan agar ungroup tetap bekerja setelah reload.
+* `instances` (array, opsional, hanya `kind: "clone"`): matriks penempatan tiap instance — `m` (array 6 angka) dan `a` (anchor `[x, y]`, opsional).
+* `guideId` (entity ID, opsional): guide milik array polar.
+* `p0`, `pw`, `ph` (point ID, opsional): frame untuk array berbasis frame.
+* `guide` (array of entity IDs, opsional): garis pembatas/guide.
 
 ---
 
 ## 5. `state.constraints` & `state.mates`
 
-* `constraints`: menyimpan relasi geometris antar point/entity. Contoh umum:
-  * `fix`: `{ "id": 11, "type": "fix", "p": 1 }`
-  * `distance`: `{ "id": 12, "type": "distance", "p1": 1, "p2": 2, "value": 100 }`
-  * `coincident`: `{ "id": 13, "type": "coincident", "p1": 1, "p2": 2 }`
-  * `horizontalPoints` / `verticalPoints`: `{ "id": 14, "type": "horizontalPoints", "p1": 1, "p2": 2 }`
-* `mates`: objek kosong `{}` jika tidak ada relasi assembly antar `part`.
+### 5a. `constraints`
+Menyimpan relasi geometris antar point/entity. Loader mengenali **18 tipe** berikut (tipe lain diabaikan saat dimuat). Semua mereferensikan ID `point`/`entity`/`line` yang valid, jika tidak akan diabaikan.
+
+| `type` | Referensi wajib | Catatan |
+| --- | --- | --- |
+| `fix` | `p` | Kunci titik di posisinya (jangkar). |
+| `distance` | `p1`, `p2` | Jarak antar dua titik; `value` (mm) ikut disimpan. |
+| `coincident` | `p1`, `p2` | Dua titik berimpit. |
+| `horizontalPoints` | `p1`, `p2` | Dua titik segaris horizontal. |
+| `verticalPoints` | `p1`, `p2` | Dua titik segaris vertikal. |
+| `pointOn` | `p`, `entity` | Titik terletak pada entity. |
+| `midpoint` | `p`, `entity` | Titik adalah titik tengah entity. |
+| `aspect` | `entity`, `p0`, `pw`, `ph` | Rasio frame teks/gambar; `ratio` (`> 0`, default `1`). |
+| `tangent` | `line`, `entity` | Garis menyinggung lingkaran/arc. |
+| `tangentAt` | `line`, `entity`, `p` | Garis menyinggung arc tepat di titik `p`. |
+| `pointDim` | `p`, `entity` | Dimensi titik-ke-entity; `value`, `side` ikut disimpan. |
+| `radius` | `entity` | Jari-jari lingkaran/arc. |
+| `horizontal` | `entity` | Garis horizontal. |
+| `vertical` | `entity` | Garis vertikal. |
+| `parallel` | `line1`, `line2` | Dua garis sejajar. |
+| `perpendicular` | `line1`, `line2` | Dua garis tegak lurus. |
+| `equal` | `line1`, `line2` | Dua garis sama panjang. |
+| `angle` | `line1`, `line2` | Sudut antar dua garis; `value` (derajat) ikut disimpan. |
+
+Contoh umum:
+```json
+"constraints": {
+  "11": { "id": 11, "type": "fix", "p": 1 },
+  "12": { "id": 12, "type": "distance", "p1": 1, "p2": 2, "value": 100 },
+  "13": { "id": 13, "type": "coincident", "p1": 1, "p2": 2 },
+  "14": { "id": 14, "type": "horizontalPoints", "p1": 1, "p2": 2 },
+  "15": { "id": 15, "type": "radius", "entity": 4 },
+  "16": { "id": 16, "type": "tangentAt", "line": 3, "entity": 5, "p": 2 }
+}
+```
+* `distance` dan `pointDim` menyimpan `value` yang dibulatkan 2 desimal saat diserialisasi.
+* Constraint `aspect` otomatis dibangun ulang per entity teks saat paste, jadi tidak perlu disalin manual.
+
+### 5b. `mates` (relasi assembly antar `part`)
+`mates` menyimpan sambungan antar dua `part` (`a` dan `b`). Objek kosong `{}` jika tidak ada assembly. Loader hanya menerima 4 `type`: `pin`, `slider`, `string`, `arc`. Semua `aRef`/`bRef` memakai koordinat lokal part `{ u, v }`.
+
+```json
+"mates": {
+  "20": { "id": 20, "type": "pin", "a": 9, "aRef": { "u": 0, "v": 0 }, "b": 10, "bRef": { "u": 50, "v": 0 } }
+}
+```
+
+* **`pin`** — dua penanda direkatkan (rotasi tetap bebas). Field: `a`, `aRef`, `b`, `bRef`.
+* **`slider`** — penanda `b` bergerak di sepanjang tepi part `b`. Field tambahan `bEdge: { pl, i }` (indeks polyline & segmen pada part `b`).
+* **`string`** — mate pengukur/jarak: dua penanda dengan panjang tali. Field tambahan `len` (`> 0`) dan `bRef`.
+* **`arc`** — mate busur (mengukur rotasi). Field tambahan `bRef` dan opsional `startB: { x, y }`.
+
+Mates hanya bertahan saat kedua part (`a` dan `b`) ikut termuat, dan referensi penanda (`aRef`/`bRef`) valid.
 
 ---
 
