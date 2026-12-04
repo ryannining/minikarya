@@ -2102,7 +2102,7 @@
       const ie = state.entities[ui.inlineText.id];
       const gg = ie && ie.type === 'text' ? textGeom(ie) : null;
       if (gg && ui.raw && textInBox(ui.raw, gg)) cur = 'text';
-    } else if (ui.tool === 'text') {
+    } else if (ui.tool === 'text' || ui.tool === 'note') {
       cur = 'text';
     } else if (ui.tool === 'select' || ui.tool === 'dragwall') {
       cur = ui.hover && ui.hover.kind === 'partMarker' ? 'grab' : 'default';
@@ -19783,10 +19783,86 @@
     render();
   }
 
+  // Safe recursive-descent math evaluator for inline note `expr >>` calculator.
+  function evalNoteMath(expr) {
+    const s = String(expr || '').replace(/\s+/g, '');
+    if (!s || !/[0-9]/.test(s) || !/[+\-*/%^]/.test(s)) return null;
+    let i = 0;
+    const peek = () => s[i];
+    const parseExpr = () => {
+      let v = parseTerm();
+      while (peek() === '+' || peek() === '-') {
+        const op = s[i++];
+        const r = parseTerm();
+        v = op === '+' ? v + r : v - r;
+      }
+      return v;
+    };
+    const parseTerm = () => {
+      let v = parsePow();
+      while (peek() === '*' || peek() === '/' || peek() === '%') {
+        const op = s[i++];
+        const r = parsePow();
+        if ((op === '/' || op === '%') && r === 0) return NaN;
+        v = op === '*' ? v * r : op === '/' ? v / r : v % r;
+      }
+      return v;
+    };
+    const parsePow = () => {
+      const v = parseUnary();
+      if (peek() === '^') {
+        i++;
+        return Math.pow(v, parsePow());
+      }
+      return v;
+    };
+    const parseUnary = () => {
+      if (peek() === '+') { i++; return parseUnary(); }
+      if (peek() === '-') { i++; return -parseUnary(); }
+      return parsePrimary();
+    };
+    const parsePrimary = () => {
+      if (peek() === '(') {
+        i++;
+        const v = parseExpr();
+        if (peek() !== ')') return NaN;
+        i++;
+        return v;
+      }
+      const start = i;
+      while (i < s.length && ((s[i] >= '0' && s[i] <= '9') || s[i] === '.')) i++;
+      if (i === start) return NaN;
+      return parseFloat(s.slice(start, i));
+    };
+    const val = parseExpr();
+    if (i !== s.length || !isFinite(val)) return null;
+    const clean = Math.round(val * 1e6) / 1e6;
+    return Object.is(clean, -0) ? '0' : String(clean);
+  }
+
+  function tryApplyNoteCalc(inp) {
+    if (!inp || typeof inp.selectionStart !== 'number') return;
+    const pos = inp.selectionStart;
+    if (pos !== inp.selectionEnd) return;
+    const before = inp.value.slice(0, pos);
+    const m = /([0-9+\-*/%^().\s]+?)(\s*)>>$/.exec(before);
+    if (!m) return;
+    const res = evalNoteMath(m[1]);
+    if (res === null) return;
+    const after = inp.value.slice(pos);
+    const exprStart = pos - m[0].length;
+    const exprTrimmed = m[1].replace(/\s+$/, '');
+    const rep = exprTrimmed + ' = ' + res;
+    inp.value = inp.value.slice(0, exprStart) + rep + after;
+    const newPos = exprStart + rep.length;
+    try { inp.setSelectionRange(newPos, newPos); } catch (err) { /* ignore */ }
+  }
+
   function syncInlineNoteFromInput() {
     const st = ui.inlineNote;
     const inp = document.getElementById('inline-note-input');
     if (!st || !inp) return;
+    tryApplyNoteCalc(inp);
     const e = state.entities[st.id];
     if (!e || e.type !== 'note') {
       stopInlineNoteRaw();
@@ -23998,6 +24074,7 @@
     if (isSelectLikeTool()) return selectHintText();
     switch (ui.tool) {
       case 'text': return uiT('hint.textTool', 'Text tool: click empty space to start typing on canvas, or click existing text to edit inline. Esc returns to Select.');
+      case 'note': return uiT('hint.noteTool', 'Note tool: click empty space to place a note, or click an existing note to edit inline. Esc returns to Select.');
       case 'line': return 'Click start point, then end point. Keep clicking to chain; click the first point again to close the loop and finish. Enter finishes, Esc takes the last line back, Esc again stops. Shift = 15° polar, Alt = inverse of the Snap toggle while held. With exactly two points selected, Shift+B creates the line between them.';
       case 'arc': return 'Click center, then start point, then end point. Shift snaps angles.';
       case 'circle': return 'Click two opposite corners to draw an Ellipse/Circle curve (hold Ctrl for center-base), then confirm Width and Height.';
@@ -26621,6 +26698,15 @@
         return;
       }
     }
+    if (ui.tool === 'note') {
+      const hitId = hitEntity(pos.x, pos.y);
+      const hitEnt = hitId != null ? state.entities[hitId] : null;
+      if (hitEnt && hitEnt.type === 'note' && entityEditable(hitEnt)) {
+        ev.preventDefault();
+        startInlineNote(hitId, { isNew: false });
+        return;
+      }
+    }
 
     if (ui.tool === 'transform') {
       const grip = xfHit(pos.x, pos.y);
@@ -27000,7 +27086,7 @@
       // is just as much "the selection" as its edge. The real polygon is tested
       // (pointInPoly), NOT the bounding box: the empty corners of an L must
       // stay free so a click there deselects. Draw tools are untouched.
-      if (ui.selection.length && !addMod && !subMod && pressInsideSelectedLoop(world)) {
+      if (ui.selection.length && !ev.altKey && !ui.altToggle && pressInsideSelectedLoop(world)) {
         const at = selectionBodyDragFor(world);
         if (at) {
           pushHistory();
@@ -27199,6 +27285,12 @@
 
   async function handleCreateClick(snap, ev) {
     const shift = ev.shiftKey;
+
+    if (ui.tool === 'note') {
+      if (ev && ev.preventDefault) ev.preventDefault();
+      createNote({ at: snap });
+      return;
+    }
 
     if (ui.tool === 'text') {
       pushHistory();
@@ -31021,7 +31113,9 @@ function cmdSplitCurve() {
       }
     }
     let at;
-    if (atSelectionCenter) {
+    if (opts && opts.at) {
+      at = { x: opts.at.x, y: opts.at.y };
+    } else if (atSelectionCenter) {
       const sb = ui.selection.length ? selectionBounds() : null;
       at = sb
         ? { x: (sb.minX + sb.maxX) / 2, y: (sb.minY + sb.maxY) / 2 }
@@ -31263,7 +31357,7 @@ function cmdSplitCurve() {
       focusInlineTextInput({ keepSel: true });
       return;
     }
-    if (ui.tool === 'text' && !ui.inlineText) {
+    if ((ui.tool === 'text' && !ui.inlineText) || (ui.tool === 'note' && !ui.inlineNote)) {
       if (key === 'Escape' && !activeModal()) {
         ev.preventDefault();
         setTool('select');
@@ -31383,7 +31477,7 @@ function cmdSplitCurve() {
     }
     if (key === ';' || key === ':') {
       ev.preventDefault();
-      createNote();
+      setTool('note');
       return;
     }
     // Plain Tab (no Ctrl/Shift/Alt) toggles the whole LEFT panel — the edit
@@ -31402,9 +31496,10 @@ function cmdSplitCurve() {
     }
     if (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'ArrowUp' || key === 'ArrowDown') {
       // While dragging a clones-only selection, Left/Right turn it 5° per press
-      // (the classic wall turns with it). Other drags keep the nudge behaviour.
+      // (30° when holding Shift); the classic wall turns with it.
       if ((key === 'ArrowLeft' || key === 'ArrowRight') && ui.drag) {
-        if (rotateDragClones(ui.drag, key === 'ArrowLeft' ? -5 : 5)) {
+        const rotStep = ev.shiftKey ? 30 : 5;
+        if (rotateDragClones(ui.drag, key === 'ArrowLeft' ? -rotStep : rotStep)) {
           ev.preventDefault();
           return;
         }
@@ -33198,7 +33293,7 @@ function cmdSplitCurve() {
     qbClick('qb-join', () => cmdJoinPoints());
     qbClick('qb-refdim', () => createDimension({ reference: true }));
     qbClick('qb-sharp', () => cmdSharpPoint());
-    qbClick('qb-note', () => createNote({ atSelectionCenter: true }));
+    qbClick('qb-note', () => setTool('note'));
 
     // Edit-ribbon actions that used to live in the sidebar panels. They keep
     // their own ids so the enable/disable pass in updateUI() can find them.
