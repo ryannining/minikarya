@@ -2845,10 +2845,9 @@
       return Math.max(0, Math.min(255, Math.round((pct / 100) * 255)));
     }
 
+    let activeLaserS = -1;
     function emitToolUp(linesArr) {
-      if (isLaser) {
-        linesArr.push('M5');
-      } else {
+      if (!isLaser) {
         const tpl = (params.machine.toolUpGcode || '').trim();
         if (tpl) {
           linesArr.push(tpl.replace(/=safez/gi, r2(safeZ)));
@@ -2860,7 +2859,10 @@
 
     function emitToolDown(linesArr, zVal, sVal) {
       if (isLaser) {
-        linesArr.push('M3 S' + sVal);
+        if (sVal !== activeLaserS) {
+          linesArr.push('M3 S' + sVal);
+          activeLaserS = sVal;
+        }
       } else {
         const tpl = (params.machine.toolDownGcode || '').trim();
         if (tpl) {
@@ -3011,11 +3013,12 @@
       if (op.op === 'drill') {
         const pt = op.pts[0];
         if (isLaser) {
-          cutLines.push('M5');
           cutLines.push('G0 F' + travF + ' X' + r3(pt[0]) + ' Y' + r3(pt[1]));
-          cutLines.push('M3 S' + sVal);
+          if (sVal !== activeLaserS) {
+            cutLines.push('M3 S' + sVal);
+            activeLaserS = sVal;
+          }
           cutLines.push('G4 P120');
-          cutLines.push('M5');
         } else {
           emitToolUp(cutLines);
           cutLines.push('G0 F' + travF + ' X' + r3(pt[0]) + ' Y' + r3(pt[1]));
@@ -3069,8 +3072,11 @@
           // Subsequent closed CNC pass: plunge deeper at current seam
           cutLines.push('G1 F700 Z' + r2(passZ));
         } else if (!tabRuns || !tabRuns[0].isTab) {
-          // Subsequent closed Laser pass: ensure laser is on
-          cutLines.push('M3 S' + sVal);
+          // Subsequent closed Laser pass: only emit M3 S if power changed
+          if (sVal !== activeLaserS) {
+            cutLines.push('M3 S' + sVal);
+            activeLaserS = sVal;
+          }
         }
 
         if (tabRuns) {
@@ -3083,12 +3089,10 @@
 
             if (run.isTab) {
               if (isLaser) {
-                // LASER CUTTING TAB: turn laser OFF across the tab gap so material stays connected!
+                // LASER CUTTING TAB: G0 across the tab gap automatically turns laser OFF!
                 cutLines.push('; tab (laser off)');
-                cutLines.push('M5');
                 const endPt = rpts[rpts.length - 1];
                 cutLines.push('G0 F' + travF + ' X' + r3(endPt[0]) + ' Y' + r3(endPt[1]));
-                cutLines.push('M3 S' + sVal);
               } else if (needCncTabLift) {
                 // CNC CUTTING TAB: lift Z to tab height, bridge across, plunge back to passZ
                 cutLines.push('; tab (Z lift)');
@@ -3158,18 +3162,16 @@
         const y0 = seg[0][1];
         const y1 = seg[1][1];
         if (isLaser) {
-          engraveLines.push('M5');
           if (engOvershot > 0) {
             engraveLines.push('G0 F' + travF + ' X' + r3(x0 - dir * engOvershot) + ' Y' + r3(y0));
-            engraveLines.push('G1 F' + engFeed + ' X' + r3(x0) + ' Y' + r3(y0));
+            engraveLines.push('G0 F' + travF + ' X' + r3(x0) + ' Y' + r3(y0));
           } else {
             engraveLines.push('G0 F' + travF + ' X' + r3(x0) + ' Y' + r3(y0));
           }
-          engraveLines.push('M3 S' + engS);
+          if (si === 0) engraveLines.push('M3 S' + engS);
           engraveLines.push('G1 F' + engFeed + ' X' + r3(x1) + ' Y' + r3(y1));
           if (engOvershot > 0) {
-            engraveLines.push('M5');
-            engraveLines.push('G1 F' + engFeed + ' X' + r3(x1 + dir * engOvershot) + ' Y' + r3(y1));
+            engraveLines.push('G0 F' + travF + ' X' + r3(x1 + dir * engOvershot) + ' Y' + r3(y1));
           }
         } else {
           emitToolUp(engraveLines);
@@ -3178,7 +3180,7 @@
           engraveLines.push('G1 F' + engFeed + ' X' + r3(x1) + ' Y' + r3(y1));
         }
       }
-      if (isLaser && scanSegs.length) engraveLines.push('M5');
+      // vector engrave finished (G0 handles laser off)
 
       // Blue outline & open blue paths
       const outlineList = blueOutlineItems.concat(blueOpenItems);
@@ -3344,7 +3346,7 @@
 
     const footerLines = [];
     if (isLaser) {
-      footerLines.push('M5');
+      footerLines.push('M3 S0');
     } else {
       footerLines.push('G0 F' + travF + ' Z' + r2(safeZ));
       footerLines.push('M5');
@@ -3719,7 +3721,6 @@
     if (emitGcode && isLaser && overshot > 0 && pendingEnd) {
       engraveLines.push('G0 F' + travF + ' X' + r3(pendingEnd.endX + pendingEnd.dir * overshot));
     }
-    if (emitGcode && isLaser && scanSegs.length) engraveLines.push('M5');
     return scanSegs;
   }
 

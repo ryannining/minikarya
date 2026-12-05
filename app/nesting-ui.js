@@ -105,6 +105,21 @@ window.MiniKaryaModules["nesting"] = function init_nesting(_H) {
       const rec = nestTextRec(e);
       if (rec) partLoops.push(rec);
     }
+    // Detached clones/arrays (e.g. Ctrl+Shift+L) own their own shapes and are
+    // valid rigid parts for nesting, using their convex hull like text.
+    for (const id in _H.state.entities) {
+      const e = _H.state.entities[id];
+      if (!e || e.type !== 'array') continue;
+      if (Array.isArray(e.masters) && e.masters.length) continue;
+      if (guides.has(+id) || !entityEditable(e)) continue;
+      if (!selected('entity', +id) && !entityFullySelectedByPoints(+id)) continue;
+      const pts = [];
+      for (const pl of (_H.entityWorldPolylines ? _H.entityWorldPolylines(e) : [])) {
+        for (const p of (pl.pts || [])) pts.push(p);
+      }
+      const hull = nestHull(pts);
+      if (hull) partLoops.push({ loop: { poly: hull, entityIds: [+id] }, entityIds: [+id], isText: true });
+    }
     return { sheetLoops, partLoops };
   }
 

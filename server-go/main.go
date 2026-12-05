@@ -38,6 +38,8 @@ func main() {
 	mux.HandleFunc("/api/marketplace/extensions/", handleMarketplaceAPI)
 	mux.HandleFunc("/api/extensions/save", handleExtensionSaveDisk)
 	mux.HandleFunc("/api/extensions/saved", handleExtensionSavedDisk)
+	mux.HandleFunc("/api/sketch-files", handleSketchFiles)
+	mux.HandleFunc("/api/sketch-files/", handleSketchFiles)
 	mux.HandleFunc("/", handleStatic)
 
 	ln, err := net.Listen("tcp", addr)

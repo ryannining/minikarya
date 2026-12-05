@@ -16,11 +16,13 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const crypto = require('crypto');
 const { bridgeHandler } = require('./ai-bridge.js');
 
 const PORT = +(process.argv[2] || process.env.PORT || 8090);
 const ROOT = path.resolve(__dirname, '..');
 const DIST_ROOT = path.join(ROOT, 'dist');
+const SKETCH_ROOT = path.join(ROOT, 'sketch');
 const ENV_RAW = process.env.MINIKARYA_RAW === '1';
 
 const TYPES = {
@@ -375,6 +377,180 @@ function handleKaryaCncProxy(req, res, pathname) {
   sendJson(res, 405, { error: 'Method not allowed' }, KARYA_CORS_HEADERS);
 }
 
+// ---- Server Sketch File Explorer API (/api/sketch-files/*) ----------------
+function resolveSketchPath(relPath) {
+  const clean = String(relPath || '').replace(/\\/g, '/').replace(/^\/+/, '');
+  if (!clean || clean.includes('\0')) return null;
+  const resolved = path.resolve(SKETCH_ROOT, clean);
+  if (resolved !== SKETCH_ROOT && !resolved.startsWith(SKETCH_ROOT + path.sep)) return null;
+  return { resolved, rel: path.relative(SKETCH_ROOT, resolved).replace(/\\/g, '/') };
+}
+
+function sha256Hex(buf) {
+  return crypto.createHash('sha256').update(buf).digest('hex');
+}
+
+function maybeGunzip(buf) {
+  if (buf && buf.length >= 2 && buf[0] === 0x1f && buf[1] === 0x8b) {
+    return zlib.gunzipSync(buf);
+  }
+  return buf;
+}
+
+function readJsonBody(req, maxBytes = 24 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    req.on('data', (c) => {
+      total += c.length;
+      if (total > maxBytes) {
+        reject(new Error('Body too large'));
+        try { req.destroy(); } catch (e) {}
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'));
+      } catch (e) {
+        reject(new Error('Invalid JSON'));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function buildSketchTree(dir, relBase) {
+  let entries = [];
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch (e) {
+    return [];
+  }
+  const dirs = [];
+  const files = [];
+  for (const ent of entries) {
+    if (ent.name.startsWith('.')) continue;
+    const full = path.join(dir, ent.name);
+    const rel = relBase ? relBase + '/' + ent.name : ent.name;
+    if (ent.isDirectory()) {
+      dirs.push({ name: ent.name, path: rel, type: 'dir', children: buildSketchTree(full, rel) });
+    } else if (ent.isFile() && /\.(sketch|json)$/i.test(ent.name)) {
+      try {
+        const buf = fs.readFileSync(full);
+        const st = fs.statSync(full);
+        files.push({
+          name: ent.name,
+          path: rel,
+          type: 'file',
+          size: st.size,
+          mtime: st.mtimeMs,
+          checksum: sha256Hex(buf)
+        });
+      } catch (e) { /* skip unreadable */ }
+    }
+  }
+  const cmp = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+  dirs.sort(cmp);
+  files.sort(cmp);
+  return dirs.concat(files);
+}
+
+async function handleSketchFilesApi(req, res, pathname) {
+  try {
+    fs.mkdirSync(SKETCH_ROOT, { recursive: true });
+  } catch (e) {
+    sendJson(res, 500, { ok: false, error: 'Cannot create sketch directory' });
+    return;
+  }
+
+  if (pathname === '/api/sketch-files' && req.method === 'GET') {
+    sendJson(res, 200, { ok: true, tree: buildSketchTree(SKETCH_ROOT, '') });
+    return;
+  }
+
+  if (pathname === '/api/sketch-files/read' && req.method === 'GET') {
+    const parsed = new URL(req.url, 'http://x');
+    const info = resolveSketchPath(parsed.searchParams.get('path'));
+    if (!info) {
+      sendJson(res, 400, { ok: false, error: 'Invalid path' });
+      return;
+    }
+    try {
+      const rawBuf = fs.readFileSync(info.resolved);
+      const plainBuf = maybeGunzip(rawBuf);
+      sendJson(res, 200, {
+        ok: true,
+        path: info.rel,
+        content: plainBuf.toString('utf8'),
+        checksum: sha256Hex(rawBuf)
+      });
+    } catch (e) {
+      sendJson(res, 404, { ok: false, error: 'File not found' });
+    }
+    return;
+  }
+
+  if (pathname === '/api/sketch-files/save' && req.method === 'POST') {
+    let body;
+    try { body = await readJsonBody(req); }
+    catch (e) { sendJson(res, 400, { ok: false, error: e.message }); return; }
+    const info = resolveSketchPath(body.path);
+    if (!info || !/\.(sketch|json)$/i.test(info.rel)) {
+      sendJson(res, 400, { ok: false, error: 'Invalid file path' });
+      return;
+    }
+    if (typeof body.content !== 'string') {
+      sendJson(res, 400, { ok: false, error: 'Missing content' });
+      return;
+    }
+    if (!body.force && body.expectedChecksum && fs.existsSync(info.resolved)) {
+      try {
+        const curSum = sha256Hex(fs.readFileSync(info.resolved));
+        if (curSum !== body.expectedChecksum) {
+          sendJson(res, 409, {
+            ok: false,
+            conflict: true,
+            currentChecksum: curSum,
+            error: 'File has been modified on the server'
+          });
+          return;
+        }
+      } catch (e) { /* ignore */ }
+    }
+    try {
+      fs.mkdirSync(path.dirname(info.resolved), { recursive: true });
+      const buf = zlib.gzipSync(Buffer.from(body.content, 'utf8'), { level: 6 });
+      fs.writeFileSync(info.resolved, buf);
+      sendJson(res, 200, { ok: true, path: info.rel, checksum: sha256Hex(buf) });
+    } catch (e) {
+      sendJson(res, 500, { ok: false, error: 'Failed to save file' });
+    }
+    return;
+  }
+
+  if (pathname === '/api/sketch-files/mkdir' && req.method === 'POST') {
+    let body;
+    try { body = await readJsonBody(req); }
+    catch (e) { sendJson(res, 400, { ok: false, error: e.message }); return; }
+    const info = resolveSketchPath(body.path);
+    if (!info) {
+      sendJson(res, 400, { ok: false, error: 'Invalid folder path' });
+      return;
+    }
+    try {
+      fs.mkdirSync(info.resolved, { recursive: true });
+      sendJson(res, 200, { ok: true, path: info.rel });
+    } catch (e) {
+      sendJson(res, 500, { ok: false, error: 'Failed to create folder' });
+    }
+    return;
+  }
+
+  sendJson(res, 404, { ok: false, error: 'Not found' });
+}
+
 // The whole request pipeline lives here so the local listener and the Vercel
 // serverless wrapper (api/index.js) share exactly the same behaviour.
 function handler(req, res) {
@@ -382,6 +558,10 @@ function handler(req, res) {
   const url = (req.url || '').split('?')[0];
   if (url === '/api/karyacnc/upload' || url === '/api/karyacnc/startjob' || url === '/api/karyacnc/health') {
     handleKaryaCncProxy(req, res, url);
+    return;
+  }
+  if (url === '/api/sketch-files' || url.startsWith('/api/sketch-files/')) {
+    handleSketchFilesApi(req, res, url);
     return;
   }
   if (url === '/health' || url.startsWith('/api/')) {

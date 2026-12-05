@@ -459,6 +459,20 @@
         <span class="sidebar-drawer-title" data-i18n="side.panels">Panels</span>
         <button type="button" class="btn ghost icon sidebar-close-btn" id="btn-sidebar-close" data-i18n-aria="dlg.close" data-i18n-title="dlg.close" aria-label="Close" title="Close">&times;</button>
       </div>
+      <details class="panel hidden" id="server-files-panel">
+        <summary class="panel-title"><span>Server File</span> <span class="count" id="sf-count">0</span></summary>
+        <div class="panel-body">
+          <div class="sf-toolbar">
+            <button type="button" class="btn small" id="sf-btn-save" title="Save current sketch to active server file">Save</button>
+            <button type="button" class="btn small" id="sf-btn-save-as" title="Save current sketch as a new file in sketch/">Save As&hellip;</button>
+            <button type="button" class="btn small" id="sf-btn-mkdir" title="Create new folder inside sketch/">+ Folder</button>
+            <button type="button" class="btn small" id="sf-btn-refresh" title="Refresh server file tree">&#8635;</button>
+          </div>
+          <div class="sf-active-bar" id="sf-active-bar" title="Active server file">No server file open</div>
+          <div class="sf-tree" id="sf-tree" role="tree" aria-label="Server sketch files"></div>
+        </div>
+      </details>
+
       <details class="panel" id="chat-panel">
         <summary class="panel-title"><span data-i18n="side.aiChat">AI Chat</span> <span class="count" id="chat-count">0</span></summary>
         <div class="panel-body" id="chat-panel-body">

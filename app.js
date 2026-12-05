@@ -1815,6 +1815,7 @@
 
   function entityEditable(e) {
     if (!e) return false;
+    if (ui.focusOn && ui.focusHidden && ui.focusHidden.has(+e.id)) return false;
     const l = getLayer(layerOf(e));
     if (!l) return false;
     return l.id === ui.activeLayer && l.visible && !l.locked;
@@ -4615,7 +4616,7 @@
     // has no single primary, so all of them are targets; use the first as the
     // one that has to be exact).
     const watch = primary != null ? primary : (held.length ? held[0] : null);
-    if (!watch) return { cost: ui.solverCost || 0, iterations: 0, ok: true, skipped: true, moved: false };
+    if (!watch || !state.points[watch]) return { cost: ui.solverCost || 0, iterations: 0, ok: true, skipped: true, moved: false };
     const want = (() => {
       const t = targets.find(x => +x.p === +watch);
       return t ? { x: t.x, y: t.y } : null;
@@ -5615,6 +5616,7 @@
   }
 
   function arrangeableUnits() {
+    if (!ui.selection.length) return [];
     const selEnts = new Set();
     const selPts = new Set();
     for (const s of ui.selection) {
@@ -5709,18 +5711,19 @@
     }
     const rawContent = new Map();
     for (const o of outer) rawContent.set(o.loop, new Set(arrangeLoopContents(o.loop, selEnts, byGroup)));
-    const strictDescendantOf = (anc, n) => {
-      for (let q = n.parent; q; q = q.parent) if (q === anc) return true;
-      return false;
-    };
-    for (const o of outer) {
-      let exclude = null;
-      for (const [T, tIds] of rawContent) {
-        if (T !== o.loop && strictDescendantOf(o.loop, T)) {
-          if (!exclude) exclude = new Set();
-          for (const id of tIds) exclude.add(id);
-        }
+    // Walk each selected loop's ancestor chain (O(N * depth)) instead of
+    // O(N^2) pairwise strictDescendantOf scans across 10k+ selected loops.
+    const excludeMap = new Map();
+    for (const [T, tIds] of rawContent) {
+      for (let q = T.parent; q; q = q.parent) {
+        if (!rawContent.has(q)) continue;
+        let ex = excludeMap.get(q);
+        if (!ex) { ex = new Set(); excludeMap.set(q, ex); }
+        for (const id of tIds) ex.add(id);
       }
+    }
+    for (const o of outer) {
+      const exclude = excludeMap.get(o.loop);
       let ids = Array.from(rawContent.get(o.loop));
       if (exclude) ids = ids.filter(id => !exclude.has(id));
       if (!ids.length) continue;
@@ -10513,14 +10516,7 @@
       toast('Select geometry to bake into a part first');
       return;
     }
-    // Guide lines (green, construction) of grouped objects are never part of
-    // the shape — the same rule grouping follows (groupableEntities).
-    const { kept } = groupableEntities(picked);
-    if (!kept.length) {
-      toast('That selection is only guide lines');
-      return;
-    }
-    const baked = bakeContours(kept, {});
+    const baked = bakeContours(picked, {});
     const contours = (baked.contours || []).filter(c => c.pts && c.pts.length >= 2);
     if (!contours.length) {
       toast('That selection has no bakeable outline');
@@ -11787,12 +11783,70 @@
     // (smallest area among containers) and parent links can never cycle — even
     // for duplicate loops, where only the earlier index may adopt the later.
     const order = loops.slice().sort((a, b) => b.area - a.area);
+    // Spatial hash grid over loop bounding boxes so parent-finding and leaf
+    // containment are O(1) cell lookups instead of O(N^2) over 10k+ loops.
+    let gMinX = Infinity, gMinY = Infinity, gMaxX = -Infinity, gMaxY = -Infinity;
+    for (const L of order) {
+      const b = boxes.get(L);
+      if (b.x0 < gMinX) gMinX = b.x0;
+      if (b.y0 < gMinY) gMinY = b.y0;
+      if (b.x1 > gMaxX) gMaxX = b.x1;
+      if (b.y1 > gMaxY) gMaxY = b.y1;
+    }
+    const gSpan = Math.max(gMaxX - gMinX, gMaxY - gMinY, 1);
+    const gDiv = Math.min(128, Math.max(8, Math.ceil(Math.sqrt(order.length || 1))));
+    const gCell = Math.max(1e-3, gSpan / gDiv);
+    const invCell = 1 / gCell;
+    const grid = new Map();
+    const bigIdx = [];
+    const cellKey = (cx, cy) => (cx + 32768) * 65536 + (cy + 32768);
+    for (let i = 0; i < order.length; i++) {
+      const b = boxes.get(order[i]);
+      const cx0 = Math.floor((b.x0 - gMinX) * invCell);
+      const cx1 = Math.floor((b.x1 - gMinX) * invCell);
+      const cy0 = Math.floor((b.y0 - gMinY) * invCell);
+      const cy1 = Math.floor((b.y1 - gMinY) * invCell);
+      if ((cx1 - cx0 + 1) * (cy1 - cy0 + 1) > 256) {
+        bigIdx.push(i);
+      } else {
+        for (let cy = cy0; cy <= cy1; cy++) {
+          for (let cx = cx0; cx <= cx1; cx++) {
+            const k = cellKey(cx, cy);
+            let arr = grid.get(k);
+            if (!arr) { arr = []; grid.set(k, arr); }
+            arr.push(i);
+          }
+        }
+      }
+    }
+    const candidatesAt = (wx, wy, maxIdx) => {
+      const cx = Math.floor((wx - gMinX) * invCell);
+      const cy = Math.floor((wy - gMinY) * invCell);
+      const cellArr = grid.get(cellKey(cx, cy));
+      if (!bigIdx.length) {
+        if (!cellArr) return [];
+        const out = [];
+        for (let k = cellArr.length - 1; k >= 0; k--) {
+          if (cellArr[k] < maxIdx) out.push(cellArr[k]);
+        }
+        return out;
+      }
+      const out = [];
+      if (cellArr) {
+        for (let k = 0; k < cellArr.length; k++) if (cellArr[k] < maxIdx) out.push(cellArr[k]);
+      }
+      for (let k = 0; k < bigIdx.length; k++) if (bigIdx[k] < maxIdx) out.push(bigIdx[k]);
+      out.sort((a, b) => b - a);
+      return out;
+    };
+
     for (let i = 0; i < order.length; i++) {
       const L = order[i];
       const lb = boxes.get(L);
       const ll = loopLayer.get(L);
-      for (let j = i - 1; j >= 0; j--) {
-        const O = order[j];
+      const cands = candidatesAt((lb.x0 + lb.x1) * 0.5, (lb.y0 + lb.y1) * 0.5, i);
+      for (let ci = 0; ci < cands.length; ci++) {
+        const O = order[cands[ci]];
         if (ll != null && loopLayer.get(O) != null && loopLayer.get(O) !== ll) continue;
         const ob = boxes.get(O);
         if (ob.x0 > lb.x0 || ob.y0 > lb.y0 || ob.x1 < lb.x1 || ob.y1 < lb.y1) continue;
@@ -11846,7 +11900,9 @@
         if (p.x > x1) x1 = p.x;
         if (p.y > y1) y1 = p.y;
       }
-      for (const L of asc) {
+      const cands = order.length ? candidatesAt(pts[0].x, pts[0].y, order.length) : [];
+      for (let ci = 0; ci < cands.length; ci++) {
+        const L = order[cands[ci]];
         const ll = loopLayer.get(L);
         if (ll != null && ll !== ely) continue;
         const lb = boxes.get(L);
@@ -12130,6 +12186,7 @@
     if (c0 && c0.shapes === e.shapes) return c0;
     const strokes = new Map();
     const fills = new Map();
+    const openFillSegs = new Map(); // fill -> array of pts[]
     for (const sh of (e.shapes || [])) {
       if (!sh.pts || sh.pts.length < 2) continue;
       const one = new Path2D();
@@ -12142,9 +12199,51 @@
       path.addPath(one);
       // a clone keeps the master's loop fill (Gray / Yellow), like the master
       if (sh.fill === 'gray' || sh.fill === 'yellow') {
-        let fp = fills.get(sh.fill);
-        if (!fp) { fp = new Path2D(); fills.set(sh.fill, fp); }
-        fp.addPath(one);
+        if (sh.closed) {
+          let fp = fills.get(sh.fill);
+          if (!fp) { fp = new Path2D(); fills.set(sh.fill, fp); }
+          fp.addPath(one);
+        } else {
+          let list = openFillSegs.get(sh.fill);
+          if (!list) { list = []; openFillSegs.set(sh.fill, list); }
+          list.push(sh.pts);
+        }
+      }
+    }
+    // Chain open segments (e.g. a master made of separate line/arc entities)
+    // into closed loops so their fill renders in array/clone instances too.
+    for (const [fill, segs] of openFillSegs) {
+      const used = new Uint8Array(segs.length);
+      const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-3;
+      for (let i = 0; i < segs.length; i++) {
+        if (used[i]) continue;
+        used[i] = 1;
+        const chain = segs[i].slice();
+        let grew = true;
+        while (grew) {
+          grew = false;
+          const head = chain[0], tail = chain[chain.length - 1];
+          if (chain.length >= 3 && near(head, tail)) break;
+          for (let j = 0; j < segs.length; j++) {
+            if (used[j]) continue;
+            const s = segs[j];
+            const s0 = s[0], s1 = s[s.length - 1];
+            if (near(tail, s0)) {
+              for (let k = 1; k < s.length; k++) chain.push(s[k]);
+              used[j] = 1; grew = true; break;
+            } else if (near(tail, s1)) {
+              for (let k = s.length - 2; k >= 0; k--) chain.push(s[k]);
+              used[j] = 1; grew = true; break;
+            }
+          }
+        }
+        if (chain.length >= 3 && near(chain[0], chain[chain.length - 1])) {
+          let fp = fills.get(fill);
+          if (!fp) { fp = new Path2D(); fills.set(fill, fp); }
+          fp.moveTo(chain[0][0], chain[0][1]);
+          for (let k = 1; k < chain.length - 1; k++) fp.lineTo(chain[k][0], chain[k][1]);
+          fp.closePath();
+        }
       }
     }
     const c = { shapes: e.shapes, strokes, fills };
@@ -15452,6 +15551,7 @@
       }
     }
     if (!sources.length) return created;
+    const isDetached = !Array.isArray(e.masters) || !e.masters.length;
     for (const t of arrayInstanceOffsets(e)) {
       for (const sub of sources) {
         if (!sub.nodes || sub.nodes.length < 2) continue;
@@ -15463,7 +15563,8 @@
             i: n.i ? arrayXformPoint(t, n.i.x, n.i.y) : null
           };
         });
-        const nid = addFittedSpline(null, sub.color || colorOf(e), {
+        const outColor = (isDetached && e.color) ? e.color : (sub.color || colorOf(e));
+        const nid = addFittedSpline(null, outColor, {
           nodes, closed: !!sub.closed, fill: sub.fill
         });
         if (nid) {
@@ -22790,25 +22891,39 @@
       const ad = arcData(e);
       if (ad && ad.sweep > 1e-6) ang = ad.a0 + ad.sweep / 2;
     }
-    const rim = { x: cd.c.x + Math.cos(ang) * cd.r, y: cd.c.y + Math.sin(ang) * cd.r };
+    const isCircle = e.type === 'circle';
+    const rim2 = { x: cd.c.x + Math.cos(ang) * cd.r, y: cd.c.y + Math.sin(ang) * cd.r };
     const cs = w2s(cd.c.x, cd.c.y);
-    const rs = w2s(rim.x, rim.y);
+    const r2s = w2s(rim2.x, rim2.y);
     const color = dimToneColor(c, isSel);
     ctx.strokeStyle = color;
     ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(cs.x, cs.y);
-    ctx.lineTo(rs.x, rs.y);
-    ctx.stroke();
-    ctx.fillStyle = color;
-    drawArrow(rs.x, rs.y, Math.atan2(rs.y - cs.y, rs.x - cs.x), 6);
-    const mx = (cs.x + rs.x) / 2;
-    const my = (cs.y + rs.y) / 2;
-    // Circles read as diameters (⌀ = 2×r); arcs keep the radius R.
-    const isCircle = e.type === 'circle';
-    const prefix = isCircle ? '⌀ ' : 'R ';
-    const shown = isCircle ? c.value * 2 : c.value;
-    drawLabel(prefix + (c.reference ? '(' + fmt(shown) + ')' : fmt(shown)), mx, my - 14, c.id, isSel);
+    if (isCircle) {
+      const rim1 = { x: cd.c.x - Math.cos(ang) * cd.r, y: cd.c.y - Math.sin(ang) * cd.r };
+      const r1s = w2s(rim1.x, rim1.y);
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(r1s.x, r1s.y);
+      ctx.lineTo(r2s.x, r2s.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = color;
+      const a = Math.atan2(r2s.y - r1s.y, r2s.x - r1s.x);
+      drawArrow(r2s.x, r2s.y, a, 6);
+      drawArrow(r1s.x, r1s.y, a + Math.PI, 6);
+      const shown = c.value * 2;
+      drawLabel('⌀ ' + (c.reference ? '(' + fmt(shown) + ')' : fmt(shown)), cs.x, cs.y - 14, c.id, isSel);
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(cs.x, cs.y);
+      ctx.lineTo(r2s.x, r2s.y);
+      ctx.stroke();
+      ctx.fillStyle = color;
+      drawArrow(r2s.x, r2s.y, Math.atan2(r2s.y - cs.y, r2s.x - cs.x), 6);
+      const mx = (cs.x + r2s.x) / 2;
+      const my = (cs.y + r2s.y) / 2;
+      drawLabel('R ' + (c.reference ? '(' + fmt(c.value) + ')' : fmt(c.value)), mx, my - 14, c.id, isSel);
+    }
   }
 
   function drawAngleDim(c, isSel) {
@@ -25609,6 +25724,62 @@
     return { arcId, line1: id1, line2: id2 };
   }
 
+  function findSplineCornerAt(pid) {
+    for (const key in state.entities) {
+      const e = state.entities[key];
+      if (!e || e.type !== 'spline' || !Array.isArray(e.pts)) continue;
+      const idx = e.pts.indexOf(+pid);
+      if (idx < 0) continue;
+      const n = e.pts.length;
+      if (!e.closed && (idx === 0 || idx === n - 1)) return { spline: e, idx, endpoint: true };
+      return { spline: e, idx, endpoint: false };
+    }
+    return null;
+  }
+
+  function filletSplineCorner(e, pid, r) {
+    if (!e || e.type !== 'spline' || !Array.isArray(e.pts)) return false;
+    const idx = e.pts.indexOf(+pid);
+    const n = e.pts.length;
+    if (idx < 0 || (!e.closed && (idx === 0 || idx === n - 1))) return false;
+    const prevIdx = (idx - 1 + n) % n;
+    const nextIdx = (idx + 1) % n;
+    const pPrev = P(e.pts[prevIdx]);
+    const pCurr = P(pid);
+    const pNext = P(e.pts[nextIdx]);
+    if (!pPrev || !pCurr || !pNext) return false;
+    const len1 = dist(pCurr, pPrev);
+    const len2 = dist(pCurr, pNext);
+    if (len1 < 1e-6 || len2 < 1e-6) return false;
+    const u1 = { x: (pPrev.x - pCurr.x) / len1, y: (pPrev.y - pCurr.y) / len1 };
+    const u2 = { x: (pNext.x - pCurr.x) / len2, y: (pNext.y - pCurr.y) / len2 };
+    const dot = clamp(u1.x * u2.x + u1.y * u2.y, -1, 1);
+    const theta = Math.acos(dot);
+    if (theta < 1e-3 || Math.abs(theta - Math.PI) < 1e-3) return false;
+    const tDist = r / Math.tan(theta * 0.5);
+    if (!(tDist > 1e-6) || tDist >= len1 - 1e-4 || tDist >= len2 - 1e-4) return false;
+
+    const T1 = { x: pCurr.x + u1.x * tDist, y: pCurr.y + u1.y * tDist };
+    const T2 = { x: pCurr.x + u2.x * tDist, y: pCurr.y + u2.y * tDist };
+    const alpha = Math.PI - theta;
+    const k = (4 / 3) * Math.tan(alpha * 0.25) * r;
+    const H1 = { x: T1.x - u1.x * k, y: T1.y - u1.y * k };
+    const H2 = { x: T2.x - u2.x * k, y: T2.y - u2.y * k };
+
+    const idT1 = privatePoint(T1.x, T1.y);
+    const idT2 = privatePoint(T2.x, T2.y);
+    if (!e.hs) e.hs = { o: e.pts.map(() => null), i: e.pts.map(() => null) };
+    if (!Array.isArray(e.hs.o)) e.hs.o = e.pts.map(() => null);
+    if (!Array.isArray(e.hs.i)) e.hs.i = e.pts.map(() => null);
+    while (e.hs.o.length < n) e.hs.o.push(null);
+    while (e.hs.i.length < n) e.hs.i.push(null);
+
+    e.pts.splice(idx, 1, idT1, idT2);
+    e.hs.o.splice(idx, 1, H1, null);
+    e.hs.i.splice(idx, 1, null, H2);
+    return true;
+  }
+
   async function cmdFillet() {
     const lines = selectedEntities().filter(e => e.type === 'line');
     const pts = selectedPointIds();
@@ -25618,21 +25789,33 @@
       // multiple corner points are the fillet targets.
       for (const pid of pts) {
         const incident = incidentLinesAt(pid);
-        if (incident.length !== 2) {
-          toast('Point has ' + incident.length + (incident.length === 1 ? ' line' : ' lines') +
-            ' — select a corner with exactly two lines');
-          return;
+        if (incident.length === 2) {
+          if (!incident.every(entityEditable)) {
+            toast('Both lines at every selected corner must be on the active layer');
+            return;
+          }
+          const p = P(pid);
+          if (!p) continue;
+          targets.push({ kind: 'lines', l1: incident[0], l2: incident[1], corner: { x: p.x, y: p.y }, pid });
+          continue;
         }
-        if (!incident.every(entityEditable)) {
-          toast('Both lines at every selected corner must be on the active layer');
-          return;
+        const sp = findSplineCornerAt(pid);
+        if (sp && !sp.endpoint) {
+          if (!entityEditable(sp.spline)) {
+            toast('Selected curve must be on the active layer');
+            return;
+          }
+          const p = P(pid);
+          if (!p) continue;
+          targets.push({ kind: 'spline', spline: sp.spline, corner: { x: p.x, y: p.y }, pid });
+          continue;
         }
-        const p = P(pid);
-        if (!p) continue;
-        targets.push({ l1: incident[0], l2: incident[1], corner: { x: p.x, y: p.y }, pid });
+        toast('Point has ' + incident.length + (incident.length === 1 ? ' line' : ' lines') +
+          ' — select a corner with two lines or an interior curve node');
+        return;
       }
     } else if (lines.length === 2) {
-      targets.push({ l1: lines[0], l2: lines[1], corner: null, pid: null });
+      targets.push({ kind: 'lines', l1: lines[0], l2: lines[1], corner: null, pid: null });
     } else {
       toast('Select two lines, or one or more corner points');
       return;
@@ -25640,6 +25823,19 @@
     if (!targets.length) return;
     let suggest = Infinity;
     for (const t of targets) {
+      if (t.kind === 'spline') {
+        const e = t.spline;
+        const n = e.pts.length;
+        const idx = e.pts.indexOf(+t.pid);
+        if (idx < 0) continue;
+        const pPrev = P(e.pts[(idx - 1 + n) % n]);
+        const pCurr = P(t.pid);
+        const pNext = P(e.pts[(idx + 1) % n]);
+        if (!pPrev || !pCurr || !pNext) continue;
+        const s = Math.max(0.5, Math.min(dist(pCurr, pPrev), dist(pCurr, pNext)) * 0.25);
+        if (s < suggest) suggest = s;
+        continue;
+      }
       const v = t.corner || lineIntersectionPoint(t.l1, t.l2);
       if (!v) continue;
       const a = P(t.l1.a), b = P(t.l1.b), c = P(t.l2.a), d = P(t.l2.b);
@@ -25660,6 +25856,14 @@
     pushHistory();
     const made = [];
     for (const t of targets) {
+      if (t.kind === 'spline') {
+        if (filletSplineCorner(t.spline, t.pid, r)) {
+          made.push({ arcId: t.spline.id });
+        } else {
+          toast('Radius too large or collinear corner on curve');
+        }
+        continue;
+      }
       let l1 = t.l1;
       let l2 = t.l2;
       let corner = t.corner;
@@ -25677,7 +25881,7 @@
       const res = filletPair(l1, l2, corner, r);
       if (res) made.push(res);
     }
-    cleanupPoints();
+    if (targets.some(t => t.kind !== 'spline')) cleanupPoints();
     if (!made.length) {
       history.pop();
       updateHistoryButtons();
@@ -26389,7 +26593,7 @@
     const subMod = d.mods.sub;
     // Alt always means the opposite of the Group button
     const wantGroup = ui.groupSelect ? !d.mods.alt : d.mods.alt;
-    if (addMod || subMod) {
+    if ((addMod && !(wantDrag && selected('entity', eh))) || subMod) {
       toggleSelect('entity', eh, !wantGroup);
     } else if (wantGroup) {
       selectOnly('entity', eh);
@@ -26934,7 +27138,7 @@
             toast('That clone is on another layer — switch to it first');
             return;
           }
-          if (addMod || subMod) {
+          if ((addMod && !selected('entity', eh)) || subMod) {
             toggleSelect('entity', eh);
             updateUI();
             render();
@@ -26967,7 +27171,7 @@
         // whole part with the mouse 1:1 — the cursor holds the point it
         // grabbed, no snap magnet. Free parts translate; mated ones solve.
         if (hitEnt && hitEnt.type === 'part') {
-          if (addMod || subMod) {
+          if ((addMod && !selected('entity', eh)) || subMod) {
             toggleSelect('entity', eh);
           } else {
             selectOnly('entity', eh);
@@ -27003,7 +27207,7 @@
               render();
               return;
             }
-            if (addMod || subMod) {
+            if ((addMod && !selected('entity', eh)) || subMod) {
               // Ctrl and Shift do the SAME thing here: toggle this one segment.
               // That is the polyline convention — a modifier click adds the
               // segment if it was not selected and takes it out if it was.
@@ -27086,7 +27290,7 @@
       // is just as much "the selection" as its edge. The real polygon is tested
       // (pointInPoly), NOT the bounding box: the empty corners of an L must
       // stay free so a click there deselects. Draw tools are untouched.
-      if (ui.selection.length && !ev.altKey && !ui.altToggle && pressInsideSelectedLoop(world)) {
+      if (ui.selection.length && !subMod && !ev.altKey && !ui.altToggle && pressInsideSelectedLoop(world)) {
         const at = selectionBodyDragFor(world);
         if (at) {
           pushHistory();
@@ -27402,29 +27606,38 @@
         const a = ui.draft.c.id != null ? P(ui.draft.c.id) : ui.draft.c;
         if (!a) { cancelDraft(); render(); return; }
         const centered = !!(ui.ctrlDown || ev.ctrlKey || ev.metaKey || ui.ctrlToggle);
+        const isShiftCircle = !!(ev.shiftKey || ui.shiftDown);
         // Shift = equal radii (Rx=Ry -> perfect circle)
-        const end = (ev.shiftKey || ui.shiftDown) ? shiftSquareEnd(a, snap, centered) : snap;
+        const end = isShiftCircle ? shiftSquareEnd(a, snap, centered) : snap;
         const b = boxDraftBounds(a, end, centered);
         if (b.w < 1e-7 || b.h < 1e-7) return;
+        const isCircle = isShiftCircle || Math.abs(b.w - b.h) <= 1e-6;
         try { if (canvas.hasPointerCapture(ev.pointerId)) canvas.releasePointerCapture(ev.pointerId); } catch (err) { /* ignore */ }
-        const res = await uiFormPrompt([
-          { name: 'w', label: 'Width (mm)', value: fmt(b.w) },
-          { name: 'h', label: 'Height (mm)', value: fmt(b.h) }
-        ], {
-          title: centered ? 'Ellipse (Center)' : 'Ellipse',
-          message: (Math.abs(b.w - b.h) <= 1e-6)
-            ? 'Equal Width/Height (Shift) \u00b7 creates a REAL circle entity \u2014 D adds a radius dimension'
-            : (centered
-              ? 'Center-based (Ctrl) \u00b7 Creates an editable spline curve'
-              : 'Corner bounding box \u00b7 Creates an editable spline curve')
-        });
+        const res = await uiFormPrompt(
+          isCircle
+            ? [{ name: 'd', label: 'Diameter (mm)', value: fmt(b.w) }]
+            : [
+                { name: 'w', label: 'Width (mm)', value: fmt(b.w) },
+                { name: 'h', label: 'Height (mm)', value: fmt(b.h) }
+              ],
+          {
+            title: isCircle
+              ? (centered ? 'Circle (Center)' : 'Circle')
+              : (centered ? 'Ellipse (Center)' : 'Ellipse'),
+            message: isCircle
+              ? 'Locked Width = Height (Shift) \u00b7 creates a REAL circle entity \u2014 D adds a radius dimension'
+              : (centered
+                ? 'Center-based (Ctrl) \u00b7 Creates an editable spline curve'
+                : 'Corner bounding box \u00b7 Creates an editable spline curve')
+          }
+        );
         if (res == null) {
           cancelDraft();
           render();
           return;
         }
-        const w = evalFormula(res.w, b.w);
-        const h = evalFormula(res.h, b.h);
+        const w = isCircle ? evalFormula(res.d, b.w) : evalFormula(res.w, b.w);
+        const h = isCircle ? w : evalFormula(res.h, b.h);
         if (!isFinite(w) || w <= 1e-6 || !isFinite(h) || h <= 1e-6) {
           toast('Enter positive Width and Height values');
           return;
@@ -28380,6 +28593,18 @@ function cmdSplitCurve() {
     }
     let chains;
     try { chains = chainPolylines(polys, settings.joinTol); } catch (err) { chains = polys; }
+    const fallbackColor = src.length ? colorOf(src[0]) : ui.color;
+    for (const ch of chains) {
+      if (!ch.color && ch.pts && ch.pts.length) {
+        let best = null, bestD = Infinity;
+        for (const p of polys) {
+          if (!p.pts || !p.pts.length) continue;
+          const d = Math.hypot(p.pts[0].x - ch.pts[0].x, p.pts[0].y - ch.pts[0].y);
+          if (d < bestD) { bestD = d; best = p; }
+        }
+        ch.color = (best && best.color) || fallbackColor;
+      }
+    }
 
     // The dialog previews the node count as the sliders move, so the fit runs on
     // every change; keep the sources so Apply reuses the same chains.
@@ -32395,7 +32620,19 @@ function cmdSplitCurve() {
   // - line / arc / circle / spline / text / part: sets e.color.
   function applyStrokeColorToEntity(e, hex) {
     if (!e) return 'skipped';
-    if (e.type === 'array') return 'skipped_array';
+    if (e.type === 'array') {
+      if (Array.isArray(e.masters) && e.masters.length) return 'skipped_array';
+      e.color = hex;
+      if (Array.isArray(e.shapes)) {
+        e.shapes = e.shapes.map(sh => (sh ? { ...sh, color: hex } : sh));
+      }
+      if (Array.isArray(e.curveSrc)) {
+        for (const sub of e.curveSrc) {
+          if (sub) { sub.c = hex; sub.color = hex; }
+        }
+      }
+      return 'updated';
+    }
     if (e.type === 'note' || e.type === 'image') return 'skipped_other';
     e.color = hex;
     if (e.type === 'art') {
@@ -32404,7 +32641,7 @@ function cmdSplitCurve() {
       }
       if (Array.isArray(e.curveSrc)) {
         for (const sub of e.curveSrc) {
-          if (sub) sub.c = hex;
+          if (sub) { sub.c = hex; sub.color = hex; }
         }
       }
     }
@@ -32425,7 +32662,7 @@ function cmdSplitCurve() {
     let skippedArrays = 0;
     let skippedOther = 0;
     for (const e of targets) {
-      if (e.type === 'array') skippedArrays++;
+      if (e.type === 'array' && Array.isArray(e.masters) && e.masters.length) skippedArrays++;
       else if (e.type === 'note' || e.type === 'image') skippedOther++;
       else mutable.push(e);
     }
@@ -32467,7 +32704,21 @@ function cmdSplitCurve() {
   // - line / arc / circle / spline: sets/deletes e.fill.
   function applyFillToEntity(e, fill) {
     if (!e) return 'skipped';
-    if (e.type === 'array') return 'skipped_array';
+    if (e.type === 'array') {
+      if (Array.isArray(e.masters) && e.masters.length) return 'skipped_array';
+      const val = (fill === 'gray' || fill === 'yellow') ? fill : null;
+      if (val) e.fill = val;
+      else delete e.fill;
+      if (Array.isArray(e.shapes)) {
+        e.shapes = e.shapes.map(sh => (sh ? { ...sh, fill: val } : sh));
+      }
+      if (Array.isArray(e.curveSrc)) {
+        for (const sub of e.curveSrc) {
+          if (sub) { sub.f = val; sub.fill = val; }
+        }
+      }
+      return 'updated';
+    }
     if (e.type === 'part' || e.type === 'note' || e.type === 'image') return 'skipped_non_cnc';
     const val = (fill === 'gray' || fill === 'yellow') ? fill : null;
     if (val) e.fill = val;
@@ -32478,7 +32729,7 @@ function cmdSplitCurve() {
       }
       if (Array.isArray(e.curveSrc)) {
         for (const sub of e.curveSrc) {
-          if (sub) sub.f = val;
+          if (sub) { sub.f = val; sub.fill = val; }
         }
       }
       return 'updated';
@@ -36974,5 +37225,261 @@ function cmdSplitCurve() {
     }
   };
 
+  // ---- Server File Explorer (cloud saving via server /api/sketch-files) ---
+  function initServerFileExplorer() {
+    const panel = document.getElementById('server-files-panel');
+    const treeEl = document.getElementById('sf-tree');
+    const countEl = document.getElementById('sf-count');
+    const activeEl = document.getElementById('sf-active-bar');
+    if (!panel || !treeEl) return;
+    if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+
+    const sf = {
+      tree: [],
+      expanded: new Set(),
+      targetDir: '',
+      activePath: '',
+      activeChecksum: ''
+    };
+
+    const countFiles = (nodes) => {
+      let n = 0;
+      for (const nd of nodes || []) {
+        if (nd.type === 'file') n++;
+        else if (nd.type === 'dir') n += countFiles(nd.children);
+      }
+      return n;
+    };
+
+    const updateActiveBar = () => {
+      if (!activeEl) return;
+      if (sf.activePath) {
+        activeEl.textContent = sf.activePath;
+        activeEl.title = 'Active server file: ' + sf.activePath;
+        activeEl.classList.add('is-open');
+      } else {
+        activeEl.textContent = 'No server file open';
+        activeEl.title = 'No server file open';
+        activeEl.classList.remove('is-open');
+      }
+    };
+
+    const renderTree = () => {
+      treeEl.innerHTML = '';
+      if (countEl) countEl.textContent = String(countFiles(sf.tree));
+      if (!sf.tree.length) {
+        const empty = document.createElement('div');
+        empty.className = 'sf-empty';
+        empty.textContent = 'sketch/ is empty — click Save As or + Folder';
+        treeEl.appendChild(empty);
+        return;
+      }
+      const walk = (nodes, depth) => {
+        for (const nd of nodes) {
+          const row = document.createElement('div');
+          row.className = 'sf-row';
+          row.style.paddingLeft = (6 + depth * 14) + 'px';
+          if (nd.type === 'file' && nd.path === sf.activePath) row.classList.add('is-active');
+          if (nd.type === 'dir' && nd.path === sf.targetDir) row.classList.add('is-target-dir');
+
+          const chev = document.createElement('span');
+          chev.className = 'sf-chev';
+          if (nd.type === 'dir') {
+            chev.textContent = sf.expanded.has(nd.path) ? '▾' : '▸';
+          }
+          row.appendChild(chev);
+
+          const ico = document.createElement('span');
+          ico.className = 'sf-ico';
+          ico.textContent = nd.type === 'dir' ? (sf.expanded.has(nd.path) ? '📂' : '📁') : '📄';
+          row.appendChild(ico);
+
+          const name = document.createElement('span');
+          name.className = 'sf-name';
+          name.textContent = nd.name;
+          name.title = nd.path;
+          row.appendChild(name);
+
+          row.addEventListener('click', () => {
+            if (nd.type === 'dir') {
+              sf.targetDir = nd.path;
+              if (sf.expanded.has(nd.path)) sf.expanded.delete(nd.path);
+              else sf.expanded.add(nd.path);
+              renderTree();
+            } else {
+              openServerSketch(nd.path);
+            }
+          });
+          treeEl.appendChild(row);
+          if (nd.type === 'dir' && sf.expanded.has(nd.path) && Array.isArray(nd.children)) {
+            walk(nd.children, depth + 1);
+          }
+        }
+      };
+      walk(sf.tree, 0);
+    };
+
+    const refreshTree = async () => {
+      try {
+        const res = await fetch('/api/sketch-files', { cache: 'no-store' });
+        if (!res.ok) return false;
+        const data = await res.json();
+        if (!data || !data.ok) return false;
+        sf.tree = Array.isArray(data.tree) ? data.tree : [];
+        panel.classList.remove('hidden');
+        renderTree();
+        return true;
+      } catch (err) {
+        return false;
+      }
+    };
+
+    const openServerSketch = async (filePath) => {
+      try {
+        const res = await fetch('/api/sketch-files/read?path=' + encodeURIComponent(filePath), { cache: 'no-store' });
+        const data = await res.json();
+        if (!res.ok || !data || !data.ok) {
+          toast((data && data.error) || 'Failed to open server file');
+          return;
+        }
+        const parsed = JSON.parse(data.content);
+        loadDocument(parsed);
+        sf.activePath = data.path;
+        sf.activeChecksum = data.checksum || '';
+        const slash = data.path.lastIndexOf('/');
+        sf.targetDir = slash > 0 ? data.path.slice(0, slash) : '';
+        updateActiveBar();
+        renderTree();
+        toast('Opened: ' + data.path);
+      } catch (err) {
+        toast('Could not parse server sketch');
+      }
+    };
+
+    const saveServerSketch = async (filePath, force) => {
+      try {
+        const payload = {
+          path: filePath,
+          content: serializeDoc(),
+          expectedChecksum: (!force && filePath === sf.activePath && sf.activeChecksum) ? sf.activeChecksum : undefined,
+          force: !!force
+        };
+        const res = await fetch('/api/sketch-files/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 409 && data && data.conflict) {
+          const ok = await uiConfirm(
+            'File "' + filePath + '" di server sudah diubah oleh komputer/orang lain!\n\nTimpa (Overwrite) file di server?',
+            { title: 'Konflik File Server', okLabel: 'Overwrite', danger: true }
+          );
+          if (ok) return saveServerSketch(filePath, true);
+          return;
+        }
+        if (!res.ok || !data || !data.ok) {
+          toast((data && data.error) || 'Failed to save to server');
+          return;
+        }
+        sf.activePath = data.path;
+        sf.activeChecksum = data.checksum || '';
+        updateActiveBar();
+        await refreshTree();
+        toast('Saved to server: ' + data.path);
+      } catch (err) {
+        toast('Server save failed');
+      }
+    };
+
+    const btnSave = document.getElementById('sf-btn-save');
+    const btnSaveAs = document.getElementById('sf-btn-save-as');
+    const btnMkdir = document.getElementById('sf-btn-mkdir');
+    const btnRefresh = document.getElementById('sf-btn-refresh');
+
+    if (btnSave) {
+      btnSave.addEventListener('click', () => {
+        if (sf.activePath) saveServerSketch(sf.activePath, false);
+        else if (btnSaveAs) btnSaveAs.click();
+      });
+    }
+    if (btnSaveAs) {
+      btnSaveAs.addEventListener('click', async () => {
+        const def = sf.activePath || (sf.targetDir ? sf.targetDir + '/untitled.sketch' : 'untitled.sketch');
+        const typed = await uiPrompt('Save sketch to server (sketch/)', def);
+        if (typed == null) return;
+        let p = String(typed).trim().replace(/\\/g, '/').replace(/^\/+/, '');
+        if (!p) return;
+        if (!/\.(sketch|json)$/i.test(p)) p += '.sketch';
+        await saveServerSketch(p, false);
+      });
+    }
+    if (btnMkdir) {
+      btnMkdir.addEventListener('click', async () => {
+        const prefix = sf.targetDir ? sf.targetDir + '/' : '';
+        const typed = await uiPrompt('New folder in sketch/', prefix + 'new-folder');
+        if (typed == null) return;
+        const p = String(typed).trim().replace(/\\/g, '/').replace(/^\/+/, '');
+        if (!p) return;
+        try {
+          const res = await fetch('/api/sketch-files/mkdir', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ path: p })
+          });
+          const data = await res.json();
+          if (!res.ok || !data || !data.ok) {
+            toast((data && data.error) || 'Failed to create folder');
+            return;
+          }
+          sf.expanded.add(data.path);
+          sf.targetDir = data.path;
+          await refreshTree();
+          toast('Folder created: ' + data.path);
+        } catch (err) {
+          toast('Failed to create folder');
+        }
+      });
+    }
+    if (btnRefresh) {
+      btnRefresh.addEventListener('click', () => refreshTree());
+    }
+
+    updateActiveBar();
+    refreshTree();
+  }
+
+  // Non-blocking progress bar for heavy operations (PDF/CDR import, Alt+Q)
+  // so the browser can repaint and never triggers "Wait or Exit page".
+  window.MiniKaryaProgress = (() => {
+    let el = null;
+    const ensure = () => {
+      if (el) return el;
+      el = document.createElement('div');
+      el.id = 'mk-busy-progress';
+      el.style.cssText = 'position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:99999;background:var(--panel,#1e293b);color:var(--ink,#f8fafc);border:1px solid var(--accent,#38bdf8);border-radius:8px;padding:8px 14px;min-width:240px;box-shadow:0 8px 24px rgba(0,0,0,0.4);font-size:12px;display:none;';
+      el.innerHTML = '<div id="mk-busy-msg" style="margin-bottom:5px;font-weight:600;"></div><div style="height:5px;background:rgba(148,163,184,0.25);border-radius:3px;overflow:hidden;"><div id="mk-busy-bar" style="height:100%;width:0%;background:var(--accent,#38bdf8);transition:width 0.08s linear;"></div></div>';
+      document.body.appendChild(el);
+      return el;
+    };
+    return {
+      show(msg, pct) {
+        const box = ensure();
+        box.style.display = 'block';
+        const m = document.getElementById('mk-busy-msg');
+        const b = document.getElementById('mk-busy-bar');
+        if (m) m.textContent = String(msg || 'Processing…');
+        if (b) b.style.width = Math.max(0, Math.min(100, Number(pct) || 0)) + '%';
+      },
+      hide() {
+        if (el) el.style.display = 'none';
+      },
+      yieldFrame() {
+        return new Promise(r => setTimeout(r, 0));
+      }
+    };
+  })();
+
   init();
+  initServerFileExplorer();
 })();

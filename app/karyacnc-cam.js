@@ -11,6 +11,8 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
 
   const PARAMS_KEY = 'minikarya.karyacnc.params.v1';
   const PROFILES_KEY = 'minikarya.karyacnc.profiles.v1';
+  const ACTIVE_PRESET_KEY = 'minikarya.karyacnc.activePreset.v1';
+  const JOB_HISTORY_KEY = 'minikarya.karyacnc.jobHistory.v1';
   const VIEW_KEY = 'minikarya.karyacnc.view.v1';
   const GCODE_ROW_H = 20;
   const GCODE_OVERSCAN = 15;
@@ -21,7 +23,7 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     params: null,
     profiles: {},
     result: null,
-    autoUpdate: true,
+    autoUpdate: false,
     regenTimer: null,
     // Viewport camera (screen = offset + world * zoom; Y+ down matching MiniKarya & KaryaCNC)
     zoom: 3,
@@ -176,6 +178,56 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     } catch (e) { /* storage unavailable */ }
   }
 
+  function loadJobHistory() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(JOB_HISTORY_KEY) || '[]');
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) { return []; }
+  }
+
+  function saveJobHistory(list) {
+    try {
+      localStorage.setItem(JOB_HISTORY_KEY, JSON.stringify((list || []).slice(0, 10)));
+    } catch (e) { /* storage quota */ }
+  }
+
+  function refreshHistoryDropdown() {
+    const sel = document.getElementById('cam-history-select');
+    if (!sel) return;
+    const list = loadJobHistory();
+    if (!list.length) {
+      sel.innerHTML = '<option value="">Job history (empty)</option>';
+      return;
+    }
+    sel.innerHTML = list.map((it, idx) =>
+      '<option value="' + idx + '">' + (idx + 1) + '. ' + escHtml(it.name || 'Job') +
+      ' (' + escHtml(it.dims || '') + (it.totalCost ? ' · ' + escHtml(it.totalCost) : '') + ')</option>'
+    ).join('');
+  }
+
+  function pushJobHistory() {
+    if (!cam.jobJson || !cam.result || !cam.result.stats) return;
+    const L = lib();
+    const s = cam.result.stats;
+    const q = L ? L.calculatePricing(s, cam.params) : null;
+    const name = (cam.params && cam.params.upload && cam.params.upload.jobName) || 'Untitled';
+    const dims = s.bbox ? (Math.round(s.bbox.width) + '×' + Math.round(s.bbox.height) + 'mm') : '';
+    const totalCost = q && L ? L.formatRupiah(q.totalCost) : '';
+    const entry = {
+      id: Date.now(),
+      name,
+      mode: (cam.params && cam.params.machine && cam.params.machine.mode) || 'cnc',
+      dims,
+      totalCost,
+      params: JSON.parse(JSON.stringify(cam.params)),
+      jobJson: JSON.parse(JSON.stringify(cam.jobJson))
+    };
+    const list = loadJobHistory().filter(it => !(it.name === entry.name && it.dims === entry.dims && it.totalCost === entry.totalCost));
+    list.unshift(entry);
+    saveJobHistory(list.slice(0, 10));
+    refreshHistoryDropdown();
+  }
+
   function saveStoredProfiles() {
     try {
       localStorage.setItem(PROFILES_KEY, JSON.stringify(cam.profiles));
@@ -207,10 +259,16 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
           <div class="cam-preset-row">
             <select id="cam-preset-select" class="cam-select" aria-label="Material presets and profiles"></select>
             <button type="button" class="btn small" id="cam-preset-save" title="Save current parameters as a custom profile">Save</button>
+            <button type="button" class="btn small" id="cam-preset-load" title="Load selected preset or custom profile">Load</button>
             <button type="button" class="btn small danger" id="cam-preset-del" title="Delete selected custom profile" hidden>Del</button>
           </div>
+          <div class="cam-preset-row" style="margin-top:4px;">
+            <select id="cam-history-select" class="cam-select" aria-label="Job history (last 10)"></select>
+            <button type="button" class="btn small" id="cam-history-load" title="Restore job geometry + all settings from history">Job</button>
+            <button type="button" class="btn small" id="cam-history-params" title="Apply only settings from this history job to current job">Set</button>
+          </div>
           <div class="cam-preset-sub">
-            <label class="cam-chk"><input type="checkbox" id="cam-auto-update" checked><span>Auto-update</span></label>
+            <label class="cam-chk"><input type="checkbox" id="cam-auto-update"><span>Auto-update</span></label>
             <button type="button" class="cam-link-btn" id="cam-btn-reset-params">Reset defaults</button>
           </div>
         </div>
@@ -523,7 +581,7 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
               <span>Job</span>
               <input type="text" id="cam-up-name" class="cam-job-input" placeholder="minikarya_job" spellcheck="false" data-param="upload.jobName">
             </label>
-            <button type="button" class="btn small primary" id="cam-btn-upload" disabled>Upload HTTP</button>
+            <button type="button" class="btn small primary" id="cam-btn-upload" disabled>Upload</button>
             <span class="cam-upload-status" id="cam-upload-status"></span>
           </div>
           <div class="cam-export-group">
@@ -2679,6 +2737,7 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
           if (resp.status === 404 || resp.status === 405) continue;
           const j = await resp.json().catch(() => ({}));
           if (resp.ok) {
+            pushJobHistory();
             setUploadStatus('Uploaded ' + filename + ' → ' + ip, 'ok');
             toast('Uploaded ' + filename + ' to ' + ip);
             return;
@@ -2839,44 +2898,55 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
 
     // Presets & Custom Profiles
     const presetSel = document.getElementById('cam-preset-select');
+    const loadProfBtn = document.getElementById('cam-preset-load');
     const delBtn = document.getElementById('cam-preset-del');
-    if (presetSel) {
-      presetSel.addEventListener('change', () => {
-        const v = presetSel.value;
-        if (delBtn) delBtn.hidden = !v.startsWith('profile:');
-        if (v.startsWith('preset:')) {
-          const id = v.slice(7);
-          const pr = L.MATERIAL_PRESETS.find(p => p.id === id);
-          if (pr) {
-            const keepUpload = Object.assign({}, cam.params.upload);
-            cam.params = L.normalizeParams(Object.assign({}, cam.params, {
-              machine: Object.assign({}, cam.params.machine, pr.patch.machine || {}),
-              cut: Object.assign({}, cam.params.cut, pr.patch.cut || {}),
-              tabs: Object.assign({}, cam.params.tabs, pr.patch.tabs || {}),
-              pocket: Object.assign({}, cam.params.pocket, pr.patch.pocket || {}),
-              drill: Object.assign({}, cam.params.drill, pr.patch.drill || {}),
-              engrave: Object.assign({}, cam.params.engrave, pr.patch.engrave || {}),
-              mark: Object.assign({}, cam.params.mark, pr.patch.mark || {}),
-              pricing: Object.assign({}, cam.params.pricing, pr.patch.pricing || {}),
-              upload: keepUpload
-            }));
-            saveStoredParams();
-            syncFormFromParams();
-            runGenerate(false);
-            toast('Applied preset: ' + pr.name);
-          }
-        } else if (v.startsWith('profile:')) {
-          const name = v.slice(8);
-          if (cam.profiles[name]) {
-            const keepUpload = Object.assign({}, cam.params.upload);
-            cam.params = L.normalizeParams(cam.profiles[name]);
-            cam.params.upload = Object.assign({}, cam.params.upload, keepUpload);
-            saveStoredParams();
-            syncFormFromParams();
-            runGenerate(false);
-            toast('Loaded profile: ' + name);
-          }
+    const applyPresetOrProfile = (v) => {
+      if (delBtn) delBtn.hidden = !v.startsWith('profile:');
+      try { localStorage.setItem(ACTIVE_PRESET_KEY, v || ''); } catch (e) { /* ignore */ }
+      if (v.startsWith('preset:')) {
+        const id = v.slice(7);
+        const pr = L.MATERIAL_PRESETS.find(p => p.id === id);
+        if (pr) {
+          const keepUpload = Object.assign({}, cam.params.upload);
+          cam.params = L.normalizeParams(Object.assign({}, cam.params, {
+            machine: Object.assign({}, cam.params.machine, pr.patch.machine || {}),
+            cut: Object.assign({}, cam.params.cut, pr.patch.cut || {}),
+            tabs: Object.assign({}, cam.params.tabs, pr.patch.tabs || {}),
+            pocket: Object.assign({}, cam.params.pocket, pr.patch.pocket || {}),
+            drill: Object.assign({}, cam.params.drill, pr.patch.drill || {}),
+            engrave: Object.assign({}, cam.params.engrave, pr.patch.engrave || {}),
+            mark: Object.assign({}, cam.params.mark, pr.patch.mark || {}),
+            pricing: Object.assign({}, cam.params.pricing, pr.patch.pricing || {}),
+            upload: keepUpload
+          }));
+          saveStoredParams();
+          syncFormFromParams();
+          runGenerate(false);
+          toast('Applied preset: ' + pr.name);
         }
+      } else if (v.startsWith('profile:')) {
+        const name = v.slice(8);
+        if (cam.profiles[name]) {
+          const keepUpload = Object.assign({}, cam.params.upload);
+          cam.params = L.normalizeParams(cam.profiles[name]);
+          cam.params.upload = Object.assign({}, cam.params.upload, keepUpload);
+          saveStoredParams();
+          syncFormFromParams();
+          runGenerate(false);
+          toast('Loaded profile: ' + name);
+        }
+      }
+    };
+    if (presetSel) {
+      presetSel.addEventListener('change', () => applyPresetOrProfile(presetSel.value));
+    }
+    if (loadProfBtn) {
+      loadProfBtn.addEventListener('click', () => {
+        if (!presetSel || !presetSel.value) {
+          toast('Select a preset or profile first');
+          return;
+        }
+        applyPresetOrProfile(presetSel.value);
       });
     }
 
@@ -2890,6 +2960,7 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
         if (!clean) return;
         cam.profiles[clean] = JSON.parse(JSON.stringify(cam.params));
         saveStoredProfiles();
+        try { localStorage.setItem(ACTIVE_PRESET_KEY, 'profile:' + clean); } catch (e) { /* ignore */ }
         refreshPresetDropdown('profile:' + clean);
         toast('Saved profile: ' + clean);
       });
@@ -2902,8 +2973,40 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
         const name = v.slice(8);
         delete cam.profiles[name];
         saveStoredProfiles();
+        try { localStorage.setItem(ACTIVE_PRESET_KEY, ''); } catch (e) { /* ignore */ }
         refreshPresetDropdown('');
         toast('Deleted profile: ' + name);
+      });
+    }
+
+    const histSel = document.getElementById('cam-history-select');
+    const histJobBtn = document.getElementById('cam-history-load');
+    const histSetBtn = document.getElementById('cam-history-params');
+    if (histJobBtn) {
+      histJobBtn.addEventListener('click', () => {
+        const idx = histSel ? parseInt(histSel.value, 10) : -1;
+        const list = loadJobHistory();
+        const it = list[idx];
+        if (!it || !it.jobJson) { toast('No job in history'); return; }
+        cam.params = L.normalizeParams(it.params);
+        saveStoredParams();
+        syncFormFromParams();
+        cam.jobJson = JSON.parse(JSON.stringify(it.jobJson));
+        runGenerate(true);
+        toast('Loaded job: ' + (it.name || 'History'));
+      });
+    }
+    if (histSetBtn) {
+      histSetBtn.addEventListener('click', () => {
+        const idx = histSel ? parseInt(histSel.value, 10) : -1;
+        const list = loadJobHistory();
+        const it = list[idx];
+        if (!it || !it.params) { toast('No settings in history'); return; }
+        cam.params = L.normalizeParams(it.params);
+        saveStoredParams();
+        syncFormFromParams();
+        runGenerate(false);
+        toast('Applied settings from: ' + (it.name || 'History'));
       });
     }
 
@@ -3570,12 +3673,18 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     }
     loadStoredState();
     buildMarkup(rootEl);
-    refreshPresetDropdown('');
+    let savedPreset = '';
+    try { savedPreset = localStorage.getItem(ACTIVE_PRESET_KEY) || ''; } catch (e) { savedPreset = ''; }
+    refreshPresetDropdown(savedPreset);
+    refreshHistoryDropdown();
     syncFormFromParams();
     wireEvents(rootEl);
     const compact = window.innerWidth <= 760;
     if (cam._setParamsOpen) cam._setParamsOpen(!compact, { silent: true });
     if (cam._setInspectorOpen) cam._setInspectorOpen(false, { silent: true });
+    cam.autoUpdate = false;
+    const autoChkEl = document.getElementById('cam-auto-update');
+    if (autoChkEl) autoChkEl.checked = false;
     cam.mounted = true;
     if (cam.jobJson) runGenerate(true);
     else updateUiEmpty();
@@ -3588,7 +3697,9 @@ window.MiniKaryaModules['karyacnc-cam'] = function init_karyacnc_cam(_H) {
     // edits are remembered (data-param). Incoming jobs no longer overwrite it.
     void opts;
     setUploadStatus('', '');
-    return runGenerate(true);
+    const r = runGenerate(true);
+    pushJobHistory();
+    return r;
   }
 
   function isCamVisible() {

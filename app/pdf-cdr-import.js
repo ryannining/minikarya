@@ -307,7 +307,19 @@ window.MiniKaryaModules["pdf-cdr"] = function init_pdf_cdr(_H) {
       return (k && availableFonts.get(k)) || null;
     };
 
-    for (const pr of prims) {
+    const prog = window.MiniKaryaProgress;
+    const totalPrims = prims.length;
+    if (prog && totalPrims > 400) {
+      prog.show('Importing ' + label + ' (0 / ' + totalPrims + ')…', 0);
+      await prog.yieldFrame();
+    }
+    try {
+    for (let pi = 0; pi < totalPrims; pi++) {
+      const pr = prims[pi];
+      if (prog && totalPrims > 400 && pi > 0 && (pi % 600) === 0) {
+        prog.show('Importing ' + label + ' (' + pi + ' / ' + totalPrims + ')…', Math.round((pi / totalPrims) * 90));
+        await prog.yieldFrame();
+      }
       if (pr.kind === 'note') {
         // page markers ("=== Page N ===") are importer annotation, not page
         // text: they always arrive as comments, whatever the text mode says
@@ -440,7 +452,14 @@ window.MiniKaryaModules["pdf-cdr"] = function init_pdf_cdr(_H) {
     } else if (wasEmpty) {
       fitView();
     }
+    if (prog && totalPrims > 400) {
+      prog.show('Finalizing ' + label + '…', 95);
+      await prog.yieldFrame();
+    }
     commit();
+    } finally {
+      if (prog) prog.hide();
+    }
     // measure the points that really exist in the document (ground truth, not
     // a running tally): the size in the toast is the health check. Comments
     // are excluded — an annotation never defines the drawing's size.

@@ -7301,6 +7301,100 @@ body.touch-mode .sw-update-bar {
   gap: 6px;
 }
 
+/* ---- Server File Explorer (VSCode-style tree) ---- */
+.sf-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.sf-active-bar {
+  font-size: 11px;
+  color: var(--muted);
+  padding: 4px 6px;
+  margin-bottom: 6px;
+  border-radius: 5px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sf-active-bar.is-open {
+  color: var(--ink);
+  border-color: var(--accent-border);
+}
+
+.sf-tree {
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--input, var(--bg));
+  padding: 4px 0;
+  font-size: 12px;
+}
+
+.sf-empty {
+  padding: 10px;
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.sf-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding-right: 8px;
+  cursor: pointer;
+  user-select: none;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sf-row:hover {
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.sf-row.is-active {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.sf-row.is-target-dir {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.sf-chev {
+  width: 12px;
+  flex: 0 0 12px;
+  text-align: center;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.sf-ico {
+  flex: 0 0 auto;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.sf-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 
 
 
