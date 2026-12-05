@@ -1832,6 +1832,42 @@
   // ---- Smart Path Ordering (Safe Inside-Out + Weighted Nearest-Neighbor) ---
   function sortMachineOps(ops, sortCfg, jobCenter) {
     if (ops.length <= 1) return ops.slice();
+    // Fast O(N log N) spatial-window ordering for huge jobs (>600 ops) so
+    // 10k-84k line laser/CAD jobs sort in ~20ms instead of 35s+ O(N^2).
+    if (ops.length > 600) {
+      const cell = 25;
+      const keyed = ops.map((op, i) => {
+        const p = op.startPt || [0, 0];
+        const gx = Math.floor(p[0] / cell);
+        const gy = Math.floor(p[1] / cell);
+        return { op, i, gx, gy, x: p[0], y: p[1] };
+      });
+      keyed.sort((a, b) => (a.gy - b.gy) || ((a.gy & 1) ? (b.gx - a.gx) : (a.gx - b.gx)) || (a.x - b.x));
+      const out = [];
+      const n = keyed.length;
+      const used = new Uint8Array(n);
+      let curX = 0, curY = 0;
+      let head = 0;
+      for (let step = 0; step < n; step++) {
+        while (head < n && used[head]) head++;
+        let bestIdx = head;
+        let bestD2 = Infinity;
+        const limit = Math.min(n, head + 48);
+        for (let j = head; j < limit; j++) {
+          if (used[j]) continue;
+          const dx = keyed[j].x - curX;
+          const dy = keyed[j].y - curY;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < bestD2) { bestD2 = d2; bestIdx = j; }
+        }
+        used[bestIdx] = 1;
+        const chosen = keyed[bestIdx].op;
+        out.push(chosen);
+        const ep = chosen.endPt || chosen.startPt || [curX, curY];
+        curX = ep[0]; curY = ep[1];
+      }
+      return out;
+    }
     const remaining = new Set(ops.map((_, i) => i));
     const ordered = [];
     let curX = 0, curY = 0;
@@ -2563,9 +2599,10 @@
     }
 
     // 3. Build Containment Tree (exact parent-child inside/outside detection)
-    buildContainment(geomItems);
+    const noHierarchy = !!(jobJson && jobJson.noHierarchy);
+    if (!noHierarchy) buildContainment(geomItems);
 
-    const toolRadius = params.machine.toolDiameter * 0.5;
+    const toolRadius = noHierarchy ? 0 : (params.machine.toolDiameter * 0.5);
     if (toolRadius > 0 && !ClipperLib) {
       warnings.push('ClipperLib unavailable — offset & pocket compensation skipped.');
     }

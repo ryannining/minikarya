@@ -1141,7 +1141,38 @@
   // a tuning value.
   const PICK_FILTER_KEY = 'minikarya.pickfilter.v1';
   const pickFilter = { point: true, line: true, loop: true };
+  const ENABLE_LOOP_KEY = 'minikarya.enableLoop.v1';
+  function setEnableLoop(on) {
+    ui.enableLoop = !!on;
+    try { localStorage.setItem(ENABLE_LOOP_KEY, ui.enableLoop ? '1' : '0'); } catch (err) { /* ignore */ }
+    if (!ui.enableLoop) {
+      pickFilter.loop = false;
+      pickFilter.point = true;
+      pickFilter.line = true;
+      ui.focusLoop = null;
+      loopCache = null;
+      loopTreeFor = null;
+      loopTreeData = null;
+    } else {
+      invalidateLoops();
+    }
+    if (ui.enableLoop === false) {
+      pickFilter.point = true;
+      pickFilter.line = true;
+      pickFilter.loop = false;
+    }
+    syncPickFilterUI();
+    updateUI();
+    render();
+  }
+
   function loadPickFilter() {
+    try {
+      const elSaved = localStorage.getItem(ENABLE_LOOP_KEY);
+      ui.enableLoop = elSaved === '0' ? false : true;
+    } catch (err) {
+      ui.enableLoop = true;
+    }
     try {
       const stored = JSON.parse(localStorage.getItem(PICK_FILTER_KEY) || 'null');
       if (stored) for (const k of ['point', 'line', 'loop']) {
@@ -1156,22 +1187,42 @@
     } catch (err) { /* ignore */ }
   }
   function setPickFilter(kind, on) {
+    if (kind === 'loop' && ui.enableLoop === false) return;
     if (!(kind in pickFilter)) return;
     pickFilter[kind] = !!on;
     savePickFilter();
+    if (ui.enableLoop === false) {
+      pickFilter.point = true;
+      pickFilter.line = true;
+      pickFilter.loop = false;
+    }
     syncPickFilterUI();
     scheduleRender();
     const label = { point: 'Points', line: 'Lines', loop: 'Loops' }[kind];
     toast(label + (pickFilter[kind] ? ' selectable' : ' locked'));
   }
   function syncPickFilterUI() {
+    const loopOff = ui.enableLoop === false;
     const map = { point: 'pick-points', line: 'pick-lines', loop: 'pick-loops' };
     for (const k in map) {
       const el = document.getElementById(map[k]);
       if (el) {
-        el.classList.toggle('is-off', !pickFilter[k]);
-        el.setAttribute('aria-pressed', pickFilter[k] ? 'true' : 'false');
+        const isOff = k === 'loop' ? (loopOff || !pickFilter[k]) : !pickFilter[k];
+        el.classList.toggle('is-off', isOff);
+        el.setAttribute('aria-pressed', !isOff ? 'true' : 'false');
+        if (k === 'loop') {
+          el.disabled = loopOff;
+          el.style.opacity = loopOff ? '0.35' : '';
+          el.style.pointerEvents = loopOff ? 'none' : '';
+        }
       }
+    }
+    const tglEnLoop = document.getElementById('tgl-enable-loop');
+    const menuEnLoop = document.getElementById('menu-enable-loop');
+    if (tglEnLoop) tglEnLoop.checked = !loopOff;
+    if (menuEnLoop) {
+      menuEnLoop.classList.toggle('is-on', !loopOff);
+      menuEnLoop.setAttribute('aria-checked', loopOff ? 'false' : 'true');
     }
     const isSelectMode = !pickFilter.point && !pickFilter.line && pickFilter.loop;
     const isNodeMode = pickFilter.point || pickFilter.line;
@@ -1208,6 +1259,11 @@
       ui.showPoints = false;
     }
     savePickFilter();
+    if (ui.enableLoop === false) {
+      pickFilter.point = true;
+      pickFilter.line = true;
+      pickFilter.loop = false;
+    }
     syncPickFilterUI();
     syncViewToggles();
     updateUI();
@@ -10949,6 +11005,7 @@
   }
 
   function getLoops() {
+    if (ui.enableLoop === false) return [];
     if (loopsDeferred && !ui.drag) {
       loopsDeferred = false;
       loopCache = null;
@@ -32990,14 +33047,27 @@ function cmdSplitCurve() {
       await ensureTextOutlinesFor(Object.values(state.entities));
       const m = await ensureMod('app-cnc', 'cnc-cost', 'cnc-modal');
       const res = m && typeof m.cncExportJsonFrame === 'function' ? m.cncExportJsonFrame(scopeOverride) : null;
-      return res ? res.frame : null;
+      const frame = res ? res.frame : null;
+      if (frame && ui.enableLoop === false) frame.noHierarchy = true;
+      return frame;
     },
     async sendJobToCam(jobJson, opts) {
-      await switchWorkspaceTab('cam');
+      if (jobJson && ui.enableLoop === false) jobJson.noHierarchy = true;
+      const prog = window.MiniKaryaProgress;
+      const big = jobJson && Array.isArray(jobJson.paths) && jobJson.paths.length > 400;
+      if (prog && big) {
+        prog.show('Sending to KaryaCNC CAM (' + jobJson.paths.length + ' paths)…', 40);
+        await prog.yieldFrame();
+      }
+      try {
+        await switchWorkspaceTab('cam');
       const camMod = await ensureKaryaCamMod();
       const dot = document.getElementById('wstab-cam-dot');
-      if (dot) dot.classList.remove('hidden');
-      return camMod.receiveJob(jobJson, opts || {});
+        if (dot) dot.classList.remove('hidden');
+        return camMod.receiveJob(jobJson, opts || {});
+      } finally {
+        if (prog) prog.hide();
+      }
     },
     async generate(jobJson, paramsJson) {
       await ensureKaryaCamMod();
@@ -36709,6 +36779,10 @@ function cmdSplitCurve() {
   }
 
   function init() {
+    const tglEnLoop = document.getElementById('tgl-enable-loop');
+    if (tglEnLoop) {
+      tglEnLoop.addEventListener('change', () => setEnableLoop(tglEnLoop.checked));
+    }
     initTheme();
     loadSettings();
     loadPickFilter();
@@ -36720,6 +36794,11 @@ function cmdSplitCurve() {
     pickFilter.line = false;
     pickFilter.loop = true;
     ui.showPoints = false;
+    if (ui.enableLoop === false) {
+      pickFilter.point = true;
+      pickFilter.line = true;
+      pickFilter.loop = false;
+    }
     syncPickFilterUI();
     loadSolveMode();
     cncLoadSettings();
@@ -36764,7 +36843,12 @@ function cmdSplitCurve() {
         if (typeof applySettingsForm === 'function') applySettingsForm();
         aiProviders = loadAiProviders();
         loadPickFilter();
-        syncPickFilterUI();
+        if (ui.enableLoop === false) {
+      pickFilter.point = true;
+      pickFilter.line = true;
+      pickFilter.loop = false;
+    }
+    syncPickFilterUI();
         loadSolveMode();
         cncLoadSettings();
         if (Array.isArray(data.fontFavorites)) {
@@ -36911,11 +36995,23 @@ function cmdSplitCurve() {
     }
 
     if (!loaded) {
-      state = buildDemo();
-      requestSolve();
+      state = {
+        points: {},
+        entities: {},
+        constraints: {},
+        mates: {},
+        layers: [{ id: 1, name: 'Layer 1', visible: true, locked: false }],
+        nextLayerId: 2,
+        nextId: 1
+      };
       invalidateLoops();
-      docIdbGet(STORAGE_KEY).then((raw) => {
+      docIdbGet(STORAGE_KEY).then(async (raw) => {
         if (!raw || docDirty) return;
+        const prog = window.MiniKaryaProgress;
+        if (prog && raw.length > 100000) {
+          prog.show('Loading previous session…', 35);
+          await prog.yieldFrame();
+        }
         try {
           const data = JSON.parse(raw);
           lastSavedDocStr = raw;
@@ -36930,6 +37026,7 @@ function cmdSplitCurve() {
           }
           render();
         } catch (e) { /* ignore corrupt IDB copy */ }
+        if (prog) prog.hide();
       });
     }
 
